@@ -247,10 +247,26 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
     std::transform(name.begin(), name.end(), name.begin(),
         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
+    // Accept the base node name and numbered siblings (front1/front2,
+    // rear1/rear2, ...). A suffix must contain digits only so unrelated
+    // names such as rgb_light_front_aux are never claimed accidentally.
+    const auto hasNodePrefix = [&name](const char* prefix) {
+        const size_t prefixLength = std::strlen(prefix);
+        if (name.compare(0, prefixLength, prefix) != 0)
+            return false;
+        if (name.size() == prefixLength)
+            return true;
+        for (size_t i = prefixLength; i < name.size(); ++i) {
+            if (!std::isdigit(static_cast<unsigned char>(name[i])))
+                return false;
+        }
+        return true;
+    };
+
     DedicatedRgbNodeSide side;
-    if (name == "rgb_light_front") {
+    if (hasNodePrefix("rgb_light_front")) {
         side = DedicatedRgbNodeSide::Front;
-    } else if (name == "rgb_light_rear") {
+    } else if (hasNodePrefix("rgb_light_rear")) {
         side = DedicatedRgbNodeSide::Rear;
     } else {
         return atomic;
@@ -1682,20 +1698,20 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
     g_dedicatedRgbModelId = modelId;
     g_dedicatedRgbScanComplete = true;
 
-    const bool frontFound = std::any_of(
-        g_dedicatedRgbNodes.begin(),
-        g_dedicatedRgbNodes.end(),
+    const size_t frontNodeCount = static_cast<size_t>(std::count_if(
+        g_dedicatedRgbNodes.begin(), g_dedicatedRgbNodes.end(),
         [](const DedicatedRgbNode& node) {
             return node.side == DedicatedRgbNodeSide::Front;
         }
-    );
-    const bool rearFound = std::any_of(
-        g_dedicatedRgbNodes.begin(),
-        g_dedicatedRgbNodes.end(),
+    ));
+    const size_t rearNodeCount = static_cast<size_t>(std::count_if(
+        g_dedicatedRgbNodes.begin(), g_dedicatedRgbNodes.end(),
         [](const DedicatedRgbNode& node) {
             return node.side == DedicatedRgbNodeSide::Rear;
         }
-    );
+    ));
+    const bool frontFound = frontNodeCount > 0;
+    const bool rearFound = rearNodeCount > 0;
 
     logger->Info("[VLS] Dedicated RGB Node Scan");
     logger->Info("[VLS] Model ID: %d", modelId);
@@ -1707,12 +1723,14 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
         static_cast<unsigned int>(g_dedicatedRgbNodes.size())
     );
     logger->Info(
-        "[VLS] Front Node: %s",
-        frontFound ? "rgb_light_front - FOUND" : "NOT FOUND"
+        "[VLS] Front Nodes: %u (%s)",
+        static_cast<unsigned int>(frontNodeCount),
+        frontFound ? "FOUND" : "NOT FOUND"
     );
     logger->Info(
-        "[VLS] Rear Node: %s",
-        rearFound ? "rgb_light_rear - FOUND" : "NOT FOUND"
+        "[VLS] Rear Nodes: %u (%s)",
+        static_cast<unsigned int>(rearNodeCount),
+        rearFound ? "FOUND" : "NOT FOUND"
     );
 
     std::ostringstream report;
