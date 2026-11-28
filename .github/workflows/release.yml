@@ -36,7 +36,7 @@ jobs:
 
       - name: Package VLS in-game test bundle
         run: |
-          mkdir -p package/VehicleLEDSystem/fonts package/VehicleLEDSystem/textures
+          mkdir -p package/VehicleLEDSystem/fonts package/VehicleLEDSystem/textures/native_rgb package/VehicleLEDSystem/native_rgb
           cp libVehicleLEDSystem-arm64-v8a.so package/
           cp libVehicleLEDSystem-armeabi-v7a.so package/
           cp assets/fonts/*.vlsfont package/VehicleLEDSystem/fonts/
@@ -45,6 +45,12 @@ jobs:
           cp assets/fonts/README.md package/VehicleLEDSystem/fonts/
           cp assets/textures/README.md package/VehicleLEDSystem/textures/
           cp assets/textures/eyes/README.md package/VehicleLEDSystem/textures/README-eyes.md
+          cp assets/native_rgb/vehicles.ini.example package/VehicleLEDSystem/native_rgb/vehicles.ini
+          cp assets/native_rgb/README.md package/VehicleLEDSystem/native_rgb/README.md
+          cp assets/textures/native_rgb/README.md package/VehicleLEDSystem/textures/native_rgb/README.md
+          if compgen -G "assets/textures/native_rgb/*.png" > /dev/null; then
+            cp assets/textures/native_rgb/*.png package/VehicleLEDSystem/textures/native_rgb/
+          fi
           cd package && zip -r ../VehicleLEDSystem-test-package.zip .
 
       - name: Create GitHub Release
