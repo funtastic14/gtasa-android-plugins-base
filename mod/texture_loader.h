@@ -6,5 +6,5 @@
 namespace TextureLoader {
 // Render thread only, after RenderWare initialization. Caller owns the returned texture.
 // Release it with RwTextureDestroy before RenderWare shuts down. Returns nullptr on failure.
-RwTexture *LoadTextureFromFile(const char *filePath);
+RwTexture *LoadTextureFromFile(const char *filePath, const char *textureName = "button");
 } // namespace TextureLoader
