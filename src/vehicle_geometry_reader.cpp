@@ -1739,12 +1739,10 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
     report << "Scan Status: COMPLETED (atomic enumeration)\n";
     report << "Total Dedicated RGB Nodes: "
            << g_dedicatedRgbNodes.size() << "\n";
-    report << "Front Node: "
-           << (frontFound ? "rgb_light_front - FOUND" : "NOT FOUND")
-           << "\n";
-    report << "Rear Node: "
-           << (rearFound ? "rgb_light_rear - FOUND" : "NOT FOUND")
-           << "\n\n";
+    report << "Front Nodes: " << frontNodeCount << " ("
+           << (frontFound ? "FOUND" : "NOT FOUND") << ")\n";
+    report << "Rear Nodes: " << rearNodeCount << " ("
+           << (rearFound ? "FOUND" : "NOT FOUND") << ")\n\n";
     report << "Detected node details:\n";
     for (const DedicatedRgbNode& node : g_dedicatedRgbNodes) {
         report << "- "
