@@ -12,8 +12,8 @@
 #include <plugin-sdk/game_sa/utils/TextureUtils.h>
 
 namespace TextureLoader {
-RwTexture *LoadTextureFromFile(const char *filePath, const char *textureName) {
-    if (!filePath || !*filePath || !textureName || !*textureName || !RwImageCreate || !RwImageAllocatePixels || !RwImageDestroy ||
+RwTexture *LoadTextureFromFile(const char *filePath, const char *textureName, int maxDimension) {
+    if (!filePath || !*filePath || !textureName || !*textureName || maxDimension <= 0 || !RwImageCreate || !RwImageAllocatePixels || !RwImageDestroy ||
         !RwImageFindRasterFormat || !RwRasterCreate || !RwRasterSetFromImage || !RwRasterDestroy || !RwTextureCreate ||
         !RwTextureSetName)
         return nullptr;
@@ -21,7 +21,7 @@ RwTexture *LoadTextureFromFile(const char *filePath, const char *textureName) {
     logger->Info("Texture: decode begin: %s", filePath);
     int width{}, height{}, channels{};
     if (!stbi_info(filePath, &width, &height, &channels) || width <= 0 || height <= 0 || width > STBI_MAX_DIMENSIONS ||
-        height > STBI_MAX_DIMENSIONS) {
+        height > STBI_MAX_DIMENSIONS || width > maxDimension || height > maxDimension) {
         logger->Info("Texture: missing or invalid image; using text button");
         return nullptr;
     }
