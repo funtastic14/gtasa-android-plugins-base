@@ -1194,14 +1194,20 @@ static uint32_t RenderNativeLightsBatched(
     bool dedicatedFrontPatchAvailable = false;
     bool dedicatedRearPatchAvailable = false;
     for (const DedicatedRgbNode& node : dedicatedNodes) {
-        for (const SurfacePatch& patch : patches) {
-            if (patch.role != SurfaceRoleCandidate::Lighting ||
-                patch.atomicIndex != node.atomicIndex)
+        for (const AtomicMesh& candidate : meshes) {
+            if (candidate.atomicIndex != node.atomicIndex ||
+                candidate.atomicIdentity != node.atomicIdentity ||
+                candidate.geometryIdentity != node.geometryIdentity ||
+                candidate.frameIdentity != node.frameIdentity ||
+                candidate.vertices.empty() ||
+                candidate.vehicleSpaceVertices.size() != candidate.vertices.size() ||
+                candidate.triangles.empty())
                 continue;
             if (node.side == DedicatedRgbNodeSide::Front)
                 dedicatedFrontPatchAvailable = true;
             else
                 dedicatedRearPatchAvailable = true;
+            break;
         }
     }
 
@@ -1340,14 +1346,20 @@ static uint32_t RenderNativeLightsBatched(
                 continue;
             isDedicatedFrontAtomic = node.side == DedicatedRgbNodeSide::Front;
             isDedicatedRearAtomic = node.side == DedicatedRgbNodeSide::Rear;
-            isDedicatedNodePatch = patch.frameName == node.frameName;
+            isDedicatedNodePatch = patch.materialIndex == -2 && patch.frameName == node.frameName;
             break;
         }
 
-        // A successfully classified exact node owns its side exclusively.
-        // This prevents a similarly textured grille/body patch from being
-        // selected as the front lamp. If no exact-node patch is renderable,
-        // the original legacy heuristic remains the fallback for that side.
+        // The synthetic sentinel patch is the sole render pass for a valid
+        // dedicated node. Never render the old classified patch from that
+        // same atomic a second time.
+        if ((isDedicatedFrontAtomic && dedicatedFrontPatchAvailable && !isDedicatedNodePatch) ||
+            (isDedicatedRearAtomic && dedicatedRearPatchAvailable && !isDedicatedNodePatch))
+            continue;
+
+        // A valid exact node owns its side exclusively; heuristic candidates
+        // on that side are suppressed. Missing/unrenderable nodes leave only
+        // their own side eligible for the legacy fallback.
         if (dedicatedFrontPatchAvailable) {
             if (isDedicatedFrontAtomic) lightSide = 1;
             else if (lightSide > 0) continue;
@@ -1595,7 +1607,8 @@ uint32_t ProfileRenderer::RenderNativeLights(
 
     const std::vector<AtomicMesh>& meshes = VehicleGeometryReader::GetMeshes();
     const std::vector<SurfacePatch>& patches = VehicleGeometryReader::GetSurfacePatches();
-    if (meshes.empty() || patches.empty())
+    const auto& dedicatedNodes = VehicleGeometryReader::GetDedicatedRgbNodes();
+    if (meshes.empty() || (patches.empty() && dedicatedNodes.empty()))
         return 0;
 
     return RenderNativeLightsBatched(
