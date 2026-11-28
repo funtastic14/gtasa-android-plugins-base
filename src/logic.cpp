@@ -8,6 +8,7 @@
 #include "profile_renderer.h"
 #include "vehicle_geometry_reader.h"
 #include "vehicle_light_engine.h"
+#include "native_rgb_texture_manager.h"
 #include "animation_controller.h"
 #include "vehicle_profile.h"
 
@@ -2724,10 +2725,15 @@ static void OnGameProcess() {
         (profile.nativeLights.rgbHeadlightsEnabled ||
          profile.nativeLights.rgbTaillightsEnabled);
 
-    if (nativeRgbRequested)
+    if (nativeRgbRequested) {
+        VLS::NativeRgbTextureManager::Update(
+            g_vehicleManager.GetCurrentVehicle(), modelId
+        );
         UpdateVehicleGeometryScan();
-    else
+    } else {
+        VLS::NativeRgbTextureManager::ResetActiveSelection();
         ResetVehicleGeometryScan();
+    }
 
     UpdateSequenceRuntime();
 }
@@ -2826,6 +2832,7 @@ void Shutdown() {
     );
 
     ResetAnimationRuntime();
+    VLS::NativeRgbTextureManager::Shutdown();
     ResetVehicleGeometryScan();
 
     if (g_profileManager.SaveAll()) {
