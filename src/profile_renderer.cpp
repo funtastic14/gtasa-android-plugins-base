@@ -1187,6 +1187,24 @@ static uint32_t RenderNativeLightsBatched(
     const float vehicleCenterY = vehicleLength > 0.01f
         ? (vehicleMinY + vehicleMaxY) * 0.5f : 0.0f;
 
+    // Exact DFF node names take precedence over heuristic material/position
+    // classification. Only suppress the legacy side fallback when the
+    // dedicated node has a real cached lighting patch to render.
+    const auto& dedicatedNodes = VehicleGeometryReader::GetDedicatedRgbNodes();
+    bool dedicatedFrontPatchAvailable = false;
+    bool dedicatedRearPatchAvailable = false;
+    for (const DedicatedRgbNode& node : dedicatedNodes) {
+        for (const SurfacePatch& patch : patches) {
+            if (patch.role != SurfaceRoleCandidate::Lighting ||
+                patch.atomicIndex != node.atomicIndex)
+                continue;
+            if (node.side == DedicatedRgbNodeSide::Front)
+                dedicatedFrontPatchAvailable = true;
+            else
+                dedicatedRearPatchAvailable = true;
+        }
+    }
+
     // One reusable batch replaces a separate RenderWare transform/draw call
     // for every lamp island. Keep each batch below the 16-bit index ceiling.
     static std::vector<RwIm3DVertex> vertices;
@@ -1253,9 +1271,35 @@ static uint32_t RenderNativeLightsBatched(
             continue;
         if (stats != nullptr) ++stats->lightingPatches;
 
-        const int lightSide = ResolveNativeLightSide(
+        int lightSide = ResolveNativeLightSide(
             patch, profile.nativeLights.frontAxisPositive,
             vehicleCenterY, vehicleLength);
+
+        bool isDedicatedFrontAtomic = false;
+        bool isDedicatedRearAtomic = false;
+        for (const DedicatedRgbNode& node : dedicatedNodes) {
+            if (node.atomicIndex != patch.atomicIndex)
+                continue;
+            isDedicatedFrontAtomic =
+                node.side == DedicatedRgbNodeSide::Front;
+            isDedicatedRearAtomic =
+                node.side == DedicatedRgbNodeSide::Rear;
+            break;
+        }
+
+        // A successfully classified exact node owns its side exclusively.
+        // This prevents a similarly textured grille/body patch from being
+        // selected as the front lamp. If no exact-node patch is renderable,
+        // the original legacy heuristic remains the fallback for that side.
+        if (dedicatedFrontPatchAvailable) {
+            if (isDedicatedFrontAtomic) lightSide = 1;
+            else if (lightSide > 0) continue;
+        }
+        if (dedicatedRearPatchAvailable) {
+            if (isDedicatedRearAtomic) lightSide = -1;
+            else if (lightSide < 0) continue;
+        }
+
         const bool front = lightSide > 0;
         const bool rear = lightSide < 0;
         if (front && stats != nullptr) ++stats->frontPatches;
