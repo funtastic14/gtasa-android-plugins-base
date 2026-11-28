@@ -105,6 +105,9 @@ struct DedicatedRgbNode {
 struct AtomicMesh {
     uint32_t atomicIndex = 0;
     uint32_t geometryIndex = 0;
+    // Numeric identities are validated against the dedicated DFF node; no RW pointer is dereferenced from this cache.
+    uintptr_t atomicIdentity = 0;
+    uintptr_t frameIdentity = 0;
     // Numeric identity only; the RenderWare geometry is always re-resolved.
     uintptr_t geometryIdentity = 0;
 
