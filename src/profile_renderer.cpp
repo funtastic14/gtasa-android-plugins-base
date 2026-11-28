@@ -1227,6 +1227,56 @@ static uint32_t RenderNativeLightsBatched(
     RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(0));
     RwRenderStateSet(rwRENDERSTATECULLMODE, reinterpret_cast<void*>(rwCULLMODECULLNONE));
 
+    // Build exact-node render targets from the cached CPU geometry of the
+    // named DFF atomics. This bypasses SurfacePatch/material classification:
+    // the node itself, not a nearby texture or heuristic, owns the pixels.
+    std::vector<SurfacePatch> renderPatches = patches;
+    for (const DedicatedRgbNode& node : dedicatedNodes) {
+        const AtomicMesh* exactMesh = nullptr;
+        for (const AtomicMesh& candidate : meshes) {
+            if (candidate.atomicIndex == node.atomicIndex &&
+                candidate.atomicIdentity == node.atomicIdentity &&
+                candidate.geometryIdentity == node.geometryIdentity &&
+                candidate.frameIdentity == node.frameIdentity &&
+                !candidate.vertices.empty() &&
+                candidate.vehicleSpaceVertices.size() == candidate.vertices.size() &&
+                !candidate.triangles.empty()) {
+                exactMesh = &candidate;
+                break;
+            }
+        }
+        if (exactMesh == nullptr)
+            continue; // This side remains eligible for legacy fallback.
+        SurfacePatch exact;
+        exact.atomicIndex = node.atomicIndex;
+        exact.frameName = node.frameName;
+        exact.role = SurfaceRoleCandidate::Lighting;
+        exact.materialIndex = -2; // Sentinel: render every valid triangle in this exact atomic.
+        exact.minBounds.x = exact.minBounds.y = exact.minBounds.z = std::numeric_limits<float>::max();
+        exact.maxBounds.x = exact.maxBounds.y = exact.maxBounds.z = std::numeric_limits<float>::lowest();
+        exact.centroid = GeometryVertex{};
+        for (const GeometryVertex& v : exactMesh->vehicleSpaceVertices) {
+            exact.minBounds.x = std::min(exact.minBounds.x, v.x);
+            exact.minBounds.y = std::min(exact.minBounds.y, v.y);
+            exact.minBounds.z = std::min(exact.minBounds.z, v.z);
+            exact.maxBounds.x = std::max(exact.maxBounds.x, v.x);
+            exact.maxBounds.y = std::max(exact.maxBounds.y, v.y);
+            exact.maxBounds.z = std::max(exact.maxBounds.z, v.z);
+            exact.centroid.x += v.x;
+            exact.centroid.y += v.y;
+            exact.centroid.z += v.z;
+        }
+        const float invCount = 1.0f / static_cast<float>(exactMesh->vehicleSpaceVertices.size());
+        exact.centroid.x *= invCount;
+        exact.centroid.y *= invCount;
+        exact.centroid.z *= invCount;
+        exact.normal.y = node.side == DedicatedRgbNodeSide::Front ? 1.0f : -1.0f;
+        exact.triangleIndices.reserve(exactMesh->triangles.size());
+        for (uint32_t i = 0; i < exactMesh->triangles.size(); ++i)
+            exact.triangleIndices.push_back(i);
+        renderPatches.push_back(std::move(exact));
+    }
+
     uint32_t renderedPatches = 0;
     uint32_t batchPatchCount = 0;
     // Keep a small contribution from the original GTA lamp texture while
@@ -1266,7 +1316,7 @@ static uint32_t RenderNativeLightsBatched(
         batchPatchCount = 0;
     };
 
-    for (const SurfacePatch& patch : patches) {
+    for (const SurfacePatch& patch : renderPatches) {
         if (patch.role != SurfaceRoleCandidate::Lighting)
             continue;
         if (stats != nullptr) ++stats->lightingPatches;
@@ -1277,13 +1327,20 @@ static uint32_t RenderNativeLightsBatched(
 
         bool isDedicatedFrontAtomic = false;
         bool isDedicatedRearAtomic = false;
+        bool isDedicatedNodePatch = false;
         for (const DedicatedRgbNode& node : dedicatedNodes) {
             if (node.atomicIndex != patch.atomicIndex)
                 continue;
-            isDedicatedFrontAtomic =
-                node.side == DedicatedRgbNodeSide::Front;
-            isDedicatedRearAtomic =
-                node.side == DedicatedRgbNodeSide::Rear;
+            const AtomicMesh* identityMesh = patch.atomicIndex < 256u
+                ? meshByAtomic[patch.atomicIndex] : nullptr;
+            if (identityMesh == nullptr ||
+                identityMesh->atomicIdentity != node.atomicIdentity ||
+                identityMesh->geometryIdentity != node.geometryIdentity ||
+                identityMesh->frameIdentity != node.frameIdentity)
+                continue;
+            isDedicatedFrontAtomic = node.side == DedicatedRgbNodeSide::Front;
+            isDedicatedRearAtomic = node.side == DedicatedRgbNodeSide::Rear;
+            isDedicatedNodePatch = patch.frameName == node.frameName;
             break;
         }
 
@@ -1335,7 +1392,7 @@ static uint32_t RenderNativeLightsBatched(
         const SurfacePatch* glassProjectionPatch = nullptr;
         const AtomicMesh* glassProjectionMesh = nullptr;
         float bestGlassDistanceSq = 0.80f * 0.80f;
-        for (const SurfacePatch& candidate : patches) {
+        if (!isDedicatedNodePatch) for (const SurfacePatch& candidate : patches) {
             if (candidate.role != SurfaceRoleCandidate::FrontGlass &&
                 candidate.role != SurfaceRoleCandidate::RearGlass &&
                 candidate.role != SurfaceRoleCandidate::SideGlass &&
@@ -1386,7 +1443,7 @@ static uint32_t RenderNativeLightsBatched(
             if (triangleIndex >= mesh->triangles.size())
                 continue;
             const GeometryTriangle& triangle = mesh->triangles[triangleIndex];
-            if (triangle.materialIndex != patch.materialIndex ||
+            if ((!isDedicatedNodePatch && triangle.materialIndex != patch.materialIndex) ||
                 triangle.a >= mesh->vertices.size() ||
                 triangle.b >= mesh->vertices.size() ||
                 triangle.c >= mesh->vertices.size())
@@ -1439,7 +1496,7 @@ static uint32_t RenderNativeLightsBatched(
                 const GeometryVertex& local = mesh->vehicleSpaceVertices[sourceIndex];
                 CVector vehicleLocal(local.x, local.y, local.z);
                 bool projectedToGlass = false;
-                if (glassProjectionPatch != nullptr && glassProjectionMesh != nullptr) {
+                if (!isDedicatedNodePatch && glassProjectionPatch != nullptr && glassProjectionMesh != nullptr) {
                     CVector glassPoint;
                     if (ProjectToSurfacePatch(vehicleLocal, *glassProjectionPatch,
                             *glassProjectionMesh, glassPoint)) {
