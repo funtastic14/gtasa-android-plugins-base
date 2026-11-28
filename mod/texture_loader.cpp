@@ -12,8 +12,8 @@
 #include <plugin-sdk/game_sa/utils/TextureUtils.h>
 
 namespace TextureLoader {
-RwTexture *LoadTextureFromFile(const char *filePath) {
-    if (!filePath || !*filePath || !RwImageCreate || !RwImageAllocatePixels || !RwImageDestroy ||
+RwTexture *LoadTextureFromFile(const char *filePath, const char *textureName) {
+    if (!filePath || !*filePath || !textureName || !*textureName || !RwImageCreate || !RwImageAllocatePixels || !RwImageDestroy ||
         !RwImageFindRasterFormat || !RwRasterCreate || !RwRasterSetFromImage || !RwRasterDestroy || !RwTextureCreate ||
         !RwTextureSetName)
         return nullptr;
@@ -41,7 +41,7 @@ RwTexture *LoadTextureFromFile(const char *filePath) {
         std::memcpy(image->cpPixels + y * image->stride, pixels.get() + y * width * 4, width * 4);
     }
 
-    RwTexture *texture = TextureUtils::CreateFromImage(image.get(), "button");
+    RwTexture *texture = TextureUtils::CreateFromImage(image.get(), textureName);
     logger->Info("Texture: RenderWare upload %s", texture ? "complete" : "failed");
     return texture;
 }
