@@ -223,10 +223,10 @@ static bool LoadPair(const std::string& group) {
         return false;
 
     next.off = TextureLoader::LoadTextureFromFile(
-        offPath, "vehiclelights128"
+        offPath, "vehiclelights128", 512
     );
     next.on = TextureLoader::LoadTextureFromFile(
-        onPath, "vehiclelightson128"
+        onPath, "vehiclelightson128", 512
     );
     if (next.off == nullptr || next.on == nullptr) {
         logger->Error(
