@@ -1158,7 +1158,9 @@ static uint32_t RenderNativeLightsBatched(
     uint32_t timeMs,
     NativeLightRenderStats* stats
 ) {
-    if (vehicle == nullptr || meshes.empty() || patches.empty())
+    const auto& dedicatedNodes = VehicleGeometryReader::GetDedicatedRgbNodes();
+    if (vehicle == nullptr || meshes.empty() ||
+        (patches.empty() && dedicatedNodes.empty()))
         return 0;
 
     CMatrix* vehicleMatrix = vehicle->GetMatrix();
