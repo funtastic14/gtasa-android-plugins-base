@@ -1,0 +1,14 @@
+; VLS Native RGB texture variant mapping
+; One group can be shared by multiple GTA SA model IDs.
+; Required files for [custom1]:
+;   textures/native_rgb/vehiclelights128_custom1.png
+;   textures/native_rgb/vehiclelightson128_custom1.png
+
+[custom1]
+models=585,560,579
+
+[custom2]
+models=506,451,541
+
+[custom3]
+models=437
