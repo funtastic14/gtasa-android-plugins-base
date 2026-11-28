@@ -2294,6 +2294,8 @@ bool VehicleGeometryReader::ScanIncremental(
                 state.currentMesh = AtomicMesh{};
                 state.currentMesh.atomicIndex = state.activeAtomicIndex;
                 state.currentMesh.geometryIndex = currentGeometryIndex;
+                state.currentMesh.atomicIdentity = state.lastAtomicIdentity;
+                state.currentMesh.frameIdentity = reinterpret_cast<uintptr_t>(RpAtomicGetFrame(atomic));
                 state.currentMesh.geometryIdentity =
                     reinterpret_cast<uintptr_t>(geometry);
                 state.currentMesh.frame = RpAtomicGetFrame(atomic);
