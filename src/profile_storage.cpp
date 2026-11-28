@@ -18,6 +18,8 @@ static std::string g_profilesDirectory;
 static std::string g_diagnosticsDirectory;
 static std::string g_fontsDirectory;
 static std::string g_texturesDirectory;
+static std::string g_nativeRgbDirectory;
+static std::string g_nativeRgbTexturesDirectory;
 static bool g_initialized = false;
 
 static const size_t MAX_PROFILE_SIZE = 1024 * 1024;
@@ -25,6 +27,7 @@ static const size_t MAX_DIAGNOSTIC_SIZE = 256 * 1024;
 static const size_t MAX_FONT_SIZE = 4096;
 // Encoded image ceiling; decoded RGBA is separately bounded to 1024x1024.
 static const size_t MAX_TEXTURE_SIZE = 4 * 1024 * 1024;
+static const size_t MAX_NATIVE_RGB_CONFIG_SIZE = 64 * 1024;
 
 static bool BuildProfilePath(
     int modelId,
@@ -177,6 +180,20 @@ bool Init() {
         }
     }
 
+    g_nativeRgbDirectory = rootDirectory + "/native_rgb";
+    if (!aml->IsDirectory(g_nativeRgbDirectory.c_str()) &&
+        !aml->CreateDirRecursive(g_nativeRgbDirectory.c_str())) {
+        g_nativeRgbDirectory.clear();
+        return false;
+    }
+
+    g_nativeRgbTexturesDirectory = g_texturesDirectory + "/native_rgb";
+    if (!aml->IsDirectory(g_nativeRgbTexturesDirectory.c_str()) &&
+        !aml->CreateDirRecursive(g_nativeRgbTexturesDirectory.c_str())) {
+        g_nativeRgbTexturesDirectory.clear();
+        return false;
+    }
+
     g_initialized = true;
 
     return true;
@@ -194,6 +211,36 @@ const char* GetDiagnosticsDirectory() {
         return nullptr;
 
     return g_diagnosticsDirectory.c_str();
+}
+
+const char* GetNativeRgbDirectory() {
+    if (!g_initialized || g_nativeRgbDirectory.empty())
+        return nullptr;
+    return g_nativeRgbDirectory.c_str();
+}
+
+const char* GetNativeRgbTexturesDirectory() {
+    if (!g_initialized || g_nativeRgbTexturesDirectory.empty())
+        return nullptr;
+    return g_nativeRgbTexturesDirectory.c_str();
+}
+
+bool LoadNativeRgbVariantConfig(std::string& config) {
+    config.clear();
+    if (!g_initialized || aml == nullptr || g_nativeRgbDirectory.empty())
+        return false;
+    const std::string path = g_nativeRgbDirectory + "/vehicles.ini";
+    if (!aml->FileExists(path.c_str()))
+        return false;
+    const size_t size = aml->FileSize(path.c_str());
+    if (size == 0 || size > MAX_NATIVE_RGB_CONFIG_SIZE)
+        return false;
+    std::vector<char> buffer(size + 1, 0);
+    const int read = aml->ReadFileToBuffer(path.c_str(), buffer.data(), size + 1);
+    if (read <= 0 || static_cast<size_t>(read) > size)
+        return false;
+    config.assign(buffer.data(), static_cast<size_t>(read));
+    return true;
 }
 
 bool SaveProfileJson(
