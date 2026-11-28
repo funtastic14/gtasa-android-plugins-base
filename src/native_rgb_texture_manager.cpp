@@ -268,7 +268,7 @@ static RpAtomic* ApplyToAtomic(RpAtomic* atomic, void* data) {
     if (context->pair == nullptr)
         return atomic;
 
-    RpGeometry* geometry = RpAtomicGetGeometry(atomic);
+    RpGeometry* geometry = atomic->geometry;
     if (geometry == nullptr || geometry->matList.materials == nullptr)
         return atomic;
 
