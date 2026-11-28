@@ -1656,8 +1656,12 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
     CVehicle* vehicle,
     int modelId
 ) {
-    if (vehicle == nullptr || vehicle->m_pRwClump == nullptr)
+    if (vehicle == nullptr || vehicle->m_pRwClump == nullptr) {
+        logger->Error(
+            "[VLS] Dedicated RGB node scan failed: vehicle/clump is null."
+        );
         return false;
+    }
 
     RpClump* clump = vehicle->m_pRwClump;
     if (g_dedicatedRgbScanComplete &&
@@ -1677,6 +1681,87 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
     g_dedicatedRgbClump = clump;
     g_dedicatedRgbModelId = modelId;
     g_dedicatedRgbScanComplete = true;
+
+    const bool frontFound = std::any_of(
+        g_dedicatedRgbNodes.begin(),
+        g_dedicatedRgbNodes.end(),
+        [](const DedicatedRgbNode& node) {
+            return node.side == DedicatedRgbNodeSide::Front;
+        }
+    );
+    const bool rearFound = std::any_of(
+        g_dedicatedRgbNodes.begin(),
+        g_dedicatedRgbNodes.end(),
+        [](const DedicatedRgbNode& node) {
+            return node.side == DedicatedRgbNodeSide::Rear;
+        }
+    );
+
+    logger->Info("[VLS] Dedicated RGB Node Scan");
+    logger->Info("[VLS] Model ID: %d", modelId);
+    logger->Info(
+        "[VLS] Scan Status: COMPLETED (atomic enumeration)"
+    );
+    logger->Info(
+        "[VLS] Total Dedicated RGB Nodes: %u",
+        static_cast<unsigned int>(g_dedicatedRgbNodes.size())
+    );
+    logger->Info(
+        "[VLS] Front Node: %s",
+        frontFound ? "rgb_light_front - FOUND" : "NOT FOUND"
+    );
+    logger->Info(
+        "[VLS] Rear Node: %s",
+        rearFound ? "rgb_light_rear - FOUND" : "NOT FOUND"
+    );
+
+    std::ostringstream report;
+    report << "VLS DEDICATED RGB NODE SCAN\n";
+    report << "Model ID: " << modelId << "\n";
+    report << "Scan Status: COMPLETED (atomic enumeration)\n";
+    report << "Total Dedicated RGB Nodes: "
+           << g_dedicatedRgbNodes.size() << "\n";
+    report << "Front Node: "
+           << (frontFound ? "rgb_light_front - FOUND" : "NOT FOUND")
+           << "\n";
+    report << "Rear Node: "
+           << (rearFound ? "rgb_light_rear - FOUND" : "NOT FOUND")
+           << "\n\n";
+    report << "Detected node details:\n";
+    for (const DedicatedRgbNode& node : g_dedicatedRgbNodes) {
+        report << "- "
+               << (node.side == DedicatedRgbNodeSide::Front
+                       ? "FRONT" : "REAR")
+               << " | name=" << node.frameName
+               << " | atomic_index=" << node.atomicIndex
+               << " | atomic=" << node.atomicIdentity
+               << " | geometry=" << node.geometryIdentity
+               << " | frame=" << node.frameIdentity
+               << "\n";
+    }
+    report << "\nNote: COMPLETED confirms the DFF atomic list was scanned. "
+              "FOUND confirms an exact dedicated node name was matched. "
+              "This does not mean RGB rendering is enabled.\n";
+
+    char fileName[64];
+    std::snprintf(
+        fileName,
+        sizeof(fileName),
+        "dedicated_rgb_nodes_%d.txt",
+        modelId
+    );
+    if (ProfileStorage::SaveDiagnosticText(fileName, report.str())) {
+        logger->Info(
+            "[VLS] Dedicated RGB node diagnostic saved: %s",
+            fileName
+        );
+    } else {
+        logger->Error(
+            "[VLS] Failed to save dedicated RGB node diagnostic: %s",
+            fileName
+        );
+    }
+
     return true;
 }
 
