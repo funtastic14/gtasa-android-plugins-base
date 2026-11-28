@@ -1192,7 +1192,7 @@ static uint32_t RenderNativeLightsBatched(
     // Exact DFF node names take precedence over heuristic material/position
     // classification. Only suppress the legacy side fallback when the
     // dedicated node has a real cached lighting patch to render.
-    const auto& dedicatedNodes = VehicleGeometryReader::GetDedicatedRgbNodes();
+
     bool dedicatedFrontPatchAvailable = false;
     bool dedicatedRearPatchAvailable = false;
     for (const DedicatedRgbNode& node : dedicatedNodes) {
