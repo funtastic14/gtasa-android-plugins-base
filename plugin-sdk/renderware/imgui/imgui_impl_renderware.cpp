@@ -241,7 +241,23 @@ void ClientReset(void *) {
     g_TouchFinger = -1;
     g_LastTouchY = 0.0f;
     g_PendingTouchScroll = 0.0f;
-    ImGui_ImplRenderWare_Shutdown();
+
+    // RenderWare is still alive while the shared coordinator dispatches Reset().
+    // Release this client's GPU rasters, but keep its ImGui context and shared
+    // coordinator registration. Calling Shutdown() here removed the client
+    // permanently: there is no post-RenderWare-init callback that would add it
+    // again, so every VLS window (including the LED launcher) vanished.
+    if (g_pImGuiContext) {
+        ImGui::SetCurrentContext(g_pImGuiContext);
+        for (auto *texture : ImGui::GetPlatformIO().Textures) {
+            if (texture->BackendUserData)
+                DestroyTexture(texture);
+        }
+    }
+
+    // Allow the provider's next drawing pass to run immediately after reset.
+    g_LastRenderFrame = 0xFFFFFFFF;
+    g_LastRenderTime = 0;
 }
 
 void Hooked_AND_TouchEvent(int type, int finger, int x, int y) {
