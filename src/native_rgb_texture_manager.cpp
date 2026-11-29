@@ -57,6 +57,7 @@ static uint32_t g_nextRetryAtMs = 0;
 static uint32_t g_retryCount = 0;
 static uint32_t g_firstAttemptAtMs = 0;
 static std::string g_diagnosticText;
+static std::string g_lastFailureDetail;
 
 static bool RetryWindowOpen(uint32_t now) {
     return g_nextRetryAtMs == 0 ||
@@ -64,17 +65,17 @@ static bool RetryWindowOpen(uint32_t now) {
 }
 
 static void WriteDiagnostic(const std::string& status, const std::string& detail) {
-    char header[256];
+    char header[2048];
     const uint32_t now = CTimer::GetTimeMS();
     const uint32_t elapsed = g_firstAttemptAtMs == 0 ? 0 : now - g_firstAttemptAtMs;
     const int length = std::snprintf(
         header, sizeof(header),
-        "VLS NATIVE RGB MULTI TEXTURE DIAGNOSTIC\\n"
-        "Status: %s\\n"
-        "Elapsed since first attempt: %u ms\\n"
-        "Retry count: %u\\n"
-        "Last update time: %u ms\\n"
-        "Detail: %s\\n",
+        "VLS NATIVE RGB MULTI TEXTURE DIAGNOSTIC\n"
+        "Status: %s\n"
+        "Elapsed since first attempt: %u ms\n"
+        "Retry count: %u\n"
+        "Last update time: %u ms\n"
+        "Detail: %s\n",
         status.c_str(), static_cast<unsigned int>(elapsed),
         static_cast<unsigned int>(g_retryCount),
         static_cast<unsigned int>(now), detail.c_str()
@@ -90,7 +91,7 @@ static bool BeginRetry(uint32_t now, const std::string& status, const std::strin
         g_firstAttemptAtMs = now;
     ++g_retryCount;
     g_nextRetryAtMs = now + 1000;
-    WriteDiagnostic(status, detail);
+    WriteDiagnostic(status, g_lastFailureDetail.empty() ? detail : g_lastFailureDetail);
     return false;
 }
 
@@ -164,7 +165,9 @@ static bool LoadConfigOnce() {
     std::string config;
     std::string readDiagnostic;
     if (!ProfileStorage::LoadNativeRgbVariantConfig(config, readDiagnostic)) {
+        g_lastFailureDetail = readDiagnostic;
         logger->Error("[VLS] Native RGB config read failed: %s", readDiagnostic.c_str());
+        WriteDiagnostic("CONFIG_READ_FAILED", readDiagnostic);
         return false;
     }
 
@@ -255,7 +258,8 @@ static bool LoadPair(const std::string& group) {
     next.group = group;
     const char* directory = ProfileStorage::GetNativeRgbTexturesDirectory();
     if (directory == nullptr) {
-        WriteDiagnostic("TEXTURE_DIRECTORY_UNAVAILABLE", "ProfileStorage returned no native_rgb texture directory");
+        g_lastFailureDetail = "ProfileStorage returned no native_rgb texture directory";
+        WriteDiagnostic("TEXTURE_DIRECTORY_UNAVAILABLE", g_lastFailureDetail);
         return false;
     }
 
@@ -272,7 +276,8 @@ static bool LoadPair(const std::string& group) {
     if (offLength <= 0 || onLength <= 0 ||
         static_cast<size_t>(offLength) >= sizeof(offPath) ||
         static_cast<size_t>(onLength) >= sizeof(onPath)) {
-        WriteDiagnostic("TEXTURE_PATH_TOO_LONG", "Native RGB OFF/ON PNG path exceeded the path buffer");
+        g_lastFailureDetail = "Native RGB OFF/ON PNG path exceeded the path buffer";
+        WriteDiagnostic("TEXTURE_PATH_TOO_LONG", g_lastFailureDetail);
         return false;
     }
 
@@ -291,6 +296,7 @@ static bool LoadPair(const std::string& group) {
             group.c_str(), offPath, next.off ? "loaded" : "FAILED",
             onPath, next.on ? "loaded" : "FAILED"
         );
+        g_lastFailureDetail = detail;
         logger->Error("[VLS] Native RGB texture pair incomplete: %s", detail);
         WriteDiagnostic("PNG_LOAD_FAILED", detail);
         ReleasePair(next);
@@ -312,6 +318,7 @@ static bool LoadPair(const std::string& group) {
             offRaster ? offRaster->width : 0, offRaster ? offRaster->height : 0,
             onRaster ? onRaster->width : 0, onRaster ? onRaster->height : 0
         );
+        g_lastFailureDetail = detail;
         logger->Error("[VLS] Native RGB texture dimensions rejected: %s", detail);
         WriteDiagnostic("PNG_DIMENSION_MISMATCH", detail);
         ReleasePair(next);
@@ -327,6 +334,7 @@ static bool LoadPair(const std::string& group) {
         group.c_str(), offRaster->width, offRaster->height
     );
     logger->Info("[VLS] Native RGB texture pair loaded: %s", detail);
+    g_lastFailureDetail.clear();
     WriteDiagnostic("PNG_PAIR_LOADED", detail);
     return true;
 }
@@ -410,6 +418,7 @@ bool Update(CVehicle* vehicle, int modelId) {
         std::snprintf(detail, sizeof(detail),
             "Active model=%d has no entry in vehicles.ini; verify [group] and models= list",
             modelId);
+        g_lastFailureDetail = detail;
         WriteDiagnostic("MODEL_NOT_MAPPED", detail);
         g_nextRetryAtMs = now + 1000;
         return false;
@@ -457,6 +466,7 @@ bool Update(CVehicle* vehicle, int modelId) {
         g_lastGroup = mapping->second;
         g_retryCount = 0;
         g_nextRetryAtMs = 0;
+        g_lastFailureDetail.clear();
         WriteDiagnostic("APPLIED_SUCCESS", detail);
         return true;
     }
