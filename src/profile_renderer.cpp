@@ -1359,7 +1359,7 @@ static uint32_t RenderNativeLightsBatched(
         // same atomic a second time.
         if ((isDedicatedFrontAtomic && dedicatedFrontPatchAvailable && !isDedicatedNodePatch) ||
             (isDedicatedRearAtomic && dedicatedRearPatchAvailable && !isDedicatedNodePatch) ||
-            (isDedicatedInteriorAtomic && dedicatedInteriorPatchAvailable && !isDedicatedNodePatch))
+            (isDedicatedInteriorAtomic && !isDedicatedNodePatch))
             continue;
 
         // A valid exact node owns its side exclusively; heuristic candidates
