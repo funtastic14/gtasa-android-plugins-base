@@ -2024,8 +2024,8 @@ bool Serialize(
     json += ",\"headHeightScale\":"; if (!AppendFloat(json, profile.nativeLights.headHeightScale)) return false;
     json += ",\"tailWidthScale\":"; if (!AppendFloat(json, profile.nativeLights.tailWidthScale)) return false;
     json += ",\"tailHeightScale\":"; if (!AppendFloat(json, profile.nativeLights.tailHeightScale)) return false;
-    json += ",\"headOutwardOffset\":"; if (!AppendFloat(json, profile.nativeLights.headOutwardOffset)) return false;
-    json += ",\"tailOutwardOffset\":"; if (!AppendFloat(json, profile.nativeLights.tailOutwardOffset)) return false;
+    json += ",\"headSurfaceThickness\":"; if (!AppendFloat(json, profile.nativeLights.headSurfaceThickness)) return false;
+    json += ",\"tailSurfaceThickness\":"; if (!AppendFloat(json, profile.nativeLights.tailSurfaceThickness)) return false;
     json += ",\"rgbBlendMode\":";
     AppendInt(json, static_cast<int>(profile.nativeLights.blendMode));
     json += "}";
@@ -2144,8 +2144,12 @@ bool Deserialize(
             !ReadOptionalFloat(*nativeLights, "headHeightScale", result.nativeLights.headHeightScale) ||
             !ReadOptionalFloat(*nativeLights, "tailWidthScale", result.nativeLights.tailWidthScale) ||
             !ReadOptionalFloat(*nativeLights, "tailHeightScale", result.nativeLights.tailHeightScale) ||
-            !ReadOptionalFloat(*nativeLights, "headOutwardOffset", result.nativeLights.headOutwardOffset) ||
-            !ReadOptionalFloat(*nativeLights, "tailOutwardOffset", result.nativeLights.tailOutwardOffset) ||
+            (Find(*nativeLights, "headSurfaceThickness") != nullptr
+                ? !ReadOptionalFloat(*nativeLights, "headSurfaceThickness", result.nativeLights.headSurfaceThickness)
+                : !ReadOptionalFloat(*nativeLights, "headOutwardOffset", result.nativeLights.headSurfaceThickness)) ||
+            (Find(*nativeLights, "tailSurfaceThickness") != nullptr
+                ? !ReadOptionalFloat(*nativeLights, "tailSurfaceThickness", result.nativeLights.tailSurfaceThickness)
+                : !ReadOptionalFloat(*nativeLights, "tailOutwardOffset", result.nativeLights.tailSurfaceThickness)) ||
             (Find(*nativeLights, "rgbBlendMode") != nullptr &&
              (!ReadInt(*nativeLights, "rgbBlendMode", rgbBlendMode) ||
               rgbBlendMode < 0 || rgbBlendMode > static_cast<int>(LedLayerBlendMode::Additive)))) {
@@ -2190,8 +2194,8 @@ bool Deserialize(
             !std::isfinite(result.nativeLights.headHeightScale) || result.nativeLights.headHeightScale < 0.5f || result.nativeLights.headHeightScale > 2.5f ||
             !std::isfinite(result.nativeLights.tailWidthScale) || result.nativeLights.tailWidthScale < 0.5f || result.nativeLights.tailWidthScale > 2.5f ||
             !std::isfinite(result.nativeLights.tailHeightScale) || result.nativeLights.tailHeightScale < 0.5f || result.nativeLights.tailHeightScale > 2.5f ||
-            !std::isfinite(result.nativeLights.headOutwardOffset) || result.nativeLights.headOutwardOffset < 0.0f || result.nativeLights.headOutwardOffset > 0.15f ||
-            !std::isfinite(result.nativeLights.tailOutwardOffset) || result.nativeLights.tailOutwardOffset < 0.0f || result.nativeLights.tailOutwardOffset > 0.15f) {
+            !std::isfinite(result.nativeLights.headSurfaceThickness) || result.nativeLights.headSurfaceThickness < 0.0f || result.nativeLights.headSurfaceThickness > 0.15f ||
+            !std::isfinite(result.nativeLights.tailSurfaceThickness) || result.nativeLights.tailSurfaceThickness < 0.0f || result.nativeLights.tailSurfaceThickness > 0.15f) {
             return false;
         }
     }
