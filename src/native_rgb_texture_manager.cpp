@@ -33,9 +33,9 @@ struct PrepareContext {
 };
 struct SetEditableMaterialsEventTag {};
 struct ResetEditableMaterialsEventTag {};
-static inline CallEvent<SetEditableMaterialsEventTag, EventPhase::Before, void(RpClump*)>
+static inline CallEvent<SetEditableMaterialsEventTag, EventPhase::Before, void(RpClump*), 0>
 g_setEditableMaterialsEvent{EventHooker{EventHooker::EHT_SYM,"_ZN17CVehicleModelInfo20SetEditableMaterialsEP7RpClump",0}};
-static inline CallEvent<ResetEditableMaterialsEventTag, EventPhase::After, void(RpClump*)>
+static inline CallEvent<ResetEditableMaterialsEventTag, EventPhase::After, void(RpClump*), 0>
 g_resetEditableMaterialsEvent{EventHooker{EventHooker::EHT_SYM,"_ZN17CVehicleModelInfo22ResetEditableMaterialsEP7RpClump",0}};
 
 static std::unordered_map<int,std::string> g_modelGroups;
