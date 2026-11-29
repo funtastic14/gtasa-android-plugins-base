@@ -517,17 +517,21 @@ struct NativeVehicleLightConfig {
     float highBeamIntensity = 1.25f;
     bool rgbHeadlightsEnabled = false;
     bool rgbTaillightsEnabled = false;
+    bool rgbInteriorEnabled = false;
     bool frontAxisPositive = true;
     float rgbFlowSpeed = 1.0f;
     float rgbFlowIntensity = 1.0f;
     NativeRgbColorMode headColorMode = NativeRgbColorMode::Rainbow;
     NativeRgbColorMode tailColorMode = NativeRgbColorMode::Rainbow;
+    NativeRgbColorMode interiorColorMode = NativeRgbColorMode::Rainbow;
     LedColorDirection headDirection = LedColorDirection::LeftToRight;
     LedColorDirection tailDirection = LedColorDirection::LeftToRight;
+    LedColorDirection interiorDirection = LedColorDirection::LeftToRight;
     uint8_t headRed = 255, headGreen = 255, headBlue = 255;
     uint8_t tailRed = 255, tailGreen = 255, tailBlue = 255;
-    float headSpeed = 1.0f, tailSpeed = 1.0f;
-    float headSaturation = 0.65f, tailSaturation = 0.65f;
+    uint8_t interiorRed = 255, interiorGreen = 255, interiorBlue = 255;
+    float headSpeed = 1.0f, tailSpeed = 1.0f, interiorSpeed = 1.0f;
+    float headSaturation = 0.65f, tailSaturation = 0.65f, interiorSaturation = 0.65f;
     // Per-side visual scaling for dedicated/native RGB surfaces.
     // 1.0 preserves the DFF node's original dimensions.
     float headWidthScale = 1.0f, headHeightScale = 1.0f;
