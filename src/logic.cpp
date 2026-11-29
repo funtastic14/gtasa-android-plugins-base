@@ -701,15 +701,27 @@ static void RenderEditor() {
             ImGui::Text("RGB Headlight Visual Adjustment");
             nativeLightsChanged |= ImGui::SliderFloat("Headlight Width Scale", &profile->nativeLights.headWidthScale, 0.5f, 2.5f);
             nativeLightsChanged |= ImGui::SliderFloat("Headlight Height Scale", &profile->nativeLights.headHeightScale, 0.5f, 2.5f);
-            nativeLightsChanged |= ImGui::SliderFloat("Headlight Surface Thickness", &profile->nativeLights.headSurfaceThickness, 0.0f, 0.15f);
-            ImGui::TextWrapped("Scale changes the RGB surface size. Surface Thickness pushes the RGB overlay outward along its surface normal to help it clear overlapping lamp geometry; it does not bypass depth testing.");
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Expand Front", &profile->nativeLights.headExpandFront, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Expand Back", &profile->nativeLights.headExpandBack, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Expand Left", &profile->nativeLights.headExpandLeft, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Expand Right", &profile->nativeLights.headExpandRight, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Expand Top", &profile->nativeLights.headExpandTop, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Expand Bottom", &profile->nativeLights.headExpandBottom, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Surface Offset", &profile->nativeLights.headSurfaceOffset, 0.0f, 0.15f);
+            ImGui::TextWrapped("The six Expand controls grow the headlight RGB mesh outward on each vehicle axis without changing its authored centre. Surface Offset only moves the complete overlay away from the lamp surface.");
         }
         if (profile->nativeLights.rgbTaillightsEnabled) {
             ImGui::Separator();
             ImGui::Text("RGB Taillight Visual Adjustment");
             nativeLightsChanged |= ImGui::SliderFloat("Taillight Width Scale", &profile->nativeLights.tailWidthScale, 0.5f, 2.5f);
             nativeLightsChanged |= ImGui::SliderFloat("Taillight Height Scale", &profile->nativeLights.tailHeightScale, 0.5f, 2.5f);
-            nativeLightsChanged |= ImGui::SliderFloat("Taillight Surface Thickness", &profile->nativeLights.tailSurfaceThickness, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Expand Front", &profile->nativeLights.tailExpandFront, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Expand Back", &profile->nativeLights.tailExpandBack, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Expand Left", &profile->nativeLights.tailExpandLeft, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Expand Right", &profile->nativeLights.tailExpandRight, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Expand Top", &profile->nativeLights.tailExpandTop, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Expand Bottom", &profile->nativeLights.tailExpandBottom, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Surface Offset", &profile->nativeLights.tailSurfaceOffset, 0.0f, 0.15f);
         }
         nativeLightsChanged |= ImGui::SliderFloat("Native Light RGB Intensity", &profile->nativeLights.rgbFlowIntensity, 0.1f, 2.0f);
         static const char* nativeRgbBlendModeNames[] = { "Alpha", "Additive" };

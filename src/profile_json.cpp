@@ -2024,8 +2024,20 @@ bool Serialize(
     json += ",\"headHeightScale\":"; if (!AppendFloat(json, profile.nativeLights.headHeightScale)) return false;
     json += ",\"tailWidthScale\":"; if (!AppendFloat(json, profile.nativeLights.tailWidthScale)) return false;
     json += ",\"tailHeightScale\":"; if (!AppendFloat(json, profile.nativeLights.tailHeightScale)) return false;
-    json += ",\"headSurfaceThickness\":"; if (!AppendFloat(json, profile.nativeLights.headSurfaceThickness)) return false;
-    json += ",\"tailSurfaceThickness\":"; if (!AppendFloat(json, profile.nativeLights.tailSurfaceThickness)) return false;
+    json += ",\"headExpandFront\":"; if (!AppendFloat(json, profile.nativeLights.headExpandFront)) return false;
+    json += ",\"headExpandBack\":"; if (!AppendFloat(json, profile.nativeLights.headExpandBack)) return false;
+    json += ",\"headExpandLeft\":"; if (!AppendFloat(json, profile.nativeLights.headExpandLeft)) return false;
+    json += ",\"headExpandRight\":"; if (!AppendFloat(json, profile.nativeLights.headExpandRight)) return false;
+    json += ",\"headExpandTop\":"; if (!AppendFloat(json, profile.nativeLights.headExpandTop)) return false;
+    json += ",\"headExpandBottom\":"; if (!AppendFloat(json, profile.nativeLights.headExpandBottom)) return false;
+    json += ",\"tailExpandFront\":"; if (!AppendFloat(json, profile.nativeLights.tailExpandFront)) return false;
+    json += ",\"tailExpandBack\":"; if (!AppendFloat(json, profile.nativeLights.tailExpandBack)) return false;
+    json += ",\"tailExpandLeft\":"; if (!AppendFloat(json, profile.nativeLights.tailExpandLeft)) return false;
+    json += ",\"tailExpandRight\":"; if (!AppendFloat(json, profile.nativeLights.tailExpandRight)) return false;
+    json += ",\"tailExpandTop\":"; if (!AppendFloat(json, profile.nativeLights.tailExpandTop)) return false;
+    json += ",\"tailExpandBottom\":"; if (!AppendFloat(json, profile.nativeLights.tailExpandBottom)) return false;
+    json += ",\"headSurfaceOffset\":"; if (!AppendFloat(json, profile.nativeLights.headSurfaceOffset)) return false;
+    json += ",\"tailSurfaceOffset\":"; if (!AppendFloat(json, profile.nativeLights.tailSurfaceOffset)) return false;
     json += ",\"rgbBlendMode\":";
     AppendInt(json, static_cast<int>(profile.nativeLights.blendMode));
     json += "}";
@@ -2144,12 +2156,28 @@ bool Deserialize(
             !ReadOptionalFloat(*nativeLights, "headHeightScale", result.nativeLights.headHeightScale) ||
             !ReadOptionalFloat(*nativeLights, "tailWidthScale", result.nativeLights.tailWidthScale) ||
             !ReadOptionalFloat(*nativeLights, "tailHeightScale", result.nativeLights.tailHeightScale) ||
-            (Find(*nativeLights, "headSurfaceThickness") != nullptr
-                ? !ReadOptionalFloat(*nativeLights, "headSurfaceThickness", result.nativeLights.headSurfaceThickness)
-                : !ReadOptionalFloat(*nativeLights, "headOutwardOffset", result.nativeLights.headSurfaceThickness)) ||
-            (Find(*nativeLights, "tailSurfaceThickness") != nullptr
-                ? !ReadOptionalFloat(*nativeLights, "tailSurfaceThickness", result.nativeLights.tailSurfaceThickness)
-                : !ReadOptionalFloat(*nativeLights, "tailOutwardOffset", result.nativeLights.tailSurfaceThickness)) ||
+            !ReadOptionalFloat(*nativeLights, "headExpandFront", result.nativeLights.headExpandFront) ||
+            !ReadOptionalFloat(*nativeLights, "headExpandBack", result.nativeLights.headExpandBack) ||
+            !ReadOptionalFloat(*nativeLights, "headExpandLeft", result.nativeLights.headExpandLeft) ||
+            !ReadOptionalFloat(*nativeLights, "headExpandRight", result.nativeLights.headExpandRight) ||
+            !ReadOptionalFloat(*nativeLights, "headExpandTop", result.nativeLights.headExpandTop) ||
+            !ReadOptionalFloat(*nativeLights, "headExpandBottom", result.nativeLights.headExpandBottom) ||
+            !ReadOptionalFloat(*nativeLights, "tailExpandFront", result.nativeLights.tailExpandFront) ||
+            !ReadOptionalFloat(*nativeLights, "tailExpandBack", result.nativeLights.tailExpandBack) ||
+            !ReadOptionalFloat(*nativeLights, "tailExpandLeft", result.nativeLights.tailExpandLeft) ||
+            !ReadOptionalFloat(*nativeLights, "tailExpandRight", result.nativeLights.tailExpandRight) ||
+            !ReadOptionalFloat(*nativeLights, "tailExpandTop", result.nativeLights.tailExpandTop) ||
+            !ReadOptionalFloat(*nativeLights, "tailExpandBottom", result.nativeLights.tailExpandBottom) ||
+            (Find(*nativeLights, "headSurfaceOffset") != nullptr
+                ? !ReadOptionalFloat(*nativeLights, "headSurfaceOffset", result.nativeLights.headSurfaceOffset)
+                : (Find(*nativeLights, "headSurfaceThickness") != nullptr
+                    ? !ReadOptionalFloat(*nativeLights, "headSurfaceThickness", result.nativeLights.headSurfaceOffset)
+                    : !ReadOptionalFloat(*nativeLights, "headOutwardOffset", result.nativeLights.headSurfaceOffset))) ||
+            (Find(*nativeLights, "tailSurfaceOffset") != nullptr
+                ? !ReadOptionalFloat(*nativeLights, "tailSurfaceOffset", result.nativeLights.tailSurfaceOffset)
+                : (Find(*nativeLights, "tailSurfaceThickness") != nullptr
+                    ? !ReadOptionalFloat(*nativeLights, "tailSurfaceThickness", result.nativeLights.tailSurfaceOffset)
+                    : !ReadOptionalFloat(*nativeLights, "tailOutwardOffset", result.nativeLights.tailSurfaceOffset))) ||
             (Find(*nativeLights, "rgbBlendMode") != nullptr &&
              (!ReadInt(*nativeLights, "rgbBlendMode", rgbBlendMode) ||
               rgbBlendMode < 0 || rgbBlendMode > static_cast<int>(LedLayerBlendMode::Additive)))) {
@@ -2194,8 +2222,20 @@ bool Deserialize(
             !std::isfinite(result.nativeLights.headHeightScale) || result.nativeLights.headHeightScale < 0.5f || result.nativeLights.headHeightScale > 2.5f ||
             !std::isfinite(result.nativeLights.tailWidthScale) || result.nativeLights.tailWidthScale < 0.5f || result.nativeLights.tailWidthScale > 2.5f ||
             !std::isfinite(result.nativeLights.tailHeightScale) || result.nativeLights.tailHeightScale < 0.5f || result.nativeLights.tailHeightScale > 2.5f ||
-            !std::isfinite(result.nativeLights.headSurfaceThickness) || result.nativeLights.headSurfaceThickness < 0.0f || result.nativeLights.headSurfaceThickness > 0.15f ||
-            !std::isfinite(result.nativeLights.tailSurfaceThickness) || result.nativeLights.tailSurfaceThickness < 0.0f || result.nativeLights.tailSurfaceThickness > 0.15f) {
+            !std::isfinite(result.nativeLights.headExpandFront) || result.nativeLights.headExpandFront < 0.0f || result.nativeLights.headExpandFront > 0.15f ||
+            !std::isfinite(result.nativeLights.headExpandBack) || result.nativeLights.headExpandBack < 0.0f || result.nativeLights.headExpandBack > 0.15f ||
+            !std::isfinite(result.nativeLights.headExpandLeft) || result.nativeLights.headExpandLeft < 0.0f || result.nativeLights.headExpandLeft > 0.15f ||
+            !std::isfinite(result.nativeLights.headExpandRight) || result.nativeLights.headExpandRight < 0.0f || result.nativeLights.headExpandRight > 0.15f ||
+            !std::isfinite(result.nativeLights.headExpandTop) || result.nativeLights.headExpandTop < 0.0f || result.nativeLights.headExpandTop > 0.15f ||
+            !std::isfinite(result.nativeLights.headExpandBottom) || result.nativeLights.headExpandBottom < 0.0f || result.nativeLights.headExpandBottom > 0.15f ||
+            !std::isfinite(result.nativeLights.tailExpandFront) || result.nativeLights.tailExpandFront < 0.0f || result.nativeLights.tailExpandFront > 0.15f ||
+            !std::isfinite(result.nativeLights.tailExpandBack) || result.nativeLights.tailExpandBack < 0.0f || result.nativeLights.tailExpandBack > 0.15f ||
+            !std::isfinite(result.nativeLights.tailExpandLeft) || result.nativeLights.tailExpandLeft < 0.0f || result.nativeLights.tailExpandLeft > 0.15f ||
+            !std::isfinite(result.nativeLights.tailExpandRight) || result.nativeLights.tailExpandRight < 0.0f || result.nativeLights.tailExpandRight > 0.15f ||
+            !std::isfinite(result.nativeLights.tailExpandTop) || result.nativeLights.tailExpandTop < 0.0f || result.nativeLights.tailExpandTop > 0.15f ||
+            !std::isfinite(result.nativeLights.tailExpandBottom) || result.nativeLights.tailExpandBottom < 0.0f || result.nativeLights.tailExpandBottom > 0.15f ||
+            !std::isfinite(result.nativeLights.headSurfaceOffset) || result.nativeLights.headSurfaceOffset < 0.0f || result.nativeLights.headSurfaceOffset > 0.15f ||
+            !std::isfinite(result.nativeLights.tailSurfaceOffset) || result.nativeLights.tailSurfaceOffset < 0.0f || result.nativeLights.tailSurfaceOffset > 0.15f) {
             return false;
         }
     }

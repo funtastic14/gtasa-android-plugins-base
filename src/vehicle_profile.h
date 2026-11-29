@@ -536,10 +536,17 @@ struct NativeVehicleLightConfig {
     // 1.0 preserves the DFF node's original dimensions.
     float headWidthScale = 1.0f, headHeightScale = 1.0f;
     float tailWidthScale = 1.0f, tailHeightScale = 1.0f;
-    // Surface thickness/clearance for dedicated front/rear RGB meshes.
-    // This moves the overlay outward along the mesh normal to help clear
-    // overlapping lamp surfaces; it does not disable depth testing.
-    float headSurfaceThickness = 0.0f, tailSurfaceThickness = 0.0f;
+    // Directional expansion around the authored DFF surface centre (vehicle-local units).
+    // GTA vehicle axes: X = left/right, Y = front/back (frontAxisPositive selects sign), Z = up/down.
+    // Zero keeps the original node bounds. Each side expands independently.
+    float headExpandFront = 0.0f, headExpandBack = 0.0f;
+    float headExpandLeft = 0.0f, headExpandRight = 0.0f;
+    float headExpandTop = 0.0f, headExpandBottom = 0.0f;
+    float tailExpandFront = 0.0f, tailExpandBack = 0.0f;
+    float tailExpandLeft = 0.0f, tailExpandRight = 0.0f;
+    float tailExpandTop = 0.0f, tailExpandBottom = 0.0f;
+    // Separate small clearance from the vehicle lamp surface. This is not geometry size.
+    float headSurfaceOffset = 0.0f, tailSurfaceOffset = 0.0f;
     // Native RGB is the base lighting layer; placement layers render above it.
     LedLayerBlendMode blendMode = LedLayerBlendMode::Alpha;
 };

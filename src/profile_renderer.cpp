@@ -1539,16 +1539,32 @@ static uint32_t RenderNativeLightsBatched(
                     const float heightScale = front
                         ? profile.nativeLights.headHeightScale
                         : profile.nativeLights.tailHeightScale;
-                    const float surfaceThickness = front
-                        ? profile.nativeLights.headSurfaceThickness
-                        : profile.nativeLights.tailSurfaceThickness;
+                    const float expandFront = front ? profile.nativeLights.headExpandFront : profile.nativeLights.tailExpandFront;
+                    const float expandBack = front ? profile.nativeLights.headExpandBack : profile.nativeLights.tailExpandBack;
+                    const float expandLeft = front ? profile.nativeLights.headExpandLeft : profile.nativeLights.tailExpandLeft;
+                    const float expandRight = front ? profile.nativeLights.headExpandRight : profile.nativeLights.tailExpandRight;
+                    const float expandTop = front ? profile.nativeLights.headExpandTop : profile.nativeLights.tailExpandTop;
+                    const float expandBottom = front ? profile.nativeLights.headExpandBottom : profile.nativeLights.tailExpandBottom;
+                    const float surfaceOffset = front ? profile.nativeLights.headSurfaceOffset : profile.nativeLights.tailSurfaceOffset;
                     vehicleLocal.x = patch.centroid.x +
                         (vehicleLocal.x - patch.centroid.x) * widthScale;
                     vehicleLocal.z = patch.centroid.z +
                         (vehicleLocal.z - patch.centroid.z) * heightScale;
+
+                    // Expand each of the six vehicle-local sides independently.
+                    // The authored patch centroid remains the reference; this is
+                    // geometry growth, not a translation of the RGB surface.
+                    const float dx = vehicleLocal.x - patch.centroid.x;
+                    const float dy = vehicleLocal.y - patch.centroid.y;
+                    const float dz = vehicleLocal.z - patch.centroid.z;
+                    vehicleLocal.x += dx < 0.0f ? -expandLeft : expandRight;
+                    const bool isFrontSide = (dy >= 0.0f) == profile.nativeLights.frontAxisPositive;
+                    vehicleLocal.y += isFrontSide ? expandFront : -expandBack;
+                    vehicleLocal.z += dz >= 0.0f ? expandTop : -expandBottom;
+
                     if (!projectedToGlass)
                         vehicleLocal += triangleOutward *
-                            (NATIVE_RGB_SURFACE_OFFSET + surfaceThickness);
+                            (NATIVE_RGB_SURFACE_OFFSET + surfaceOffset);
                 } else if (isDedicatedNodePatch) {
                     // Interior DFF nodes use their authored size and position.
                     vehicleLocal += triangleOutward * NATIVE_RGB_SURFACE_OFFSET;
