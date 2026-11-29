@@ -2497,6 +2497,36 @@ static void UpdateVehicleGeometryScan() {
     }
     g_geometryScanClumpIdentity = currentClumpIdentity;
 
+    // Prefer the explicit DFF-node route. When rgb_light_front/rear/interior
+    // nodes exist, synchronously copy only those atomics and bypass the
+    // vehicle-wide incremental geometry scanner entirely.
+    VLS::VehicleGeometryReader::ScanDedicatedRgbNodes(vehicle, modelId);
+    if (!VLS::VehicleGeometryReader::GetDedicatedRgbNodes().empty()) {
+        if (g_geometryScanAttemptComplete)
+            return;
+
+        VLS::GeometryScanStats dedicatedStats;
+        const bool dedicatedSucceeded =
+            VLS::VehicleGeometryReader::ScanDedicatedRgbMeshes(
+                vehicle, modelId, dedicatedStats
+            );
+        g_geometryScanAttemptComplete = true;
+        g_geometryScanSucceeded = dedicatedSucceeded;
+        g_geometryScanDiagnosticLogged = true;
+        logger->Info(
+            "VLS dedicated RGB DFF path: success=%d nodes=%u meshes=%u vertices=%llu triangles=%llu; generic geometry scan skipped.",
+            dedicatedSucceeded ? 1 : 0,
+            static_cast<unsigned int>(
+                VLS::VehicleGeometryReader::GetDedicatedRgbNodes().size()),
+            static_cast<unsigned int>(dedicatedStats.cachedMeshCount),
+            static_cast<unsigned long long>(dedicatedStats.cachedVertexCount),
+            static_cast<unsigned long long>(dedicatedStats.cachedTriangleCount)
+        );
+        return;
+    }
+
+    // Backward compatibility: profiles/models without explicit rgb_light
+    // DFF nodes continue using the legacy texture/material discovery path.
     if (g_geometryScanAttemptComplete)
         return;
 
