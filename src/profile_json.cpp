@@ -2011,6 +2011,12 @@ bool Serialize(
     json += ",\"tailSpeed\":"; if (!AppendFloat(json, profile.nativeLights.tailSpeed)) return false;
     json += ",\"headSaturation\":"; if (!AppendFloat(json, profile.nativeLights.headSaturation)) return false;
     json += ",\"tailSaturation\":"; if (!AppendFloat(json, profile.nativeLights.tailSaturation)) return false;
+    json += ",\"headWidthScale\":"; if (!AppendFloat(json, profile.nativeLights.headWidthScale)) return false;
+    json += ",\"headHeightScale\":"; if (!AppendFloat(json, profile.nativeLights.headHeightScale)) return false;
+    json += ",\"tailWidthScale\":"; if (!AppendFloat(json, profile.nativeLights.tailWidthScale)) return false;
+    json += ",\"tailHeightScale\":"; if (!AppendFloat(json, profile.nativeLights.tailHeightScale)) return false;
+    json += ",\"headOutwardOffset\":"; if (!AppendFloat(json, profile.nativeLights.headOutwardOffset)) return false;
+    json += ",\"tailOutwardOffset\":"; if (!AppendFloat(json, profile.nativeLights.tailOutwardOffset)) return false;
     json += ",\"rgbBlendMode\":";
     AppendInt(json, static_cast<int>(profile.nativeLights.blendMode));
     json += "}";
@@ -2115,6 +2121,12 @@ bool Deserialize(
             !ReadOptionalFloat(*nativeLights, "tailSpeed", result.nativeLights.tailSpeed) ||
             !ReadOptionalFloat(*nativeLights, "headSaturation", result.nativeLights.headSaturation) ||
             !ReadOptionalFloat(*nativeLights, "tailSaturation", result.nativeLights.tailSaturation) ||
+            !ReadOptionalFloat(*nativeLights, "headWidthScale", result.nativeLights.headWidthScale) ||
+            !ReadOptionalFloat(*nativeLights, "headHeightScale", result.nativeLights.headHeightScale) ||
+            !ReadOptionalFloat(*nativeLights, "tailWidthScale", result.nativeLights.tailWidthScale) ||
+            !ReadOptionalFloat(*nativeLights, "tailHeightScale", result.nativeLights.tailHeightScale) ||
+            !ReadOptionalFloat(*nativeLights, "headOutwardOffset", result.nativeLights.headOutwardOffset) ||
+            !ReadOptionalFloat(*nativeLights, "tailOutwardOffset", result.nativeLights.tailOutwardOffset) ||
             (Find(*nativeLights, "rgbBlendMode") != nullptr &&
              (!ReadInt(*nativeLights, "rgbBlendMode", rgbBlendMode) ||
               rgbBlendMode < 0 || rgbBlendMode > static_cast<int>(LedLayerBlendMode::Additive)))) {
@@ -2148,7 +2160,13 @@ bool Deserialize(
             result.nativeLights.headSpeed < 0.1f || result.nativeLights.headSpeed > 4.0f ||
             result.nativeLights.tailSpeed < 0.1f || result.nativeLights.tailSpeed > 4.0f ||
             result.nativeLights.headSaturation < 0.0f || result.nativeLights.headSaturation > 1.0f ||
-            result.nativeLights.tailSaturation < 0.0f || result.nativeLights.tailSaturation > 1.0f) {
+            result.nativeLights.tailSaturation < 0.0f || result.nativeLights.tailSaturation > 1.0f ||
+            !std::isfinite(result.nativeLights.headWidthScale) || result.nativeLights.headWidthScale < 0.5f || result.nativeLights.headWidthScale > 2.5f ||
+            !std::isfinite(result.nativeLights.headHeightScale) || result.nativeLights.headHeightScale < 0.5f || result.nativeLights.headHeightScale > 2.5f ||
+            !std::isfinite(result.nativeLights.tailWidthScale) || result.nativeLights.tailWidthScale < 0.5f || result.nativeLights.tailWidthScale > 2.5f ||
+            !std::isfinite(result.nativeLights.tailHeightScale) || result.nativeLights.tailHeightScale < 0.5f || result.nativeLights.tailHeightScale > 2.5f ||
+            !std::isfinite(result.nativeLights.headOutwardOffset) || result.nativeLights.headOutwardOffset < 0.0f || result.nativeLights.headOutwardOffset > 0.15f ||
+            !std::isfinite(result.nativeLights.tailOutwardOffset) || result.nativeLights.tailOutwardOffset < 0.0f || result.nativeLights.tailOutwardOffset > 0.15f) {
             return false;
         }
     }
