@@ -1,71 +1,32 @@
-# Native RGB Vehicle Texture Variants
+# VehicleLights Custom: GTA-native OFF/ON substitution
 
-This document defines the per-model OFF/ON lamp-atlas variant system for VehicleLEDSystem.
+## Goal
+Keep the DFF material texture name and UVs unchanged. DFF continues to use GTA's normal vehiclelights128 texture. VLS supplies custom OFF/ON atlases without editing the master TXD.
 
-## Runtime folder layout
+## Runtime files
+For a group such as custom1:
+- textures/native_rgb/vehiclelights128_custom1.png
+- textures/native_rgb/vehiclelightson128_custom1.png
 
-Create these folders under the AML mod directory:
+Both PNGs must have identical dimensions and exactly match the GTA master vehiclelights128 atlas dimensions. Preserve the original atlas UV layout.
 
-```text
-VehicleLEDSystem/
-├── native_rgb/
-│   └── vehicles.ini
-└── textures/
-    └── native_rgb/
-        ├── vehiclelights128_custom1.png
-        ├── vehiclelightson128_custom1.png
-        ├── vehiclelights128_custom2.png
-        ├── vehiclelightson128_custom2.png
-        ├── vehiclelights128_custom3.png
-        └── vehiclelightson128_custom3.png
-```
+## Native render path
+GTA's CVehicleModelInfo::SetEditableMaterials callback identifies lamp materials by comparing their texture pointer with ms_pLightsTexture. It reads the material RGB code (normalizing alpha to zero), selects one of the native per-lamp light flags, and temporarily changes the material texture to ms_pLightsOnTexture when that flag is active. ResetEditableMaterials restores the material after rendering.
 
-## Model-to-group mapping
+VLS hooks the before phase of SetEditableMaterials and the after phase of ResetEditableMaterials. For the selected player vehicle clump only, VLS temporarily redirects materials using the current master OFF texture to the custom OFF texture, and temporarily points GTA's two static light-atlas references at the custom OFF/ON pair. GTA then performs its own native OFF/ON selection and restoration. VLS restores original material textures and master pointers immediately after GTA's reset callback.
 
-The INI file maps GTA model IDs to a named texture group. One group can serve multiple models.
+This keeps NPC and unrelated vehicle clumps on the original GTA texture pair. DFF texture name, material color, UV coordinates, and master TXD remain unchanged outside the selected vehicle's render.
 
-```ini
-[custom1]
-models=585,560,579
+## Material color codes
+GTA compares RGB after setting material alpha to zero, so DFF alpha 255 still matches:
+- Rear/other lamp: RGBA(255,175,0,255), #FFFFAF00
+- Headlamp: RGBA(0,255,200,255), #FF00FFC8
+- Additional lamp category: RGBA(185,255,0,255), #FFB9FF00
+- Stoplamp: RGBA(255,60,0,255), #FFFF3C00
 
-[custom2]
-models=506,451,541
+The mapping and actual per-side ON/OFF flags remain owned by GTA. VLS does not reinterpret these colors or introduce a separate lamp-state system.
 
-[custom3]
-models=437
-```
-
-Group names are case-insensitive and restricted to letters, digits, underscore, and hyphen. A model ID must belong to at most one group. Invalid or duplicate entries are ignored and reported in diagnostics.
-
-## OFF/ON texture pairing
-
-For a group named `custom1`, VLS resolves exactly this pair:
-
-- OFF: `vehiclelights128_custom1.png`
-- ON: `vehiclelightson128_custom1.png`
-
-The OFF and ON images are a required pair. If either file is absent, unreadable, or invalid, VLS leaves the vehicle's original textures untouched.
-
-## Texture and UV requirements
-
-- Keep the original atlas dimensions and UV layout. The custom OFF and ON images must match the dimensions of the corresponding source atlas used by the DFF.
-- Preserve transparent pixels and alpha edges. Do not crop or rearrange the atlas islands.
-- Keep OFF and ON atlases aligned to one another.
-- DFF material texture names remain the standard GTA names (or their existing underscore-suffixed variants). The group mapping selects the custom pair; it does not require renaming DFF materials.
-- VLS must not edit or overwrite the master TXD.
-
-## Material matching and safety
-
-Only materials whose texture names belong to the native lamp-atlas families are eligible:
-
-- `vehiclelight128`
-- `vehiclelights128`
-- `vehiclelightson128`
-
-An optional underscore suffix is accepted, for example `vehiclelights128_benson`. Unrelated textures must never be replaced. The ON family maps to the ON image; the singular/plural OFF families map to the OFF image.
-
-The runtime implementation must validate the active model ID and RenderWare clump before applying a mapping, retain original texture references safely, and avoid retaining unvalidated RenderWare pointers across model streaming. Missing custom assets always fail closed to the game's original textures.
-
-## Relationship to dedicated RGB geometry
-
-Texture variants control the lamp atlas artwork (the visual design and alpha mask). Dedicated DFF nodes such as `rgb_light_front`, `rgb_light_front1`, `rgb_light_rear`, and `rgb_light_rear1` control where the VLS RGB overlay is rendered. These are separate systems and must not change one another's geometry or ownership rules.
+## Safety
+- Only the currently selected player vehicle clump is redirected.
+- NPC clumps retain original master texture pointers.
+- If either custom PNG is missing or any atlas dimensions differ, VLS fails closed to original game textures.
