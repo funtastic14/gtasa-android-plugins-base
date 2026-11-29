@@ -691,6 +691,21 @@ static void RenderEditor() {
             drawNativeRgbControls("RGB Taillight", profile->nativeLights.tailColorMode, profile->nativeLights.tailDirection,
                 profile->nativeLights.tailRed, profile->nativeLights.tailGreen, profile->nativeLights.tailBlue,
                 profile->nativeLights.tailSpeed, profile->nativeLights.tailSaturation);
+        if (profile->nativeLights.rgbHeadlightsEnabled) {
+            ImGui::Separator();
+            ImGui::Text("RGB Headlight Visual Adjustment");
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Width Scale", &profile->nativeLights.headWidthScale, 0.5f, 2.5f);
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Height Scale", &profile->nativeLights.headHeightScale, 0.5f, 2.5f);
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Outward Offset", &profile->nativeLights.headOutwardOffset, 0.0f, 0.15f);
+            ImGui::TextWrapped("Scale expands or contracts the RGB surface around its node center. Outward Offset moves it away from the vehicle surface.");
+        }
+        if (profile->nativeLights.rgbTaillightsEnabled) {
+            ImGui::Separator();
+            ImGui::Text("RGB Taillight Visual Adjustment");
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Width Scale", &profile->nativeLights.tailWidthScale, 0.5f, 2.5f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Height Scale", &profile->nativeLights.tailHeightScale, 0.5f, 2.5f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Outward Offset", &profile->nativeLights.tailOutwardOffset, 0.0f, 0.15f);
+        }
         nativeLightsChanged |= ImGui::SliderFloat("Native Light RGB Intensity", &profile->nativeLights.rgbFlowIntensity, 0.1f, 2.0f);
         static const char* nativeRgbBlendModeNames[] = { "Alpha", "Additive" };
         int nativeRgbBlendMode = static_cast<int>(profile->nativeLights.blendMode);
