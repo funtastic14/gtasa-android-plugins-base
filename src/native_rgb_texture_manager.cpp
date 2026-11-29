@@ -45,6 +45,9 @@ struct ApplyContext {
     uint32_t materials = 0;
     uint32_t offFound = 0;
     uint32_t onFound = 0;
+    uint32_t atomicIndex = 0;
+    char mismatchSamples[1200]{};
+    size_t mismatchSamplesLength = 0;
 };
 
 static std::unordered_map<int, std::string> g_modelGroups;
@@ -346,6 +349,7 @@ static RpAtomic* ApplyToAtomic(RpAtomic* atomic, void* data) {
     if (context->pair == nullptr)
         return atomic;
 
+    const uint32_t currentAtomicIndex = context->atomicIndex++;
     ++context->atomics;
     RpGeometry* geometry = atomic->geometry;
     if (geometry == nullptr || geometry->matList.materials == nullptr)
@@ -383,6 +387,34 @@ static RpAtomic* ApplyToAtomic(RpAtomic* atomic, void* data) {
             sourceRaster->width != customRaster->width ||
             sourceRaster->height != customRaster->height) {
             ++context->dimensionMismatch;
+            if (context->dimensionMismatch <= 5 &&
+                context->mismatchSamplesLength < sizeof(context->mismatchSamples) - 1) {
+                const char* originalName = RwTextureGetName(original);
+                if (originalName == nullptr)
+                    originalName = "(unnamed)";
+                const int written = std::snprintf(
+                    context->mismatchSamples + context->mismatchSamplesLength,
+                    sizeof(context->mismatchSamples) - context->mismatchSamplesLength,
+                    "%s%s atomic=%u material=%d kind=%s name=%s source=%dx%d custom=%dx%d",
+                    context->mismatchSamplesLength == 0 ? "" : " | ",
+                    "",
+                    static_cast<unsigned int>(currentAtomicIndex),
+                    static_cast<int>(i),
+                    kind == 2 ? "ON" : "OFF",
+                    originalName,
+                    sourceRaster ? sourceRaster->width : 0,
+                    sourceRaster ? sourceRaster->height : 0,
+                    customRaster ? customRaster->width : 0,
+                    customRaster ? customRaster->height : 0
+                );
+                if (written > 0) {
+                    const size_t available = sizeof(context->mismatchSamples) - context->mismatchSamplesLength;
+                    context->mismatchSamplesLength +=
+                        static_cast<size_t>(written) < available
+                            ? static_cast<size_t>(written)
+                            : available - 1;
+                }
+            }
             continue;
         }
 
@@ -444,10 +476,12 @@ bool Update(CVehicle* vehicle, int modelId) {
     context.pair = &g_loadedPair;
     RpClumpForAllAtomics(clump, ApplyToAtomic, &context);
 
-    char detail[512];
+    RwRaster* customOffRaster = RwTextureGetRaster(g_loadedPair.off);
+    RwRaster* customOnRaster = RwTextureGetRaster(g_loadedPair.on);
+    char detail[2200];
     std::snprintf(
         detail, sizeof(detail),
-        "model=%d group=%s clump=%p atomics=%u geometries=%u materials=%u OFF-found=%u ON-found=%u OFF-applied=%u ON-applied=%u dimensionMismatch=%u",
+        "model=%d group=%s clump=%p atomics=%u geometries=%u materials=%u OFF-found=%u ON-found=%u OFF-applied=%u ON-applied=%u dimensionMismatch=%u customOFF=%dx%d customON=%dx%d mismatchSamples=[%s]",
         modelId, mapping->second.c_str(), static_cast<void*>(clump),
         static_cast<unsigned int>(context.atomics),
         static_cast<unsigned int>(context.geometries),
@@ -456,7 +490,12 @@ bool Update(CVehicle* vehicle, int modelId) {
         static_cast<unsigned int>(context.onFound),
         static_cast<unsigned int>(context.offApplied),
         static_cast<unsigned int>(context.onApplied),
-        static_cast<unsigned int>(context.dimensionMismatch)
+        static_cast<unsigned int>(context.dimensionMismatch),
+        customOffRaster ? customOffRaster->width : 0,
+        customOffRaster ? customOffRaster->height : 0,
+        customOnRaster ? customOnRaster->width : 0,
+        customOnRaster ? customOnRaster->height : 0,
+        context.mismatchSamplesLength > 0 ? context.mismatchSamples : "none"
     );
     logger->Info("[VLS] Native RGB texture apply: %s", detail);
 
