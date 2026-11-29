@@ -1368,6 +1368,10 @@ static uint32_t RenderNativeLightsBatched(
         // A valid exact node owns its side exclusively; heuristic candidates
         // on that side are suppressed. Missing/unrenderable nodes leave only
         // their own side eligible for the legacy fallback.
+        const bool interior = isDedicatedInteriorAtomic && isDedicatedNodePatch;
+        // Interior nodes are independent of the vehicle's front/rear axis.
+        if (interior)
+            lightSide = 0;
         if (dedicatedFrontPatchAvailable) {
             if (isDedicatedFrontAtomic) lightSide = 1;
             else if (lightSide > 0) continue;
@@ -1376,9 +1380,6 @@ static uint32_t RenderNativeLightsBatched(
             if (isDedicatedRearAtomic) lightSide = -1;
             else if (lightSide < 0) continue;
         }
-        const bool interior = isDedicatedInteriorAtomic && isDedicatedNodePatch;
-        if (dedicatedInteriorPatchAvailable && !interior)
-            continue;
 
         const bool front = lightSide > 0;
         const bool rear = lightSide < 0;
