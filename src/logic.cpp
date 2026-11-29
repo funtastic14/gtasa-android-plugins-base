@@ -642,7 +642,8 @@ static void RenderEditor() {
     }
     nativeLightsChanged |= ImGui::Checkbox("RGB Headlights", &profile->nativeLights.rgbHeadlightsEnabled);
     nativeLightsChanged |= ImGui::Checkbox("RGB Taillights", &profile->nativeLights.rgbTaillightsEnabled);
-    if (profile->nativeLights.rgbHeadlightsEnabled || profile->nativeLights.rgbTaillightsEnabled) {
+    nativeLightsChanged |= ImGui::Checkbox("RGB Interior", &profile->nativeLights.rgbInteriorEnabled);
+    if (profile->nativeLights.rgbHeadlightsEnabled || profile->nativeLights.rgbTaillightsEnabled || profile->nativeLights.rgbInteriorEnabled) {
         nativeLightsChanged |= ImGui::Checkbox(
             "Vehicle Front Uses +Y Axis", &profile->nativeLights.frontAxisPositive);
         ImGui::TextWrapped("Frame names containing head/front or tail/rear/back take priority. This axis setting is used only when a model has generic lamp names.");
@@ -691,6 +692,10 @@ static void RenderEditor() {
             drawNativeRgbControls("RGB Taillight", profile->nativeLights.tailColorMode, profile->nativeLights.tailDirection,
                 profile->nativeLights.tailRed, profile->nativeLights.tailGreen, profile->nativeLights.tailBlue,
                 profile->nativeLights.tailSpeed, profile->nativeLights.tailSaturation);
+        if (profile->nativeLights.rgbInteriorEnabled)
+            drawNativeRgbControls("RGB Interior", profile->nativeLights.interiorColorMode, profile->nativeLights.interiorDirection,
+                profile->nativeLights.interiorRed, profile->nativeLights.interiorGreen, profile->nativeLights.interiorBlue,
+                profile->nativeLights.interiorSpeed, profile->nativeLights.interiorSaturation);
         if (profile->nativeLights.rgbHeadlightsEnabled) {
             ImGui::Separator();
             ImGui::Text("RGB Headlight Visual Adjustment");
@@ -2289,7 +2294,8 @@ static void OnRenderEffects() {
                     currentVehicle->m_pRwClump
                 ) == g_geometryScanClumpIdentity &&
                 (profile->nativeLights.rgbHeadlightsEnabled ||
-                 profile->nativeLights.rgbTaillightsEnabled)) {
+                 profile->nativeLights.rgbTaillightsEnabled ||
+                 profile->nativeLights.rgbInteriorEnabled)) {
                 VLS::NativeLightRenderStats nativeStats;
                 const uint32_t renderedPatches =
                     VLS::ProfileRenderer::RenderNativeLights(
@@ -2738,7 +2744,8 @@ static void OnGameProcess() {
         g_enabled &&
         profile.enabled &&
         (profile.nativeLights.rgbHeadlightsEnabled ||
-         profile.nativeLights.rgbTaillightsEnabled);
+         profile.nativeLights.rgbTaillightsEnabled ||
+         profile.nativeLights.rgbInteriorEnabled);
 
     if (nativeRgbRequested) {
         VLS::NativeRgbTextureManager::Update(
