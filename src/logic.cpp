@@ -701,15 +701,15 @@ static void RenderEditor() {
             ImGui::Text("RGB Headlight Visual Adjustment");
             nativeLightsChanged |= ImGui::SliderFloat("Headlight Width Scale", &profile->nativeLights.headWidthScale, 0.5f, 2.5f);
             nativeLightsChanged |= ImGui::SliderFloat("Headlight Height Scale", &profile->nativeLights.headHeightScale, 0.5f, 2.5f);
-            nativeLightsChanged |= ImGui::SliderFloat("Headlight Outward Offset", &profile->nativeLights.headOutwardOffset, 0.0f, 0.15f);
-            ImGui::TextWrapped("Scale expands or contracts the RGB surface around its node center. Outward Offset moves it away from the vehicle surface.");
+            nativeLightsChanged |= ImGui::SliderFloat("Headlight Surface Thickness", &profile->nativeLights.headSurfaceThickness, 0.0f, 0.15f);
+            ImGui::TextWrapped("Scale changes the RGB surface size. Surface Thickness pushes the RGB overlay outward along its surface normal to help it clear overlapping lamp geometry; it does not bypass depth testing.");
         }
         if (profile->nativeLights.rgbTaillightsEnabled) {
             ImGui::Separator();
             ImGui::Text("RGB Taillight Visual Adjustment");
             nativeLightsChanged |= ImGui::SliderFloat("Taillight Width Scale", &profile->nativeLights.tailWidthScale, 0.5f, 2.5f);
             nativeLightsChanged |= ImGui::SliderFloat("Taillight Height Scale", &profile->nativeLights.tailHeightScale, 0.5f, 2.5f);
-            nativeLightsChanged |= ImGui::SliderFloat("Taillight Outward Offset", &profile->nativeLights.tailOutwardOffset, 0.0f, 0.15f);
+            nativeLightsChanged |= ImGui::SliderFloat("Taillight Surface Thickness", &profile->nativeLights.tailSurfaceThickness, 0.0f, 0.15f);
         }
         nativeLightsChanged |= ImGui::SliderFloat("Native Light RGB Intensity", &profile->nativeLights.rgbFlowIntensity, 0.1f, 2.0f);
         static const char* nativeRgbBlendModeNames[] = { "Alpha", "Additive" };
