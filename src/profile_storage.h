@@ -12,7 +12,7 @@ const char* GetProfilesDirectory();
 const char* GetDiagnosticsDirectory();
 const char* GetNativeRgbDirectory();
 const char* GetNativeRgbTexturesDirectory();
-bool LoadNativeRgbVariantConfig(std::string& config);
+bool LoadNativeRgbVariantConfig(std::string& config, std::string& diagnostic);
 
 bool SaveProfileJson(int modelId, const std::string& json);
 bool LoadProfileJson(int modelId, std::string& json);
