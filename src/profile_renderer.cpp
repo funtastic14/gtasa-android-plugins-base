@@ -1195,6 +1195,7 @@ static uint32_t RenderNativeLightsBatched(
 
     bool dedicatedFrontPatchAvailable = false;
     bool dedicatedRearPatchAvailable = false;
+    bool dedicatedInteriorPatchAvailable = false;
     for (const DedicatedRgbNode& node : dedicatedNodes) {
         for (const AtomicMesh& candidate : meshes) {
             if (candidate.atomicIndex != node.atomicIndex ||
@@ -1207,8 +1208,10 @@ static uint32_t RenderNativeLightsBatched(
                 continue;
             if (node.side == DedicatedRgbNodeSide::Front)
                 dedicatedFrontPatchAvailable = true;
-            else
+            else if (node.side == DedicatedRgbNodeSide::Rear)
                 dedicatedRearPatchAvailable = true;
+            else
+                dedicatedInteriorPatchAvailable = true;
             break;
         }
     }
@@ -1335,6 +1338,7 @@ static uint32_t RenderNativeLightsBatched(
 
         bool isDedicatedFrontAtomic = false;
         bool isDedicatedRearAtomic = false;
+        bool isDedicatedInteriorAtomic = false;
         bool isDedicatedNodePatch = false;
         for (const DedicatedRgbNode& node : dedicatedNodes) {
             if (node.atomicIndex != patch.atomicIndex)
@@ -1348,6 +1352,7 @@ static uint32_t RenderNativeLightsBatched(
                 continue;
             isDedicatedFrontAtomic = node.side == DedicatedRgbNodeSide::Front;
             isDedicatedRearAtomic = node.side == DedicatedRgbNodeSide::Rear;
+            isDedicatedInteriorAtomic = node.side == DedicatedRgbNodeSide::Interior;
             isDedicatedNodePatch = patch.materialIndex == -2 && patch.frameName == node.frameName;
             break;
         }
@@ -1356,7 +1361,8 @@ static uint32_t RenderNativeLightsBatched(
         // dedicated node. Never render the old classified patch from that
         // same atomic a second time.
         if ((isDedicatedFrontAtomic && dedicatedFrontPatchAvailable && !isDedicatedNodePatch) ||
-            (isDedicatedRearAtomic && dedicatedRearPatchAvailable && !isDedicatedNodePatch))
+            (isDedicatedRearAtomic && dedicatedRearPatchAvailable && !isDedicatedNodePatch) ||
+            (isDedicatedInteriorAtomic && dedicatedInteriorPatchAvailable && !isDedicatedNodePatch))
             continue;
 
         // A valid exact node owns its side exclusively; heuristic candidates
@@ -1370,17 +1376,21 @@ static uint32_t RenderNativeLightsBatched(
             if (isDedicatedRearAtomic) lightSide = -1;
             else if (lightSide < 0) continue;
         }
+        const bool interior = isDedicatedInteriorAtomic && isDedicatedNodePatch;
+        if (dedicatedInteriorPatchAvailable && !interior)
+            continue;
 
         const bool front = lightSide > 0;
         const bool rear = lightSide < 0;
         if (front && stats != nullptr) ++stats->frontPatches;
         if (rear && stats != nullptr) ++stats->rearPatches;
-        if (lightSide == 0) {
+        if (lightSide == 0 && !interior) {
             if (stats != nullptr) ++stats->unclassifiedSidePatches;
             continue;
         }
         if ((front && !profile.nativeLights.rgbHeadlightsEnabled) ||
-            (rear && !profile.nativeLights.rgbTaillightsEnabled)) {
+            (rear && !profile.nativeLights.rgbTaillightsEnabled) ||
+            (interior && !profile.nativeLights.rgbInteriorEnabled)) {
             if (stats != nullptr) ++stats->sideDisabled;
             continue;
         }
@@ -1523,9 +1533,8 @@ static uint32_t RenderNativeLightsBatched(
                         }
                     }
                 }
-                if (isDedicatedNodePatch) {
-                    // Expand only the explicitly named DFF RGB node surface.
-                    // Keep its center anchored so the DFF placement remains authoritative.
+                if (isDedicatedNodePatch && !interior) {
+                    // Headlight/taillight surfaces can be adjusted independently.
                     const float widthScale = front
                         ? profile.nativeLights.headWidthScale
                         : profile.nativeLights.tailWidthScale;
@@ -1542,18 +1551,21 @@ static uint32_t RenderNativeLightsBatched(
                     if (!projectedToGlass)
                         vehicleLocal += triangleOutward *
                             (NATIVE_RGB_SURFACE_OFFSET + outwardOffset);
+                } else if (isDedicatedNodePatch) {
+                    // Interior DFF nodes use their authored size and position.
+                    vehicleLocal += triangleOutward * NATIVE_RGB_SURFACE_OFFSET;
                 } else if (!projectedToGlass) {
                     vehicleLocal += triangleOutward * NATIVE_RGB_SURFACE_OFFSET;
                 }
                 const CVector world = vehicleMatrix->TransformPoint(vehicleLocal);
 
-                const NativeRgbColorMode colorMode = front ? profile.nativeLights.headColorMode : profile.nativeLights.tailColorMode;
-                const LedColorDirection direction = front ? profile.nativeLights.headDirection : profile.nativeLights.tailDirection;
-                const float speed = front ? profile.nativeLights.headSpeed : profile.nativeLights.tailSpeed;
-                const float saturation = front ? profile.nativeLights.headSaturation : profile.nativeLights.tailSaturation;
-                const uint8_t solidRed = front ? profile.nativeLights.headRed : profile.nativeLights.tailRed;
-                const uint8_t solidGreen = front ? profile.nativeLights.headGreen : profile.nativeLights.tailGreen;
-                const uint8_t solidBlue = front ? profile.nativeLights.headBlue : profile.nativeLights.tailBlue;
+                const NativeRgbColorMode colorMode = front ? profile.nativeLights.headColorMode : (rear ? profile.nativeLights.tailColorMode : profile.nativeLights.interiorColorMode);
+                const LedColorDirection direction = front ? profile.nativeLights.headDirection : (rear ? profile.nativeLights.tailDirection : profile.nativeLights.interiorDirection);
+                const float speed = front ? profile.nativeLights.headSpeed : (rear ? profile.nativeLights.tailSpeed : profile.nativeLights.interiorSpeed);
+                const float saturation = front ? profile.nativeLights.headSaturation : (rear ? profile.nativeLights.tailSaturation : profile.nativeLights.interiorSaturation);
+                const uint8_t solidRed = front ? profile.nativeLights.headRed : (rear ? profile.nativeLights.tailRed : profile.nativeLights.interiorRed);
+                const uint8_t solidGreen = front ? profile.nativeLights.headGreen : (rear ? profile.nativeLights.tailGreen : profile.nativeLights.interiorGreen);
+                const uint8_t solidBlue = front ? profile.nativeLights.headBlue : (rear ? profile.nativeLights.tailBlue : profile.nativeLights.interiorBlue);
                 const float minZ = patch.minBounds.z;
                 const float depth = std::max(0.001f, patch.maxBounds.z - minZ);
                 float position = 0.0f;
@@ -1623,7 +1635,8 @@ uint32_t ProfileRenderer::RenderNativeLights(
 ) {
     if (vehicle == nullptr || !profile.enabled ||
         (!profile.nativeLights.rgbHeadlightsEnabled &&
-         !profile.nativeLights.rgbTaillightsEnabled)) {
+         !profile.nativeLights.rgbTaillightsEnabled &&
+         !profile.nativeLights.rgbInteriorEnabled)) {
         return 0;
     }
 
