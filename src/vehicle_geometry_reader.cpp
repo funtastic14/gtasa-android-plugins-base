@@ -537,6 +537,9 @@ static RpAtomic* ScanAtomic(RpAtomic* atomic, void* data) {
 
         mesh.atomicIndex = atomicIndex;
         mesh.geometryIndex = geometryIndex;
+        mesh.atomicIdentity = reinterpret_cast<uintptr_t>(atomic);
+        mesh.geometryIdentity = reinterpret_cast<uintptr_t>(geometry);
+        mesh.frameIdentity = reinterpret_cast<uintptr_t>(info.frame);
         mesh.frame = info.frame;
         mesh.materials = info.materials;
         const bool hasUv0 =
@@ -629,6 +632,61 @@ static RpAtomic* ScanAtomic(RpAtomic* atomic, void* data) {
 
     context->details->push_back(info);
 
+    return atomic;
+}
+
+struct DedicatedRgbMeshScanContext {
+    ScanContext scan;
+    const std::vector<DedicatedRgbNode>* nodes = nullptr;
+    uint32_t atomicIndex = 0;
+    uint32_t matchedNodeCount = 0;
+};
+
+static RpAtomic* ScanDedicatedRgbMeshAtomic(RpAtomic* atomic, void* data) {
+    if (atomic == nullptr || data == nullptr)
+        return atomic;
+    DedicatedRgbMeshScanContext* context =
+        static_cast<DedicatedRgbMeshScanContext*>(data);
+    const uint32_t index = context->atomicIndex++;
+    if (context->nodes == nullptr || context->scan.stats == nullptr)
+        return atomic;
+
+    const uintptr_t atomicIdentity = reinterpret_cast<uintptr_t>(atomic);
+    const uintptr_t geometryIdentity = reinterpret_cast<uintptr_t>(
+        RpAtomicGetGeometry(atomic));
+    const uintptr_t frameIdentity = reinterpret_cast<uintptr_t>(
+        RpAtomicGetFrame(atomic));
+    const auto nodeIt = std::find_if(
+        context->nodes->begin(), context->nodes->end(),
+        [index, atomicIdentity, geometryIdentity, frameIdentity](
+            const DedicatedRgbNode& node) {
+            return node.atomicIndex == index &&
+                node.atomicIdentity == atomicIdentity &&
+                node.geometryIdentity == geometryIdentity &&
+                node.frameIdentity == frameIdentity;
+        });
+    if (nodeIt == context->nodes->end())
+        return atomic;
+
+    // Preserve the source DFF atomic index because the renderer joins this
+    // small mesh cache against the exact-node metadata collected above.
+    context->scan.stats->atomicCount = index;
+    const size_t previousMeshCount = context->scan.meshes->size();
+    const size_t previousDetailCount = context->scan.details->size();
+    ScanAtomic(atomic, &context->scan);
+    if (context->scan.limitExceeded)
+        return nullptr;
+
+    if (context->scan.meshes->size() > previousMeshCount) {
+        AtomicMesh& mesh = context->scan.meshes->back();
+        mesh.atomicIndex = index;
+        mesh.atomicIdentity = atomicIdentity;
+        mesh.geometryIdentity = geometryIdentity;
+        mesh.frameIdentity = frameIdentity;
+        ++context->matchedNodeCount;
+    }
+    if (context->scan.details->size() > previousDetailCount)
+        context->scan.details->back().atomicIndex = index;
     return atomic;
 }
 
@@ -1801,6 +1859,114 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
 const std::vector<DedicatedRgbNode>&
 VehicleGeometryReader::GetDedicatedRgbNodes() {
     return g_dedicatedRgbNodes;
+}
+
+bool VehicleGeometryReader::ScanDedicatedRgbMeshes(
+    CVehicle* vehicle,
+    int modelId,
+    GeometryScanStats& stats
+) {
+    stats = GeometryScanStats{};
+    if (vehicle == nullptr || vehicle->m_pRwClump == nullptr || modelId < 0)
+        return false;
+
+    if (!ScanDedicatedRgbNodes(vehicle, modelId) ||
+        g_dedicatedRgbNodes.empty()) {
+        return false;
+    }
+
+    RpClump* clump = vehicle->m_pRwClump;
+    std::vector<AtomicGeometryInfo> details;
+    std::vector<AtomicMesh> meshes;
+    DedicatedRgbMeshScanContext context;
+    context.nodes = &g_dedicatedRgbNodes;
+    context.scan.stats = &stats;
+    context.scan.details = &details;
+    context.scan.meshes = &meshes;
+
+    // Enumerate the clump once, but copy CPU geometry only from atomics whose
+    // DFF frame names exactly match rgb_light_front/rear/interior (+ digits).
+    RpClumpForAllAtomics(clump, ScanDedicatedRgbMeshAtomic, &context);
+    if (context.scan.limitExceeded || meshes.empty()) {
+        logger->Info(
+            "[VLS] Dedicated RGB mesh extraction failed: nodes=%u copied=%u",
+            static_cast<unsigned int>(g_dedicatedRgbNodes.size()),
+            static_cast<unsigned int>(meshes.size())
+        );
+        return false;
+    }
+
+    RwFrame* rootFrame = RpClumpGetFrame(clump);
+    if (rootFrame == nullptr) {
+        logger->Info("[VLS] Dedicated RGB mesh extraction failed: root frame is null.");
+        return false;
+    }
+    const VehicleSpaceTransform vehicleTransform =
+        BuildVehicleSpaceTransform(rootFrame->ltm);
+    if (!vehicleTransform.valid) {
+        logger->Info("[VLS] Dedicated RGB mesh extraction failed: vehicle transform is invalid.");
+        return false;
+    }
+
+    // Transform only the named RGB meshes. No full frame-tree analysis,
+    // glass connectivity analysis, material classification or incremental
+    // vehicle-wide geometry scan is performed on this path.
+    for (AtomicMesh& mesh : meshes) {
+        if (mesh.frame == nullptr ||
+            reinterpret_cast<uintptr_t>(mesh.frame) != mesh.frameIdentity) {
+            logger->Info("[VLS] Dedicated RGB mesh extraction failed: node frame identity changed.");
+            return false;
+        }
+        mesh.vehicleSpaceVertices.clear();
+        mesh.vehicleSpaceVertices.reserve(mesh.vertices.size());
+        for (const GeometryVertex& source : mesh.vertices) {
+            RwV3d transformed{};
+            if (!TransformMeshVertexToVehicle(
+                    mesh.frame->ltm, vehicleTransform, source, transformed)) {
+                logger->Info("[VLS] Dedicated RGB mesh extraction failed: invalid transformed vertex.");
+                return false;
+            }
+            GeometryVertex target;
+            target.x = transformed.x;
+            target.y = transformed.y;
+            target.z = transformed.z;
+            mesh.vehicleSpaceVertices.push_back(target);
+        }
+    }
+
+    stats.cachedMeshCount = static_cast<uint32_t>(meshes.size());
+    g_cachedMeshes.swap(meshes);
+    std::vector<SurfacePatch>().swap(g_cachedSurfacePatches);
+
+    std::ostringstream report;
+    report << "VLS DEDICATED RGB DFF MESH EXTRACTION\n";
+    report << "Model ID: " << modelId << "\n";
+    report << "Dedicated DFF nodes: " << g_dedicatedRgbNodes.size() << "\n";
+    report << "Mesh atomics copied: " << g_cachedMeshes.size() << "\n";
+    report << "Copied vertices: " << stats.cachedVertexCount << "\n";
+    report << "Copied triangles: " << stats.cachedTriangleCount << "\n";
+    report << "Generic vehicle geometry scan: NOT USED\n";
+    report << "Incremental loading: NOT USED\n";
+    for (const AtomicMesh& mesh : g_cachedMeshes) {
+        report << "- atomic=" << mesh.atomicIndex
+               << " vertices=" << mesh.vertices.size()
+               << " triangles=" << mesh.triangles.size()
+               << " frame=0x" << std::hex << mesh.frameIdentity << std::dec
+               << "\n";
+    }
+    char fileName[64];
+    std::snprintf(fileName, sizeof(fileName),
+        "dedicated_rgb_meshes_%d.txt", modelId);
+    ProfileStorage::SaveDiagnosticText(fileName, report.str());
+
+    logger->Info(
+        "[VLS] Dedicated RGB DFF meshes ready: nodes=%u meshes=%u vertices=%llu triangles=%llu (generic scan bypassed)",
+        static_cast<unsigned int>(g_dedicatedRgbNodes.size()),
+        static_cast<unsigned int>(g_cachedMeshes.size()),
+        static_cast<unsigned long long>(stats.cachedVertexCount),
+        static_cast<unsigned long long>(stats.cachedTriangleCount)
+    );
+    return true;
 }
 
 bool VehicleGeometryReader::Scan(
