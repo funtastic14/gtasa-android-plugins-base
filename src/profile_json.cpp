@@ -1991,6 +1991,8 @@ bool Serialize(
     json += profile.nativeLights.rgbHeadlightsEnabled ? "true" : "false";
     json += ",\"rgbTaillightsEnabled\":";
     json += profile.nativeLights.rgbTaillightsEnabled ? "true" : "false";
+    json += ",\"rgbInteriorEnabled\":";
+    json += profile.nativeLights.rgbInteriorEnabled ? "true" : "false";
     json += ",\"frontAxisPositive\":";
     json += profile.nativeLights.frontAxisPositive ? "true" : "false";
     json += ",\"rgbFlowSpeed\":";
@@ -1999,18 +2001,25 @@ bool Serialize(
     if (!AppendFloat(json, profile.nativeLights.rgbFlowIntensity)) return false;
     json += ",\"headColorMode\":"; AppendInt(json, static_cast<int>(profile.nativeLights.headColorMode));
     json += ",\"tailColorMode\":"; AppendInt(json, static_cast<int>(profile.nativeLights.tailColorMode));
+    json += ",\"interiorColorMode\":"; AppendInt(json, static_cast<int>(profile.nativeLights.interiorColorMode));
     json += ",\"headDirection\":"; AppendInt(json, static_cast<int>(profile.nativeLights.headDirection));
     json += ",\"tailDirection\":"; AppendInt(json, static_cast<int>(profile.nativeLights.tailDirection));
+    json += ",\"interiorDirection\":"; AppendInt(json, static_cast<int>(profile.nativeLights.interiorDirection));
     json += ",\"headRed\":"; AppendInt(json, profile.nativeLights.headRed);
     json += ",\"headGreen\":"; AppendInt(json, profile.nativeLights.headGreen);
     json += ",\"headBlue\":"; AppendInt(json, profile.nativeLights.headBlue);
     json += ",\"tailRed\":"; AppendInt(json, profile.nativeLights.tailRed);
     json += ",\"tailGreen\":"; AppendInt(json, profile.nativeLights.tailGreen);
     json += ",\"tailBlue\":"; AppendInt(json, profile.nativeLights.tailBlue);
+    json += ",\"interiorRed\":"; AppendInt(json, profile.nativeLights.interiorRed);
+    json += ",\"interiorGreen\":"; AppendInt(json, profile.nativeLights.interiorGreen);
+    json += ",\"interiorBlue\":"; AppendInt(json, profile.nativeLights.interiorBlue);
     json += ",\"headSpeed\":"; if (!AppendFloat(json, profile.nativeLights.headSpeed)) return false;
     json += ",\"tailSpeed\":"; if (!AppendFloat(json, profile.nativeLights.tailSpeed)) return false;
+    json += ",\"interiorSpeed\":"; if (!AppendFloat(json, profile.nativeLights.interiorSpeed)) return false;
     json += ",\"headSaturation\":"; if (!AppendFloat(json, profile.nativeLights.headSaturation)) return false;
     json += ",\"tailSaturation\":"; if (!AppendFloat(json, profile.nativeLights.tailSaturation)) return false;
+    json += ",\"interiorSaturation\":"; if (!AppendFloat(json, profile.nativeLights.interiorSaturation)) return false;
     json += ",\"headWidthScale\":"; if (!AppendFloat(json, profile.nativeLights.headWidthScale)) return false;
     json += ",\"headHeightScale\":"; if (!AppendFloat(json, profile.nativeLights.headHeightScale)) return false;
     json += ",\"tailWidthScale\":"; if (!AppendFloat(json, profile.nativeLights.tailWidthScale)) return false;
@@ -2091,7 +2100,9 @@ bool Deserialize(
     if (nativeLights != nullptr) {
         int scanMode = static_cast<int>(result.nativeLights.scanMode);
         int rgbBlendMode = static_cast<int>(result.nativeLights.blendMode);
-        int headColorMode = 1, tailColorMode = 1, headDirection = 0, tailDirection = 0;
+        int headColorMode = 1, tailColorMode = 1, interiorColorMode = 1;
+        int headDirection = 0, tailDirection = 0, interiorDirection = 0;
+        int interiorRed = 255, interiorGreen = 255, interiorBlue = 255;
         int headRed = 255, headGreen = 255, headBlue = 255, tailRed = 255, tailGreen = 255, tailBlue = 255;
         if (nativeLights->type != JsonValue::Object ||
             (Find(*nativeLights, "scanMode") != nullptr &&
@@ -2103,24 +2114,32 @@ bool Deserialize(
             !ReadOptionalFloat(*nativeLights, "highBeamIntensity", result.nativeLights.highBeamIntensity) ||
             !ReadBool(*nativeLights, "rgbHeadlightsEnabled", result.nativeLights.rgbHeadlightsEnabled) ||
             !ReadBool(*nativeLights, "rgbTaillightsEnabled", result.nativeLights.rgbTaillightsEnabled) ||
+            (Find(*nativeLights, "rgbInteriorEnabled") != nullptr && !ReadBool(*nativeLights, "rgbInteriorEnabled", result.nativeLights.rgbInteriorEnabled)) ||
             (Find(*nativeLights, "frontAxisPositive") != nullptr &&
              !ReadBool(*nativeLights, "frontAxisPositive", result.nativeLights.frontAxisPositive)) ||
             !ReadOptionalFloat(*nativeLights, "rgbFlowSpeed", result.nativeLights.rgbFlowSpeed) ||
             !ReadOptionalFloat(*nativeLights, "rgbFlowIntensity", result.nativeLights.rgbFlowIntensity) ||
             (Find(*nativeLights, "headColorMode") && (!ReadInt(*nativeLights, "headColorMode", headColorMode) || headColorMode < 0 || headColorMode > 1)) ||
             (Find(*nativeLights, "tailColorMode") && (!ReadInt(*nativeLights, "tailColorMode", tailColorMode) || tailColorMode < 0 || tailColorMode > 1)) ||
+            (Find(*nativeLights, "interiorColorMode") && (!ReadInt(*nativeLights, "interiorColorMode", interiorColorMode) || interiorColorMode < 0 || interiorColorMode > 1)) ||
             (Find(*nativeLights, "headDirection") && (!ReadInt(*nativeLights, "headDirection", headDirection) || headDirection < 0 || headDirection > 7)) ||
             (Find(*nativeLights, "tailDirection") && (!ReadInt(*nativeLights, "tailDirection", tailDirection) || tailDirection < 0 || tailDirection > 7)) ||
+            (Find(*nativeLights, "interiorDirection") && (!ReadInt(*nativeLights, "interiorDirection", interiorDirection) || interiorDirection < 0 || interiorDirection > 7)) ||
             (Find(*nativeLights, "headRed") && (!ReadInt(*nativeLights, "headRed", headRed) || headRed < 0 || headRed > 255)) ||
             (Find(*nativeLights, "headGreen") && (!ReadInt(*nativeLights, "headGreen", headGreen) || headGreen < 0 || headGreen > 255)) ||
             (Find(*nativeLights, "headBlue") && (!ReadInt(*nativeLights, "headBlue", headBlue) || headBlue < 0 || headBlue > 255)) ||
             (Find(*nativeLights, "tailRed") && (!ReadInt(*nativeLights, "tailRed", tailRed) || tailRed < 0 || tailRed > 255)) ||
             (Find(*nativeLights, "tailGreen") && (!ReadInt(*nativeLights, "tailGreen", tailGreen) || tailGreen < 0 || tailGreen > 255)) ||
             (Find(*nativeLights, "tailBlue") && (!ReadInt(*nativeLights, "tailBlue", tailBlue) || tailBlue < 0 || tailBlue > 255)) ||
+            (Find(*nativeLights, "interiorRed") && (!ReadInt(*nativeLights, "interiorRed", interiorRed) || interiorRed < 0 || interiorRed > 255)) ||
+            (Find(*nativeLights, "interiorGreen") && (!ReadInt(*nativeLights, "interiorGreen", interiorGreen) || interiorGreen < 0 || interiorGreen > 255)) ||
+            (Find(*nativeLights, "interiorBlue") && (!ReadInt(*nativeLights, "interiorBlue", interiorBlue) || interiorBlue < 0 || interiorBlue > 255)) ||
             !ReadOptionalFloat(*nativeLights, "headSpeed", result.nativeLights.headSpeed) ||
             !ReadOptionalFloat(*nativeLights, "tailSpeed", result.nativeLights.tailSpeed) ||
+            !ReadOptionalFloat(*nativeLights, "interiorSpeed", result.nativeLights.interiorSpeed) ||
             !ReadOptionalFloat(*nativeLights, "headSaturation", result.nativeLights.headSaturation) ||
             !ReadOptionalFloat(*nativeLights, "tailSaturation", result.nativeLights.tailSaturation) ||
+            !ReadOptionalFloat(*nativeLights, "interiorSaturation", result.nativeLights.interiorSaturation) ||
             !ReadOptionalFloat(*nativeLights, "headWidthScale", result.nativeLights.headWidthScale) ||
             !ReadOptionalFloat(*nativeLights, "headHeightScale", result.nativeLights.headHeightScale) ||
             !ReadOptionalFloat(*nativeLights, "tailWidthScale", result.nativeLights.tailWidthScale) ||
@@ -2136,14 +2155,18 @@ bool Deserialize(
         result.nativeLights.blendMode = static_cast<LedLayerBlendMode>(rgbBlendMode);
         result.nativeLights.headColorMode = static_cast<NativeRgbColorMode>(headColorMode);
         result.nativeLights.tailColorMode = static_cast<NativeRgbColorMode>(tailColorMode);
+        result.nativeLights.interiorColorMode = static_cast<NativeRgbColorMode>(interiorColorMode);
         result.nativeLights.headDirection = static_cast<LedColorDirection>(headDirection);
         result.nativeLights.tailDirection = static_cast<LedColorDirection>(tailDirection);
+        result.nativeLights.interiorDirection = static_cast<LedColorDirection>(interiorDirection);
         result.nativeLights.headRed = static_cast<uint8_t>(headRed); result.nativeLights.headGreen = static_cast<uint8_t>(headGreen); result.nativeLights.headBlue = static_cast<uint8_t>(headBlue);
         result.nativeLights.tailRed = static_cast<uint8_t>(tailRed); result.nativeLights.tailGreen = static_cast<uint8_t>(tailGreen); result.nativeLights.tailBlue = static_cast<uint8_t>(tailBlue);
+        result.nativeLights.interiorRed = static_cast<uint8_t>(interiorRed); result.nativeLights.interiorGreen = static_cast<uint8_t>(interiorGreen); result.nativeLights.interiorBlue = static_cast<uint8_t>(interiorBlue);
         if (Find(*nativeLights, "headSpeed") == nullptr) result.nativeLights.headSpeed = result.nativeLights.rgbFlowSpeed;
         if (Find(*nativeLights, "tailSpeed") == nullptr) result.nativeLights.tailSpeed = result.nativeLights.rgbFlowSpeed;
-        if (!std::isfinite(result.nativeLights.headSpeed) || !std::isfinite(result.nativeLights.tailSpeed) ||
-            !std::isfinite(result.nativeLights.headSaturation) || !std::isfinite(result.nativeLights.tailSaturation) ||
+        if (Find(*nativeLights, "interiorSpeed") == nullptr) result.nativeLights.interiorSpeed = result.nativeLights.rgbFlowSpeed;
+        if (!std::isfinite(result.nativeLights.headSpeed) || !std::isfinite(result.nativeLights.tailSpeed) || !std::isfinite(result.nativeLights.interiorSpeed) ||
+            !std::isfinite(result.nativeLights.headSaturation) || !std::isfinite(result.nativeLights.tailSaturation) || !std::isfinite(result.nativeLights.interiorSaturation) ||
             !std::isfinite(result.nativeLights.highBeamRange) ||
             !std::isfinite(result.nativeLights.highBeamWidthDegrees) ||
             !std::isfinite(result.nativeLights.highBeamIntensity) ||
@@ -2159,8 +2182,10 @@ bool Deserialize(
             result.nativeLights.rgbFlowIntensity > 2.0f ||
             result.nativeLights.headSpeed < 0.1f || result.nativeLights.headSpeed > 4.0f ||
             result.nativeLights.tailSpeed < 0.1f || result.nativeLights.tailSpeed > 4.0f ||
+            result.nativeLights.interiorSpeed < 0.1f || result.nativeLights.interiorSpeed > 4.0f ||
             result.nativeLights.headSaturation < 0.0f || result.nativeLights.headSaturation > 1.0f ||
             result.nativeLights.tailSaturation < 0.0f || result.nativeLights.tailSaturation > 1.0f ||
+            result.nativeLights.interiorSaturation < 0.0f || result.nativeLights.interiorSaturation > 1.0f ||
             !std::isfinite(result.nativeLights.headWidthScale) || result.nativeLights.headWidthScale < 0.5f || result.nativeLights.headWidthScale > 2.5f ||
             !std::isfinite(result.nativeLights.headHeightScale) || result.nativeLights.headHeightScale < 0.5f || result.nativeLights.headHeightScale > 2.5f ||
             !std::isfinite(result.nativeLights.tailWidthScale) || result.nativeLights.tailWidthScale < 0.5f || result.nativeLights.tailWidthScale > 2.5f ||
