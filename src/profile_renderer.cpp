@@ -1523,8 +1523,28 @@ static uint32_t RenderNativeLightsBatched(
                         }
                     }
                 }
-                if (!projectedToGlass)
+                if (isDedicatedNodePatch) {
+                    // Expand only the explicitly named DFF RGB node surface.
+                    // Keep its center anchored so the DFF placement remains authoritative.
+                    const float widthScale = front
+                        ? profile.nativeLights.headWidthScale
+                        : profile.nativeLights.tailWidthScale;
+                    const float heightScale = front
+                        ? profile.nativeLights.headHeightScale
+                        : profile.nativeLights.tailHeightScale;
+                    const float outwardOffset = front
+                        ? profile.nativeLights.headOutwardOffset
+                        : profile.nativeLights.tailOutwardOffset;
+                    vehicleLocal.x = patch.centroid.x +
+                        (vehicleLocal.x - patch.centroid.x) * widthScale;
+                    vehicleLocal.z = patch.centroid.z +
+                        (vehicleLocal.z - patch.centroid.z) * heightScale;
+                    if (!projectedToGlass)
+                        vehicleLocal += triangleOutward *
+                            (NATIVE_RGB_SURFACE_OFFSET + outwardOffset);
+                } else if (!projectedToGlass) {
                     vehicleLocal += triangleOutward * NATIVE_RGB_SURFACE_OFFSET;
+                }
                 const CVector world = vehicleMatrix->TransformPoint(vehicleLocal);
 
                 const NativeRgbColorMode colorMode = front ? profile.nativeLights.headColorMode : profile.nativeLights.tailColorMode;
