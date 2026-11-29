@@ -1539,16 +1539,16 @@ static uint32_t RenderNativeLightsBatched(
                     const float heightScale = front
                         ? profile.nativeLights.headHeightScale
                         : profile.nativeLights.tailHeightScale;
-                    const float outwardOffset = front
-                        ? profile.nativeLights.headOutwardOffset
-                        : profile.nativeLights.tailOutwardOffset;
+                    const float surfaceThickness = front
+                        ? profile.nativeLights.headSurfaceThickness
+                        : profile.nativeLights.tailSurfaceThickness;
                     vehicleLocal.x = patch.centroid.x +
                         (vehicleLocal.x - patch.centroid.x) * widthScale;
                     vehicleLocal.z = patch.centroid.z +
                         (vehicleLocal.z - patch.centroid.z) * heightScale;
                     if (!projectedToGlass)
                         vehicleLocal += triangleOutward *
-                            (NATIVE_RGB_SURFACE_OFFSET + outwardOffset);
+                            (NATIVE_RGB_SURFACE_OFFSET + surfaceThickness);
                 } else if (isDedicatedNodePatch) {
                     // Interior DFF nodes use their authored size and position.
                     vehicleLocal += triangleOutward * NATIVE_RGB_SURFACE_OFFSET;
@@ -1594,6 +1594,12 @@ static uint32_t RenderNativeLightsBatched(
                     red = ClampColor(gray + (static_cast<float>(red) - gray) * saturation);
                     green = ClampColor(gray + (static_cast<float>(green) - gray) * saturation);
                     blue = ClampColor(gray + (static_cast<float>(blue) - gray) * saturation);
+                    // Keep Native RGB rainbow vivid but avoid the over-bright,
+                    // glossy look of full-value vertex colours on lamp meshes.
+                    constexpr float NATIVE_RGB_RAINBOW_BRIGHTNESS = 0.78f;
+                    red = ClampColor(static_cast<float>(red) * NATIVE_RGB_RAINBOW_BRIGHTNESS);
+                    green = ClampColor(static_cast<float>(green) * NATIVE_RGB_RAINBOW_BRIGHTNESS);
+                    blue = ClampColor(static_cast<float>(blue) * NATIVE_RGB_RAINBOW_BRIGHTNESS);
                 }
 
                 RwIm3DVertex vertex;
