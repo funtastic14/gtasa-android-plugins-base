@@ -246,8 +246,8 @@ static void OnAfterResetEditableMaterials(RpClump* clump) {
 }
 static void RegisterRenderHooks() {
     if(g_renderHooksRegistered)return;
-    g_setEditableMaterialsEvent+=OnBeforeSetEditableMaterials;
-    g_resetEditableMaterialsEvent+=OnAfterResetEditableMaterials;
+    g_setEditableMaterialsEvent.before+=OnBeforeSetEditableMaterials;
+    g_resetEditableMaterialsEvent.after+=OnAfterResetEditableMaterials;
     g_renderHooksRegistered=g_setEditableMaterialsEvent.m_pOriginalFunc!=nullptr&&g_resetEditableMaterialsEvent.m_pOriginalFunc!=nullptr;
     if(g_renderHooksRegistered)logger->Info("[VLS] VehicleLights Custom hooked GTA SetEditableMaterials/ResetEditableMaterials.");
     else{logger->Error("[VLS] VehicleLights Custom failed to hook GTA editable-material render pair.");WriteDiagnostic("ENGINE_RENDER_HOOK_FAILED","SetEditableMaterials and/or ResetEditableMaterials hook did not install");}
