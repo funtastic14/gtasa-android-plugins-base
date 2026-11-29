@@ -91,7 +91,7 @@ struct SurfacePatch {
     float area = 0.0f;
 };
 
-enum class DedicatedRgbNodeSide : uint8_t { Front, Rear };
+enum class DedicatedRgbNodeSide : uint8_t { Front, Rear, Interior };
 
 struct DedicatedRgbNode {
     uint32_t atomicIndex = 0;
