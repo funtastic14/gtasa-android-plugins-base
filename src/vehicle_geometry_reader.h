@@ -145,6 +145,8 @@ public:
     // Lightweight lookup for explicitly named rgb_light_front/rear DFF nodes.
     // This does not copy geometry or alter the legacy Native RGB scan.
     static bool ScanDedicatedRgbNodes(CVehicle* vehicle, int modelId);
+    // Copies only the explicitly named RGB DFF atomics; never scans unrelated vehicle geometry.
+    static bool ScanDedicatedRgbMeshes(CVehicle* vehicle, int modelId, GeometryScanStats& stats);
     static const std::vector<DedicatedRgbNode>& GetDedicatedRgbNodes();
 
     // Mengakses mesh kendaraan yang terakhir dipindai.
