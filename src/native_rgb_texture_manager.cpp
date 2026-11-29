@@ -6,6 +6,7 @@
 #include <mod/texture_loader.h>
 
 #include <plugin-sdk/game_sa/entity/Vehicle.h>
+#include <plugin-sdk/game_sa/base/Timer.h>
 #include <plugin-sdk/renderware/RpAtomic.h>
 #include <plugin-sdk/renderware/RpClump.h>
 #include <plugin-sdk/renderware/RpGeometry.h>
@@ -39,6 +40,11 @@ struct ApplyContext {
     uint32_t offApplied = 0;
     uint32_t onApplied = 0;
     uint32_t dimensionMismatch = 0;
+    uint32_t atomics = 0;
+    uint32_t geometries = 0;
+    uint32_t materials = 0;
+    uint32_t offFound = 0;
+    uint32_t onFound = 0;
 };
 
 static std::unordered_map<int, std::string> g_modelGroups;
@@ -47,6 +53,46 @@ static TexturePair g_loadedPair;
 static uintptr_t g_lastClump = 0;
 static int g_lastModelId = -1;
 static std::string g_lastGroup;
+static uint32_t g_nextRetryAtMs = 0;
+static uint32_t g_retryCount = 0;
+static uint32_t g_firstAttemptAtMs = 0;
+static std::string g_diagnosticText;
+
+static bool RetryWindowOpen(uint32_t now) {
+    return g_nextRetryAtMs == 0 ||
+        static_cast<int32_t>(now - g_nextRetryAtMs) >= 0;
+}
+
+static void WriteDiagnostic(const std::string& status, const std::string& detail) {
+    char header[256];
+    const uint32_t now = CTimer::GetTimeMS();
+    const uint32_t elapsed = g_firstAttemptAtMs == 0 ? 0 : now - g_firstAttemptAtMs;
+    const int length = std::snprintf(
+        header, sizeof(header),
+        "VLS NATIVE RGB MULTI TEXTURE DIAGNOSTIC\\n"
+        "Status: %s\\n"
+        "Elapsed since first attempt: %u ms\\n"
+        "Retry count: %u\\n"
+        "Last update time: %u ms\\n"
+        "Detail: %s\\n",
+        status.c_str(), static_cast<unsigned int>(elapsed),
+        static_cast<unsigned int>(g_retryCount),
+        static_cast<unsigned int>(now), detail.c_str()
+    );
+    if (length > 0 && static_cast<size_t>(length) < sizeof(header)) {
+        g_diagnosticText.assign(header, static_cast<size_t>(length));
+        ProfileStorage::SaveDiagnosticText("native_rgb_texture.txt", g_diagnosticText);
+    }
+}
+
+static bool BeginRetry(uint32_t now, const std::string& status, const std::string& detail) {
+    if (g_firstAttemptAtMs == 0)
+        g_firstAttemptAtMs = now;
+    ++g_retryCount;
+    g_nextRetryAtMs = now + 1000;
+    WriteDiagnostic(status, detail);
+    return false;
+}
 
 static std::string Trim(const std::string& value) {
     const size_t first = value.find_first_not_of(" \t\r\n");
@@ -111,17 +157,15 @@ static bool ParseModelIds(
     return any;
 }
 
-static void LoadConfigOnce() {
+static bool LoadConfigOnce() {
     if (g_configLoaded)
-        return;
-    g_configLoaded = true;
+        return true;
 
     std::string config;
-    if (!ProfileStorage::LoadNativeRgbVariantConfig(config)) {
-        logger->Info(
-            "[VLS] Native RGB texture variants: vehicles.ini not found; original lamp atlases remain active."
-        );
-        return;
+    std::string readDiagnostic;
+    if (!ProfileStorage::LoadNativeRgbVariantConfig(config, readDiagnostic)) {
+        logger->Error("[VLS] Native RGB config read failed: %s", readDiagnostic.c_str());
+        return false;
     }
 
     std::string currentGroup;
@@ -155,10 +199,15 @@ static void LoadConfigOnce() {
         lineStart = newline + 1;
     }
 
-    logger->Info(
-        "[VLS] Native RGB texture variants: loaded %u model mappings.",
-        static_cast<unsigned int>(g_modelGroups.size())
+    g_configLoaded = true;
+    char detail[320];
+    std::snprintf(
+        detail, sizeof(detail), "%s; parsed model mappings=%u",
+        readDiagnostic.c_str(), static_cast<unsigned int>(g_modelGroups.size())
     );
+    logger->Info("[VLS] Native RGB config: %s", detail);
+    WriteDiagnostic(g_modelGroups.empty() ? "CONFIG_READ_NO_VALID_MAPPING" : "CONFIG_OK", detail);
+    return true;
 }
 
 static bool IsTextureFamily(
@@ -205,8 +254,10 @@ static bool LoadPair(const std::string& group) {
     TexturePair next;
     next.group = group;
     const char* directory = ProfileStorage::GetNativeRgbTexturesDirectory();
-    if (directory == nullptr)
+    if (directory == nullptr) {
+        WriteDiagnostic("TEXTURE_DIRECTORY_UNAVAILABLE", "ProfileStorage returned no native_rgb texture directory");
         return false;
+    }
 
     char offPath[512];
     char onPath[512];
@@ -220,9 +271,12 @@ static bool LoadPair(const std::string& group) {
     );
     if (offLength <= 0 || onLength <= 0 ||
         static_cast<size_t>(offLength) >= sizeof(offPath) ||
-        static_cast<size_t>(onLength) >= sizeof(onPath))
+        static_cast<size_t>(onLength) >= sizeof(onPath)) {
+        WriteDiagnostic("TEXTURE_PATH_TOO_LONG", "Native RGB OFF/ON PNG path exceeded the path buffer");
         return false;
+    }
 
+    logger->Info("[VLS] Native RGB texture load: OFF='%s' ON='%s'", offPath, onPath);
     next.off = TextureLoader::LoadTextureFromFile(
         offPath, "vehiclelights128", 512
     );
@@ -230,10 +284,15 @@ static bool LoadPair(const std::string& group) {
         onPath, "vehiclelightson128", 512
     );
     if (next.off == nullptr || next.on == nullptr) {
-        logger->Error(
-            "[VLS] Native RGB texture group '%s' is incomplete; both OFF and ON PNG files are required.",
-            group.c_str()
+        char detail[1100];
+        std::snprintf(
+            detail, sizeof(detail),
+            "group=%s; OFF=%s (%s); ON=%s (%s). Check PNG existence, decode, dimensions and file access.",
+            group.c_str(), offPath, next.off ? "loaded" : "FAILED",
+            onPath, next.on ? "loaded" : "FAILED"
         );
+        logger->Error("[VLS] Native RGB texture pair incomplete: %s", detail);
+        WriteDiagnostic("PNG_LOAD_FAILED", detail);
         ReleasePair(next);
         return false;
     }
@@ -245,20 +304,30 @@ static bool LoadPair(const std::string& group) {
         offRaster->width != onRaster->width ||
         offRaster->height != onRaster->height ||
         offRaster->width > 512 || offRaster->height > 512) {
-        logger->Error(
-            "[VLS] Native RGB texture group '%s' rejected: OFF/ON dimensions differ or exceed 512x512.",
-            group.c_str()
+        char detail[256];
+        std::snprintf(
+            detail, sizeof(detail),
+            "group=%s; OFF=%dx%d; ON=%dx%d; required: same dimensions, 1..512 px",
+            group.c_str(),
+            offRaster ? offRaster->width : 0, offRaster ? offRaster->height : 0,
+            onRaster ? onRaster->width : 0, onRaster ? onRaster->height : 0
         );
+        logger->Error("[VLS] Native RGB texture dimensions rejected: %s", detail);
+        WriteDiagnostic("PNG_DIMENSION_MISMATCH", detail);
         ReleasePair(next);
         return false;
     }
 
     ReleasePair(g_loadedPair);
     g_loadedPair = std::move(next);
-    logger->Info(
-        "[VLS] Native RGB texture group '%s' loaded (%dx%d).",
+    char detail[256];
+    std::snprintf(
+        detail, sizeof(detail),
+        "group=%s; OFF and ON PNG loaded successfully; size=%dx%d",
         group.c_str(), offRaster->width, offRaster->height
     );
+    logger->Info("[VLS] Native RGB texture pair loaded: %s", detail);
+    WriteDiagnostic("PNG_PAIR_LOADED", detail);
     return true;
 }
 
@@ -269,13 +338,16 @@ static RpAtomic* ApplyToAtomic(RpAtomic* atomic, void* data) {
     if (context->pair == nullptr)
         return atomic;
 
+    ++context->atomics;
     RpGeometry* geometry = atomic->geometry;
     if (geometry == nullptr || geometry->matList.materials == nullptr)
         return atomic;
+    ++context->geometries;
 
     const RwInt32 count = std::max<RwInt32>(
         0, std::min<RwInt32>(geometry->matList.numMaterials, 256)
     );
+    context->materials += static_cast<uint32_t>(count);
     for (RwInt32 i = 0; i < count; ++i) {
         RpMaterial* material = geometry->matList.materials[i];
         if (material == nullptr)
@@ -288,6 +360,10 @@ static RpAtomic* ApplyToAtomic(RpAtomic* atomic, void* data) {
         if (kind == 0)
             continue;
 
+        if (kind == 2)
+            ++context->onFound;
+        else
+            ++context->offFound;
         RwTexture* replacement = kind == 2
             ? context->pair->on : context->pair->off;
         if (replacement == nullptr || replacement == original)
@@ -314,15 +390,28 @@ static RpAtomic* ApplyToAtomic(RpAtomic* atomic, void* data) {
 } // namespace
 
 bool Update(CVehicle* vehicle, int modelId) {
+    const uint32_t now = CTimer::GetTimeMS();
     if (vehicle == nullptr || modelId < 0 || vehicle->m_pRwClump == nullptr) {
         ResetActiveSelection();
         return false;
     }
 
-    LoadConfigOnce();
+    if (g_firstAttemptAtMs == 0)
+        g_firstAttemptAtMs = now;
+    if (!RetryWindowOpen(now))
+        return false;
+
+    if (!LoadConfigOnce()) {
+        return BeginRetry(now, "CONFIG_READ_FAILED", "See AML log for exact vehicles.ini path and read error");
+    }
     const auto mapping = g_modelGroups.find(modelId);
     if (mapping == g_modelGroups.end()) {
-        ResetActiveSelection();
+        char detail[160];
+        std::snprintf(detail, sizeof(detail),
+            "Active model=%d has no entry in vehicles.ini; verify [group] and models= list",
+            modelId);
+        WriteDiagnostic("MODEL_NOT_MAPPED", detail);
+        g_nextRetryAtMs = now + 1000;
         return false;
     }
 
@@ -334,39 +423,58 @@ bool Update(CVehicle* vehicle, int modelId) {
         return true;
 
     if (!LoadPair(mapping->second)) {
-        g_lastClump = clumpIdentity;
-        g_lastModelId = modelId;
-        g_lastGroup = mapping->second;
-        return false;
+        return BeginRetry(now, "PNG_PAIR_NOT_READY", "OFF/ON custom PNG pair could not be loaded; will retry in 1 second");
     }
 
     if (RpMaterialSetTexture == nullptr || RpClumpForAllAtomics == nullptr) {
         logger->Error("[VLS] Native RGB texture variants unavailable: RenderWare material API is missing.");
-        return false;
+        return BeginRetry(now, "RENDERWARE_API_MISSING", "RpMaterialSetTexture or RpClumpForAllAtomics is null");
     }
 
     ApplyContext context;
     context.pair = &g_loadedPair;
     RpClumpForAllAtomics(clump, ApplyToAtomic, &context);
 
-    g_lastClump = clumpIdentity;
-    g_lastModelId = modelId;
-    g_lastGroup = mapping->second;
-
-    logger->Info(
-        "[VLS] Native RGB texture apply model=%d group=%s OFF=%u ON=%u dimensionMismatch=%u",
-        modelId, mapping->second.c_str(),
+    char detail[512];
+    std::snprintf(
+        detail, sizeof(detail),
+        "model=%d group=%s clump=%p atomics=%u geometries=%u materials=%u OFF-found=%u ON-found=%u OFF-applied=%u ON-applied=%u dimensionMismatch=%u",
+        modelId, mapping->second.c_str(), static_cast<void*>(clump),
+        static_cast<unsigned int>(context.atomics),
+        static_cast<unsigned int>(context.geometries),
+        static_cast<unsigned int>(context.materials),
+        static_cast<unsigned int>(context.offFound),
+        static_cast<unsigned int>(context.onFound),
         static_cast<unsigned int>(context.offApplied),
         static_cast<unsigned int>(context.onApplied),
         static_cast<unsigned int>(context.dimensionMismatch)
     );
-    return context.offApplied + context.onApplied > 0;
+    logger->Info("[VLS] Native RGB texture apply: %s", detail);
+
+    if (context.offApplied + context.onApplied > 0) {
+        g_lastClump = clumpIdentity;
+        g_lastModelId = modelId;
+        g_lastGroup = mapping->second;
+        g_retryCount = 0;
+        g_nextRetryAtMs = 0;
+        WriteDiagnostic("APPLIED_SUCCESS", detail);
+        return true;
+    }
+
+    return BeginRetry(
+        now,
+        context.offFound + context.onFound == 0 ? "NO_STANDARD_LAMP_MATERIALS" : "MATERIAL_APPLY_FAILED",
+        detail
+    );
 }
 
 void ResetActiveSelection() {
     g_lastClump = 0;
     g_lastModelId = -1;
     g_lastGroup.clear();
+    g_nextRetryAtMs = 0;
+    g_retryCount = 0;
+    g_firstAttemptAtMs = 0;
 }
 
 void Shutdown() {
