@@ -528,6 +528,13 @@ struct NativeVehicleLightConfig {
     uint8_t tailRed = 255, tailGreen = 255, tailBlue = 255;
     float headSpeed = 1.0f, tailSpeed = 1.0f;
     float headSaturation = 0.65f, tailSaturation = 0.65f;
+    // Per-side visual scaling for dedicated/native RGB surfaces.
+    // 1.0 preserves the DFF node's original dimensions.
+    float headWidthScale = 1.0f, headHeightScale = 1.0f;
+    float tailWidthScale = 1.0f, tailHeightScale = 1.0f;
+    // Additional outward displacement in vehicle-local units; the renderer
+    // also applies its small safety offset to avoid z-fighting.
+    float headOutwardOffset = 0.0f, tailOutwardOffset = 0.0f;
     // Native RGB is the base lighting layer; placement layers render above it.
     LedLayerBlendMode blendMode = LedLayerBlendMode::Alpha;
 };
