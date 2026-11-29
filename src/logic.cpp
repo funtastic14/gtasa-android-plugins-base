@@ -2746,11 +2746,22 @@ static void OnGameProcess() {
         (profile.nativeLights.rgbHeadlightsEnabled ||
          profile.nativeLights.rgbTaillightsEnabled ||
          profile.nativeLights.rgbInteriorEnabled);
+    const bool nativeRgbTextureRequested =
+        g_enabled &&
+        profile.enabled &&
+        (profile.nativeLights.rgbHeadlightsEnabled ||
+         profile.nativeLights.rgbTaillightsEnabled);
 
     if (nativeRgbRequested) {
-        VLS::NativeRgbTextureManager::Update(
-            g_vehicleManager.GetCurrentVehicle(), modelId
-        );
+        if (nativeRgbTextureRequested) {
+            VLS::NativeRgbTextureManager::Update(
+                g_vehicleManager.GetCurrentVehicle(), modelId
+            );
+        } else {
+            // Dedicated interior RGB uses its named DFF surface directly;
+            // do not replace the vehicle's stock lamp-atlas textures.
+            VLS::NativeRgbTextureManager::ResetActiveSelection();
+        }
         UpdateVehicleGeometryScan();
     } else {
         VLS::NativeRgbTextureManager::ResetActiveSelection();
