@@ -1712,8 +1712,15 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
             return node.side == DedicatedRgbNodeSide::Rear;
         }
     ));
+    const size_t interiorNodeCount = static_cast<size_t>(std::count_if(
+        g_dedicatedRgbNodes.begin(), g_dedicatedRgbNodes.end(),
+        [](const DedicatedRgbNode& node) {
+            return node.side == DedicatedRgbNodeSide::Interior;
+        }
+    ));
     const bool frontFound = frontNodeCount > 0;
     const bool rearFound = rearNodeCount > 0;
+    const bool interiorFound = interiorNodeCount > 0;
 
     logger->Info("[VLS] Dedicated RGB Node Scan");
     logger->Info("[VLS] Model ID: %d", modelId);
@@ -1734,6 +1741,11 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
         static_cast<unsigned int>(rearNodeCount),
         rearFound ? "FOUND" : "NOT FOUND"
     );
+    logger->Info(
+        "[VLS] Interior Nodes: %u (%s)",
+        static_cast<unsigned int>(interiorNodeCount),
+        interiorFound ? "FOUND" : "NOT FOUND"
+    );
 
     std::ostringstream report;
     report << "VLS DEDICATED RGB NODE SCAN\n";
@@ -1744,12 +1756,15 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
     report << "Front Nodes: " << frontNodeCount << " ("
            << (frontFound ? "FOUND" : "NOT FOUND") << ")\n";
     report << "Rear Nodes: " << rearNodeCount << " ("
-           << (rearFound ? "FOUND" : "NOT FOUND") << ")\n\n";
+           << (rearFound ? "FOUND" : "NOT FOUND") << ")\n";
+    report << "Interior Nodes: " << interiorNodeCount << " ("
+           << (interiorFound ? "FOUND" : "NOT FOUND") << ")\n\n";
     report << "Detected node details:\n";
     for (const DedicatedRgbNode& node : g_dedicatedRgbNodes) {
         report << "- "
                << (node.side == DedicatedRgbNodeSide::Front
-                       ? "FRONT" : "REAR")
+                       ? "FRONT" : (node.side == DedicatedRgbNodeSide::Rear
+                           ? "REAR" : "INTERIOR"))
                << " | name=" << node.frameName
                << " | atomic_index=" << node.atomicIndex
                << " | atomic=" << node.atomicIdentity
