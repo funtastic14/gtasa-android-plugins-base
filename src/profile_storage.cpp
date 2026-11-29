@@ -225,21 +225,48 @@ const char* GetNativeRgbTexturesDirectory() {
     return g_nativeRgbTexturesDirectory.c_str();
 }
 
-bool LoadNativeRgbVariantConfig(std::string& config) {
+bool LoadNativeRgbVariantConfig(std::string& config, std::string& diagnostic) {
     config.clear();
-    if (!g_initialized || aml == nullptr || g_nativeRgbDirectory.empty())
+    diagnostic.clear();
+    if (!g_initialized) {
+        diagnostic = "ProfileStorage not initialized";
         return false;
+    }
+    if (aml == nullptr) {
+        diagnostic = "AML interface unavailable";
+        return false;
+    }
+    if (g_nativeRgbDirectory.empty()) {
+        diagnostic = "Native RGB directory path is empty";
+        return false;
+    }
     const std::string path = g_nativeRgbDirectory + "/vehicles.ini";
-    if (!aml->FileExists(path.c_str()))
+    if (!aml->FileExists(path.c_str())) {
+        diagnostic = "vehicles.ini not found: " + path;
         return false;
+    }
     const size_t size = aml->FileSize(path.c_str());
-    if (size == 0 || size > MAX_NATIVE_RGB_CONFIG_SIZE)
+    if (size == 0) {
+        diagnostic = "vehicles.ini is empty: " + path;
         return false;
+    }
+    if (size > MAX_NATIVE_RGB_CONFIG_SIZE) {
+        diagnostic = "vehicles.ini exceeds 64 KB: " + path;
+        return false;
+    }
     std::vector<char> buffer(size + 1, 0);
     const int read = aml->ReadFileToBuffer(path.c_str(), buffer.data(), size + 1);
-    if (read <= 0 || static_cast<size_t>(read) > size)
+    if (read <= 0 || static_cast<size_t>(read) > size) {
+        char detail[96];
+        std::snprintf(detail, sizeof(detail), "vehicles.ini read failed (size=%u read=%d): ",
+            static_cast<unsigned int>(size), read);
+        diagnostic = std::string(detail) + path;
         return false;
+    }
     config.assign(buffer.data(), static_cast<size_t>(read));
+    char detail[96];
+    std::snprintf(detail, sizeof(detail), "vehicles.ini read OK (%d bytes): ", read);
+    diagnostic = std::string(detail) + path;
     return true;
 }
 
