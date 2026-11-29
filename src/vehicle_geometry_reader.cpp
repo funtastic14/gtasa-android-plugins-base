@@ -268,6 +268,8 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
         side = DedicatedRgbNodeSide::Front;
     } else if (hasNodePrefix("rgb_light_rear")) {
         side = DedicatedRgbNodeSide::Rear;
+    } else if (hasNodePrefix("rgb_light_interior")) {
+        side = DedicatedRgbNodeSide::Interior;
     } else {
         return atomic;
     }
