@@ -196,6 +196,11 @@ void DrawTrainerUI(float scale) {
     ImGui::SetNextWindowSize(ImVec2(460.0f * scale, 340.0f * scale), ImGuiCond_FirstUseEver);
 
     if (ImGui::Begin("Simple Trainer###TrainerWindow", &g_bMenuOpen, ImGuiWindowFlags_NoCollapse)) {
+        if (ImGui::Button("OPEN STROBO EYES EDITOR", ImVec2(-1, 44.0f * scale))) {
+            Logic::OpenStroboEyesEditor();
+            ShowTextBox("Strobo Eyes editor opened. Select texture and save profile.");
+        }
+        ImGui::Separator();
         if (ImGui::BeginTabBar("TrainerTabs")) {
             const struct {
                 const char *label;
