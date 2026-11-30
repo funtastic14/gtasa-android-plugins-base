@@ -1307,8 +1307,8 @@ void ApplyCustomTexture(
     bool eyelidPixelVisible = false;
     if (effect.type == LedEffectType::StroboEyes && entry->hasLayeredEyelids) {
         const float close = Clamp01(blinkAmount);
-        const float upperV = Clamp01(layeredDestinationV - close * 0.44f);
-        const float lowerV = Clamp01(layeredDestinationV + close * 0.44f);
+        const float upperV = Clamp01(layeredDestinationV - close * 0.18f);
+        const float lowerV = Clamp01(layeredDestinationV + close * 0.18f);
         const auto blendPackedLayer = [&](const std::vector<uint16_t>& layer,
                                           float sampleU, float sampleV) {
             if (layer.size() != static_cast<size_t>(entry->width) * entry->height)
