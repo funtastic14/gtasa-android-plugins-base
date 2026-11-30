@@ -1430,6 +1430,11 @@ void ApplyCustomTexture(
         const bool lowerVisible = blendPackedLayer(
             entry->lowerEyelidPixels, layeredDestinationU, lowerV);
         eyelidPixelVisible = upperVisible || lowerVisible;
+        // A lid may occupy transparent pixels outside the base eyeball
+        // composite. Its own non-zero alpha must therefore make this LED
+        // sample visible instead of inheriting the transparent base state.
+        if (eyelidPixelVisible && output.alpha > 0u)
+            output.visible = true;
     }
     if (effect.type == LedEffectType::StroboEyes) {
         const float close = Clamp01(blinkAmount);
