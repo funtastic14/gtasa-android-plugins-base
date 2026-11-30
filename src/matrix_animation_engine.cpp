@@ -928,9 +928,10 @@ TextureCacheEntry* GetOrLoadCustomTexture(
             entry->lastAttemptMs = timeMs;
     
             std::string data, token;
-            // Prefer the new layered folder contract. If no complete layered
-            // set exists, retain compatibility with legacy <name>.png/.ppm.
-            LoadLayeredEyeSet(textureName, *entry);
+            // Registered eye designs are strict folder assets. Legacy
+            // single-image mode is kept separate and never probes eye_designs.
+            if (layeredOnly)
+                LoadLayeredEyeSet(textureName, *entry);
             if (!layeredOnly && !entry->valid &&
                 ProfileStorage::LoadTexturePng(textureName, data) &&
                 !data.empty() && data.size() <= static_cast<size_t>(0x7fffffff)) {
