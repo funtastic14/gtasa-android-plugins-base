@@ -503,6 +503,60 @@ struct EyeComponentBounds {
     double sumX = 0.0, sumY = 0.0;
     float centerX = 0.0f, centerY = 0.0f;
 };
+struct EyeLayerBounds {
+    uint32_t pixels = 0;
+    uint32_t minX = 0, minY = 0, maxX = 0, maxY = 0;
+    double weightedX = 0.0, weightedY = 0.0, totalAlpha = 0.0;
+    float centerX = 0.0f, centerY = 0.0f;
+    float radiusX = 0.0f, radiusY = 0.0f;
+    bool valid = false;
+};
+
+EyeLayerBounds MeasureEyeLayerBounds(
+    const std::vector<uint8_t>& mask,
+    uint16_t width,
+    uint16_t height,
+    bool rightEye
+) {
+    EyeLayerBounds bounds;
+    if (width == 0 || height == 0 ||
+        mask.size() != static_cast<size_t>(width) * height)
+        return bounds;
+    const uint32_t halfStart = rightEye ? width / 2u : 0u;
+    const uint32_t halfEnd = rightEye ? width : (width + 1u) / 2u;
+    bounds.minX = halfEnd;
+    bounds.minY = height;
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = halfStart; x < halfEnd; ++x) {
+            const uint8_t alpha = mask[static_cast<size_t>(y) * width + x];
+            if (alpha < 8u) continue;
+            ++bounds.pixels;
+            bounds.minX = std::min(bounds.minX, x);
+            bounds.minY = std::min(bounds.minY, y);
+            bounds.maxX = std::max(bounds.maxX, x);
+            bounds.maxY = std::max(bounds.maxY, y);
+            bounds.weightedX += static_cast<double>(x) * alpha;
+            bounds.weightedY += static_cast<double>(y) * alpha;
+            bounds.totalAlpha += alpha;
+        }
+    }
+    const uint32_t halfWidth = std::max<uint32_t>(1u, halfEnd - halfStart);
+    if (bounds.pixels < 2u || bounds.totalAlpha <= 0.0 ||
+        bounds.maxX < bounds.minX || bounds.maxY < bounds.minY)
+        return EyeLayerBounds();
+    bounds.centerX = static_cast<float>(
+        (bounds.weightedX / bounds.totalAlpha - halfStart + 0.5) / halfWidth);
+    bounds.centerY = static_cast<float>(
+        (bounds.weightedY / bounds.totalAlpha + 0.5) / height);
+    bounds.radiusX = std::max(0.008f,
+        static_cast<float>(bounds.maxX - bounds.minX + 1u) /
+        (2.0f * halfWidth));
+    bounds.radiusY = std::max(0.008f,
+        static_cast<float>(bounds.maxY - bounds.minY + 1u) /
+        (2.0f * height));
+    bounds.valid = true;
+    return bounds;
+}
 struct EyeSemanticAnalysis {
     std::vector<uint8_t> labels;
     uint32_t counts[5] = {};
@@ -526,6 +580,10 @@ struct TextureCacheEntry {
     std::vector<uint8_t> eyeMask;
     std::vector<uint8_t> irisLayerMask;
     std::vector<uint8_t> pupilLayerMask;
+    // Exact per-eye geometry measured from authored layer alpha, not color
+    // heuristics. Slot 0 is the left half; slot 1 is the right half.
+    EyeLayerBounds layeredIrisBounds[2];
+    EyeLayerBounds layeredPupilBounds[2];
     // Eyelids are kept as compact RGBA4444 layers so blink animation can
     // move them independently without retaining two extra full RGBA images.
     std::vector<uint16_t> upperEyelidPixels;
@@ -639,6 +697,14 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
     entry.eyeMask.swap(eyeMask);
     entry.irisLayerMask.swap(irisLayerMask);
     entry.pupilLayerMask.swap(pupilLayerMask);
+    entry.layeredIrisBounds[0] = MeasureEyeLayerBounds(
+        entry.irisLayerMask, width, height, false);
+    entry.layeredIrisBounds[1] = MeasureEyeLayerBounds(
+        entry.irisLayerMask, width, height, true);
+    entry.layeredPupilBounds[0] = MeasureEyeLayerBounds(
+        entry.pupilLayerMask, width, height, false);
+    entry.layeredPupilBounds[1] = MeasureEyeLayerBounds(
+        entry.pupilLayerMask, width, height, true);
     entry.upperEyelidPixels.swap(upperEyelidPixels);
     entry.lowerEyelidPixels.swap(lowerEyelidPixels);
     const size_t layerPixelCount = static_cast<size_t>(width) * height;
@@ -1044,6 +1110,19 @@ void ApplyCustomTexture(
             std::fabs(effect.eyeTexturePupilRadiusX - 0.10f) > 0.0001f ||
             std::fabs(effect.eyeTexturePupilRadiusY - 0.14f) > 0.0001f;
         bool hasMapping = hasDesignMapping || effectIrisUvCustomized;
+        const uint8_t layeredEyeSlot = leftEye ? 0u : 1u;
+        const EyeLayerBounds& authoredIrisBounds =
+            entry->layeredIrisBounds[layeredEyeSlot];
+        const bool hasAuthoredIrisBounds =
+            !hasDesignMapping && !effectIrisUvCustomized &&
+            authoredIrisBounds.valid;
+        if (hasAuthoredIrisBounds) {
+            irisCenterX = authoredIrisBounds.centerX;
+            irisCenterY = authoredIrisBounds.centerY;
+            irisRadiusX = authoredIrisBounds.radiusX;
+            irisRadiusY = authoredIrisBounds.radiusY;
+            hasMapping = true;
+        }
         const bool tryAutomaticMapping = !hasMapping;
         // Require evidence for all three nested eye regions before moving
         // anything automatically. A colorful patch alone is not enough:
@@ -1189,6 +1268,16 @@ void ApplyCustomTexture(
                 ? design->pupilRadiusY : effect.eyeTexturePupilRadiusY;
             bool hasPupil = (hasDesignMapping || effectPupilUvCustomized) &&
                 pupilRadiusX > 0.001f && pupilRadiusY > 0.001f;
+            const EyeLayerBounds& authoredPupilBounds =
+                entry->layeredPupilBounds[layeredEyeSlot];
+            if (!hasDesignMapping && !effectPupilUvCustomized &&
+                authoredPupilBounds.valid) {
+                pupilCenterX = authoredPupilBounds.centerX;
+                pupilCenterY = authoredPupilBounds.centerY;
+                pupilRadiusX = authoredPupilBounds.radiusX;
+                pupilRadiusY = authoredPupilBounds.radiusY;
+                hasPupil = true;
+            }
             if (!hasPupil) {
                 const uint8_t pupilLabel = static_cast<uint8_t>(EyeSemanticPart::Pupil);
                 const uint32_t halfStart = !pairedEyes || leftEye ? 0u : entry->width / 2u;
