@@ -99,6 +99,7 @@ struct DedicatedRgbNode {
     uintptr_t geometryIdentity = 0;
     uintptr_t frameIdentity = 0;
     DedicatedRgbNodeSide side = DedicatedRgbNodeSide::Front;
+    bool matchedAncestorFrame = false;
     std::string frameName;
 };
 
