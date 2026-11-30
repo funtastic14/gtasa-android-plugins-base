@@ -1077,6 +1077,10 @@ void ApplyCustomTexture(
     bool clipLayeredEye = false;
     float layeredDestinationU = 0.5f;
     float layeredDestinationV = 0.5f;
+    float layeredIrisMoveX = 0.0f;
+    float layeredIrisMoveY = 0.0f;
+    bool layeredEyePaired = false;
+    bool layeredEyeLeft = true;
     float u = (static_cast<float>(column) + 0.5f) /
         static_cast<float>(matrix.columns);
     float v = (static_cast<float>(row) + 0.5f) /
@@ -1087,6 +1091,8 @@ void ApplyCustomTexture(
         // scaled, mirrored, or shifted to simulate gaze.
         const bool pairedEyes = matrix.columns >= 2 && entry->width >= 2;
         const bool leftEye = !pairedEyes || column < (matrix.columns + 1u) / 2u;
+        layeredEyePaired = pairedEyes;
+        layeredEyeLeft = leftEye;
         const float localU = !pairedEyes ? u :
             (leftEye ? u * 2.0f : (u - 0.5f) * 2.0f);
         const float eyeV = v;
@@ -1221,6 +1227,8 @@ void ApplyCustomTexture(
 
             const float irisMoveX = gazeX * irisRadiusX * 0.68f;
             const float irisMoveY = gazeY * irisRadiusY * 0.68f;
+            layeredIrisMoveX = irisMoveX;
+            layeredIrisMoveY = irisMoveY;
             const float sourceDx = (localU - irisCenterX) / irisRadiusX;
             const float sourceDy = (v - irisCenterY) / irisRadiusY;
             const float destinationDx =
@@ -1421,6 +1429,33 @@ void ApplyCustomTexture(
             const size_t destIndex = static_cast<size_t>(destY) * entry->width + destX;
             output.alpha = static_cast<uint8_t>(
                 (static_cast<uint16_t>(output.alpha) * entry->eyeMask[destIndex]) / 255u);
+            if (entry->pupilLayerMask[sourceIndex] > 0u) {
+                // The pupil's destination must remain inside the translated
+                // iris, not merely inside the static eyeball silhouette.
+                const float destinationLocalU = !layeredEyePaired
+                    ? layeredDestinationU
+                    : (layeredEyeLeft ? layeredDestinationU * 2.0f
+                        : (layeredDestinationU - 0.5f) * 2.0f);
+                const float irisSourceLocalU = Clamp01(
+                    destinationLocalU - layeredIrisMoveX);
+                const float irisSourceV = Clamp01(
+                    layeredDestinationV - layeredIrisMoveY);
+                const float irisSourceFullU = !layeredEyePaired
+                    ? irisSourceLocalU
+                    : (layeredEyeLeft ? irisSourceLocalU * 0.5f
+                        : 0.5f + irisSourceLocalU * 0.5f);
+                const uint32_t irisX = std::min<uint32_t>(entry->width - 1u,
+                    static_cast<uint32_t>(irisSourceFullU *
+                        (entry->width - 1u) + 0.5f));
+                const uint32_t irisY = std::min<uint32_t>(entry->height - 1u,
+                    static_cast<uint32_t>(irisSourceV *
+                        (entry->height - 1u) + 0.5f));
+                const size_t irisIndex =
+                    static_cast<size_t>(irisY) * entry->width + irisX;
+                output.alpha = static_cast<uint8_t>(
+                    (static_cast<uint16_t>(output.alpha) *
+                     entry->irisLayerMask[irisIndex]) / 255u);
+            }
         }
     }
     // Animate the two authored eyelid layers independently. The upper lid
