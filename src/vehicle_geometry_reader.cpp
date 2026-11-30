@@ -1887,11 +1887,54 @@ bool VehicleGeometryReader::ScanDedicatedRgbMeshes(
     // Enumerate the clump once, but copy CPU geometry only from atomics whose
     // DFF frame names exactly match rgb_light_front/rear/interior (+ digits).
     RpClumpForAllAtomics(clump, ScanDedicatedRgbMeshAtomic, &context);
+
+    // Keep a diagnostic even when every named atomic is rejected. In
+    // particular, native RenderWare geometry may have no CPU morph vertices;
+    // without this report a node-name match can look like a successful scan
+    // while no renderable mesh was actually copied.
     if (context.scan.limitExceeded || meshes.empty()) {
+        std::ostringstream report;
+        report << "VLS DEDICATED RGB MESH EXTRACTION\n";
+        report << "Model ID: " << modelId << "\n";
+        report << "Status: " << (context.scan.limitExceeded
+            ? "ABORTED_BY_SCAN_LIMIT" : "NO_CPU_MESH_COPIED") << "\n";
+        report << "Named nodes: " << g_dedicatedRgbNodes.size() << "\n";
+        report << "Mesh atomics copied: " << meshes.size() << "\n";
+        report << "Atomic enumeration index reached: " << stats.atomicCount << "\n";
+        report << "Geometry count: " << stats.geometryCount << "\n";
+        report << "Native geometry count: " << stats.nativeGeometryCount << "\n";
+        report << "Vertex-buffer geometry count: " << stats.vertexBufferGeometryCount << "\n";
+        report << "Missing CPU vertex data: " << stats.missingVertexDataCount << "\n";
+        report << "Skipped: no CPU vertices: " << stats.skippedNoCpuVertexCount << "\n";
+        report << "Skipped: no triangle data: " << stats.skippedNoTriangleDataCount << "\n";
+        report << "Skipped: invalid vertices: " << stats.skippedInvalidVertexCount << "\n";
+        report << "Skipped: no valid triangles: " << stats.skippedNoValidTriangleCount << "\n";
+        report << "Skipped: vertex limit: " << stats.skippedVertexLimitCount << "\n";
+        report << "Skipped: triangle data unavailable: " << stats.missingTriangleDataCount << "\n";
+        report << "\nMatched named nodes:\n";
+        for (const DedicatedRgbNode& node : g_dedicatedRgbNodes) {
+            report << "- name=" << node.frameName
+                   << " side=" << (node.side == DedicatedRgbNodeSide::Front
+                        ? "FRONT" : (node.side == DedicatedRgbNodeSide::Rear
+                            ? "REAR" : "INTERIOR"))
+                   << " atomic_index=" << node.atomicIndex
+                   << " atomic=0x" << std::hex << node.atomicIdentity
+                   << " geometry=0x" << node.geometryIdentity
+                   << " frame=0x" << node.frameIdentity << std::dec << "\n";
+        }
+        report << "\nInterpretation: node detection and CPU mesh extraction are "
+                  "separate stages. A named node may be FOUND but not renderable "
+                  "if RenderWare does not expose CPU vertices/triangles.\n";
+        char fileName[64];
+        std::snprintf(fileName, sizeof(fileName),
+            "dedicated_rgb_meshes_%d.txt", modelId);
+        ProfileStorage::SaveDiagnosticText(fileName, report.str());
         logger->Info(
-            "[VLS] Dedicated RGB mesh extraction failed: nodes=%u copied=%u",
+            "[VLS] Dedicated RGB mesh extraction failed: nodes=%u copied=%u native=%u missingCpuVertices=%u",
             static_cast<unsigned int>(g_dedicatedRgbNodes.size()),
-            static_cast<unsigned int>(meshes.size())
+            static_cast<unsigned int>(meshes.size()),
+            static_cast<unsigned int>(stats.nativeGeometryCount),
+            static_cast<unsigned int>(stats.missingVertexDataCount)
         );
         return false;
     }
