@@ -2930,4 +2930,54 @@ const VLS::VehicleProfile* GetCurrentProfile() {
     return g_currentProfile;
 }
 
+void OpenStroboEyesEditor() {
+    g_editorOpen = true;
+    g_editorPage = 0;
+
+    const int modelId = g_vehicleManager.GetCurrentModelId();
+    if (modelId < 0) {
+        logger->Info("Open Strobo Eyes editor: enter a vehicle first.");
+        return;
+    }
+
+    VLS::VehicleProfile* profile = EnsureEditorProfile(modelId);
+    if (profile == nullptr || profile->placements.empty())
+        return;
+
+    // Prefer the currently selected placement, then fall back to the first one.
+    if (g_selectedPlacement < 0 ||
+        g_selectedPlacement >= static_cast<int>(profile->placements.size()))
+        g_selectedPlacement = 0;
+
+    VLS::LedPlacement& placement = profile->placements[g_selectedPlacement];
+    int eyeEffectIndex = -1;
+    for (size_t i = 0; i < placement.effects.size(); ++i) {
+        if (placement.effects[i].type == VLS::LedEffectType::StroboEyes) {
+            eyeEffectIndex = static_cast<int>(i);
+            break;
+        }
+    }
+
+    // Create a usable Strobo Eyes effect if this placement does not have one yet.
+    if (eyeEffectIndex < 0) {
+        VLS::LedEffectConfig effect;
+        effect.type = VLS::LedEffectType::StroboEyes;
+        effect.enabled = true;
+        effect.matrix.enabled = true;
+        effect.matrix.columns = 24;
+        effect.matrix.rows = 7;
+        effect.matrix.canvasEnabled = false;
+        SyncMatrixPixels(effect);
+        placement.effects.push_back(effect);
+        eyeEffectIndex = static_cast<int>(placement.effects.size()) - 1;
+    }
+
+    g_selectedEffect = eyeEffectIndex;
+    placement.activeEffectIndex = static_cast<uint32_t>(eyeEffectIndex);
+    g_effectEditorPlacementId = placement.id;
+    g_profileManager.MarkDirty(modelId);
+    logger->Info("Strobo Eyes editor opened for model ID %d, placement %u, effect %d.",
+                 modelId, static_cast<unsigned int>(placement.id), eyeEffectIndex);
+}
+
 } // namespace Logic
