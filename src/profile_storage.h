@@ -19,7 +19,7 @@ bool LoadProfileJson(int modelId, std::string& json);
 bool LoadFontBitmap(const std::string& fontName, std::string& bitmap);
 bool LoadTexturePpm(const std::string& textureName, std::string& ppm);
 bool LoadTexturePng(const std::string& textureName, std::string& png);
-// Loads one PNG from textures/strobo_eyes/<design>/<layer>.png.
+// Loads one PNG from textures/eye_designs/<design>/<layer>.png.
 bool LoadEyeLayerPng(const std::string& designName, const std::string& layerName, std::string& png);
 
 bool SaveDiagnosticText(
