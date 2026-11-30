@@ -21,17 +21,22 @@ Custom Eye designs may be stored as folders under
 transparent RGBA PNGs are `eyeball.png`, `iris.png`, `pupil.png`,
 `eyelid_upper.png`, `eyelid_lower.png`, and `eyebrows.png`.
 `eye_highlight.png` is optional. Every layer must use the same canvas size,
-up to 1024x1024. The loader composites layers in that order once when the
-design enters the two-slot cache, preserving alpha. The folder ID (for
-example `custom_eye1`) is the design's `textureName` in the vehicle profile.
-The existing legacy `textures/<textureName>.png` and P3 PPM paths remain
-available as backward-compatible fallbacks.
+up to 1024x1024. The loader composites the base artwork once when a design enters the
+two-slot cache, preserving alpha. The upper and lower eyelids remain separate
+compact RGBA4444 layers so they can be sampled independently during blink.
+The folder ID (for example `custom_eye1`) is the design's `textureName` in
+the vehicle profile. The existing legacy `textures/<textureName>.png` and
+P3 PPM paths remain available as backward-compatible fallbacks.
 
-This folder loader makes the artwork components independently authorable,
-but the current matrix sampler composites them before rendering. Gaze and
-blink are applied by the existing eye animation sampler to the composite;
-independent per-layer eyelid/eyebrow transforms are a separate renderer stage
-and are not claimed by this loader change.
+For layered designs, VLS measures the alpha bounds and alpha-weighted center
+of the iris and pupil independently in each half of the canvas. Those measured
+regions provide the default gaze mapping; explicit per-design calibration
+takes priority. Iris and pupil sampling are translated independently, while
+the authored eyeball silhouette clips the translated result at the destination.
+This allows a semicircular or sleepy eyeball mask with round iris/pupil artwork.
+The eyebrows remain in the fixed base composite. Upper and lower eyelids are
+sampled as separate layers and travel toward the eye opening during blink.
+No per-frame image decode or heap allocation is required.
 
 ## Single-PNG mapping strategy
 
@@ -107,9 +112,10 @@ fallback for flattened art. This patch is approximate and cannot guarantee
 perfect reconstruction for every arbitrary illustration. The mapping flag is
 persisted so a save/reload does not silently change the strategy.
 
-The existing pupil center/radius fields remain in JSON for backward
-compatibility and future finer segmentation; they are not used to split a
-flattened iris into an independently moving pupil layer in this renderer.
+For flattened legacy PNGs, the existing semantic pixel analysis remains a
+conservative fallback and may not identify arbitrary artwork. Layered PNGs do
+not depend on that color-based inference: their iris and pupil alpha masks
+provide the component regions directly.
 The list is bounded to 32 designs and the decoded texture cache remains bounded
 to two 1024x1024 RGBA images.
 
@@ -149,6 +155,21 @@ Procedural Eye keeps independent eyeball, iris, and pupil color controls. Custom
 9. Test on low-memory Android hardware for frame-time stability and bounded memory.
 10. Build success is necessary but not sufficient; in-game visual tests are required.
 
+
+## Layered alpha mapping (implementation checkpoint)
+
+The layered PNG loader now stores the eyeball, iris, and pupil alpha masks in
+the bounded texture cache. It computes separate left/right iris and pupil
+bounds, alpha-weighted centers, and normalized radii once at load time. When
+no explicit mapping is configured, these authored alpha measurements are used
+for gaze motion. Explicit per-design or effect-level UV calibration remains
+higher priority. The destination sample is clipped against the eyeball alpha,
+so moving circular iris/pupil artwork respects non-circular eye silhouettes.
+
+Upper and lower eyelids are retained separately in RGBA4444 and blended as
+independent moving overlays during blink. Eyebrows and the remaining base
+artwork stay stationary. This is the layered-texture path; flattened legacy
+PNGs continue to use the documented conservative semantic fallback.
 
 ## Cached semantic pixel analysis (implementation checkpoint)
 
