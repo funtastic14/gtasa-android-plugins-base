@@ -25,8 +25,10 @@ up to 1024x1024. The loader composites the base artwork once when a design enter
 two-slot cache, preserving alpha. The upper and lower eyelids remain separate
 compact RGBA4444 layers so they can be sampled independently during blink.
 The folder ID (for example `design01`) is the design's `textureName` in
-the vehicle profile. The existing legacy `textures/<textureName>.png` and
-P3 PPM paths remain available as backward-compatible fallbacks.
+the vehicle profile. Registered layered designs load only from this folder and
+never fall back to a same-named flat image. Legacy `textures/<textureName>.png`
+and P3 PPM files remain available only for profiles using the legacy single-image
+mode without a registered layered design.
 
 For layered designs, VLS measures the alpha bounds and alpha-weighted center
 of the iris and pupil independently in each half of the canvas. Those measured
@@ -59,9 +61,8 @@ The mapping profile may be embedded in profile JSON or stored as a small sidecar
 
 A Strobo Eyes effect may register up to 32 independent artwork entries in
 `eyeTextures`. Each entry has its own `name`, `textureName`, and normalized
-iris/pupil mapping metadata. Texture files remain in the VLS textures directory
-and use safe basename-only identifiers (for example `design01.png`,
-`design02.png`).
+iris/pupil mapping metadata. Layered files remain in `textures/eye_designs/<design-id>/` and use safe
+folder identifiers (for example `design01`, `design02`).
 
 Texture-set playback is controlled independently from gaze motion:
 
@@ -74,7 +75,7 @@ Texture-set playback is controlled independently from gaze motion:
 `eyeTextureIntervalMs` controls how long a selected design is held. Changing
 the selected artwork must not reset the gaze, blink, wink, or other motion
 timeline. The legacy `textureName` and effect-level UV mapping remain valid
-as a backward-compatible single-texture fallback.
+as a backward-compatible single-texture mode when no layered design is registered.
 
 Example profile fragment:
 
