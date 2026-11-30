@@ -2320,6 +2320,10 @@ static void OnRenderEffects() {
                         sizeof(diagnostic),
                         "VLS Native RGB Render Diagnostic\n"
                         "Model ID: %d\n"
+                        "Dedicated DFF nodes: %u\n"
+                        "Dedicated meshes ready: %u\n"
+                        "Dedicated node patches: %u\n"
+                        "Dedicated triangles submitted: %u\n"
                         "Lighting patches: %u\n"
                         "Front patches: %u\n"
                         "Rear patches: %u\n"
@@ -2337,6 +2341,10 @@ static void OnRenderEffects() {
                         "Valid triangles: %u\n"
                         "Alpha: %u\n",
                         modelId,
+                        static_cast<unsigned int>(nativeStats.dedicatedNodeCount),
+                        static_cast<unsigned int>(nativeStats.dedicatedMeshesReady),
+                        static_cast<unsigned int>(nativeStats.dedicatedNodePatches),
+                        static_cast<unsigned int>(nativeStats.dedicatedTrianglesSubmitted),
                         static_cast<unsigned int>(lightingPatches),
                         static_cast<unsigned int>(frontPatches),
                         static_cast<unsigned int>(rearPatches),
