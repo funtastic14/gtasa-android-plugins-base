@@ -524,6 +524,80 @@ struct TextureCacheEntry {
     EyeSemanticAnalysis eyeParts;
 };
 
+// Compose the authored transparent PNG layers once when a design enters the
+// bounded cache. Per-frame sampling then uses the cached RGBA composite; no
+// filesystem access or image decoding occurs in the pixel loop.
+bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) {
+    static const char* requiredLayers[] = {
+        "eyeball", "iris", "pupil", "eyelid_upper", "eyelid_lower", "eyebrows"
+    };
+    static const char* optionalLayers[] = { "eye_highlight" };
+    std::vector<uint8_t> composite;
+    uint16_t width = 0, height = 0;
+
+    const auto blendLayer = [&](const std::string& encoded) -> bool {
+        if (encoded.empty() || encoded.size() > static_cast<size_t>(0x7fffffff))
+            return false;
+        const auto* bytes = reinterpret_cast<const stbi_uc*>(encoded.data());
+        const int byteCount = static_cast<int>(encoded.size());
+        int imageWidth = 0, imageHeight = 0;
+        if (!stbi_info_from_memory(bytes, byteCount, &imageWidth, &imageHeight, nullptr) ||
+            imageWidth <= 0 || imageHeight <= 0 ||
+            imageWidth > 1024 || imageHeight > 1024)
+            return false;
+        if (width == 0 || height == 0) {
+            width = static_cast<uint16_t>(imageWidth);
+            height = static_cast<uint16_t>(imageHeight);
+            composite.assign(static_cast<size_t>(width) * height * 4u, 0u);
+        } else if (imageWidth != width || imageHeight != height) {
+            return false;
+        }
+        stbi_uc* decoded = stbi_load_from_memory(
+            bytes, byteCount, &imageWidth, &imageHeight, nullptr, STBI_rgb_alpha
+        );
+        if (decoded == nullptr)
+            return false;
+        const size_t pixelCount = static_cast<size_t>(width) * height;
+        for (size_t i = 0; i < pixelCount; ++i) {
+            const size_t p = i * 4u;
+            const float sourceAlpha = decoded[p + 3u] / 255.0f;
+            if (sourceAlpha <= 0.0f) continue;
+            const float destAlpha = composite[p + 3u] / 255.0f;
+            const float outAlpha = sourceAlpha + destAlpha * (1.0f - sourceAlpha);
+            if (outAlpha <= 0.0001f) continue;
+            for (size_t channel = 0; channel < 3; ++channel) {
+                const float source = decoded[p + channel];
+                const float destination = composite[p + channel];
+                const float value = (source * sourceAlpha +
+                    destination * destAlpha * (1.0f - sourceAlpha)) / outAlpha;
+                composite[p + channel] = static_cast<uint8_t>(
+                    std::max(0.0f, std::min(255.0f, value)));
+            }
+            composite[p + 3u] = static_cast<uint8_t>(outAlpha * 255.0f + 0.5f);
+        }
+        stbi_image_free(decoded);
+        return true;
+    };
+
+    for (const char* layer : requiredLayers) {
+        std::string encoded;
+        if (!ProfileStorage::LoadEyeLayerPng(designName, layer, encoded) ||
+            !blendLayer(encoded))
+            return false;
+    }
+    for (const char* layer : optionalLayers) {
+        std::string encoded;
+        if (ProfileStorage::LoadEyeLayerPng(designName, layer, encoded) &&
+            !blendLayer(encoded))
+            return false;
+    }
+    entry.pixels.swap(composite);
+    entry.width = width;
+    entry.height = height;
+    entry.valid = width > 0 && height > 0 && !entry.pixels.empty();
+    return entry.valid;
+}
+
 // Cached conservative pixel classification; flattened PNGs have no layer data.
 void AnalyzeEyeSemanticParts(TextureCacheEntry& entry) {
     entry.eyeParts.labels.clear();
@@ -715,7 +789,10 @@ TextureCacheEntry* GetOrLoadCustomTexture(
             entry->lastAttemptMs = timeMs;
     
             std::string data, token;
-            if (ProfileStorage::LoadTexturePng(textureName, data) &&
+            // Prefer the new layered folder contract. If no complete layered
+            // set exists, retain compatibility with legacy <name>.png/.ppm.
+            LoadLayeredEyeSet(textureName, *entry);
+            if (!entry->valid && ProfileStorage::LoadTexturePng(textureName, data) &&
                 !data.empty() && data.size() <= static_cast<size_t>(0x7fffffff)) {
                 const stbi_uc* encoded =
                     reinterpret_cast<const stbi_uc*>(data.data());

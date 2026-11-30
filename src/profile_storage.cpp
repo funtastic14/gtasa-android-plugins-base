@@ -180,6 +180,13 @@ bool Init() {
         }
     }
 
+    const std::string eyeTexturesDirectory = g_texturesDirectory + "/strobo_eyes";
+    if (!aml->IsDirectory(eyeTexturesDirectory.c_str()) &&
+        !aml->CreateDirRecursive(eyeTexturesDirectory.c_str())) {
+        g_texturesDirectory.clear();
+        return false;
+    }
+
     g_nativeRgbDirectory = rootDirectory + "/native_rgb";
     if (!aml->IsDirectory(g_nativeRgbDirectory.c_str()) &&
         !aml->CreateDirRecursive(g_nativeRgbDirectory.c_str())) {
@@ -413,6 +420,47 @@ bool LoadTexturePng(const std::string& textureName, std::string& png) {
     const int length = std::snprintf(path, sizeof(path), "%s/%s.png",
         g_texturesDirectory.c_str(), textureName.c_str());
     if (length <= 0 || static_cast<size_t>(length) >= sizeof(path) || !aml->FileExists(path))
+        return false;
+    const size_t size = aml->FileSize(path);
+    if (size == 0 || size > MAX_TEXTURE_SIZE)
+        return false;
+    std::vector<char> buffer(size + 1, 0);
+    const int read = aml->ReadFileToBuffer(path, buffer.data(), size + 1);
+    if (read <= 0 || static_cast<size_t>(read) > size)
+        return false;
+    png.assign(buffer.data(), static_cast<size_t>(read));
+    return true;
+}
+
+bool LoadEyeLayerPng(
+    const std::string& designName,
+    const std::string& layerName,
+    std::string& png
+) {
+    png.clear();
+    if (!g_initialized || aml == nullptr ||
+        designName.empty() || designName.size() > 32 ||
+        layerName.empty() || layerName.size() > 32)
+        return false;
+    const auto isSafeIdentifier = [](const std::string& value) {
+        for (char c : value) {
+            const bool valid =
+                (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                (c >= '0' && c <= '9') || c == '_' || c == '-';
+            if (!valid) return false;
+        }
+        return true;
+    };
+    if (!isSafeIdentifier(designName) || !isSafeIdentifier(layerName))
+        return false;
+
+    char path[512];
+    const int length = std::snprintf(
+        path, sizeof(path), "%s/strobo_eyes/%s/%s.png",
+        g_texturesDirectory.c_str(), designName.c_str(), layerName.c_str()
+    );
+    if (length <= 0 || static_cast<size_t>(length) >= sizeof(path) ||
+        !aml->FileExists(path))
         return false;
     const size_t size = aml->FileSize(path);
     if (size == 0 || size > MAX_TEXTURE_SIZE)

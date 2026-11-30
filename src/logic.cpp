@@ -996,7 +996,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Custom Motion Sequence will be added in a later stage. The selected LED effect remains fixed.");
     }
     } else if (effect.type == VLS::LedEffectType::StroboEyes) {
-        ImGui::TextWrapped("Strobo Eyes uses one texture-based eye artwork with three selectable geometric masks.");
+        ImGui::TextWrapped("Strobo Eyes supports six required transparent PNG layers plus one optional highlight layer, with three selectable geometric masks.");
     } else {
         ImGui::TextWrapped("Running Text uses its dedicated direction, bounce, font, and texture controls.");
     }
@@ -1503,7 +1503,7 @@ static void RenderEditor() {
                          sizeof(g_eyeTextureBuffer) - 1);
             g_eyeTextureBufferEffect = &effect;
         }
-        if (ImGui::InputText("Custom Eye Texture (PNG/PPM; blank = procedural)",
+        if (ImGui::InputText("Custom Eye Folder ID (blank = procedural)",
                              g_eyeTextureBuffer, sizeof(g_eyeTextureBuffer))) {
             effect.textureName = g_eyeTextureBuffer;
             changed = true;
@@ -1519,8 +1519,8 @@ static void RenderEditor() {
         // Multi-design texture set: independent from the gaze/blink controller.
         ImGui::Separator();
         ImGui::Text("CUSTOM EYE DESIGN SET");
-        ImGui::TextWrapped("Enter a texture ID in the Custom Eye Texture field above, then register it here. Example: custom_eye1, custom_eye2. The existing virtual keyboard works for this field.");
-        if (ImGui::Button("Register Current Texture as Design") &&
+        ImGui::TextWrapped("Enter a folder ID such as custom_eye1 or custom_eye2, then register it. VLS reads VehicleLEDSystem/textures/strobo_eyes/<folder>/ and composites its PNG layers.");
+        if (ImGui::Button("Register Current Folder as Design") &&
             !effect.textureName.empty() && effect.eyeTextures.size() < 32) {
             bool alreadyRegistered = false;
             for (const VLS::EyeTextureDesign& item : effect.eyeTextures)
@@ -1536,7 +1536,7 @@ static void RenderEditor() {
             }
         }
         if (effect.eyeTextures.empty()) {
-            ImGui::TextWrapped("No design registered. Add IDs such as custom_eye1, custom_eye2; place matching PNG/PPM files in VehicleLEDSystem/textures.");
+            ImGui::TextWrapped("No design registered. Create folders under VehicleLEDSystem/textures/strobo_eyes/ named custom_eye1, custom_eye2, etc. Each needs eyeball.png, iris.png, pupil.png, eyelid_upper.png, eyelid_lower.png, and eyebrows.png. eye_highlight.png is optional.");
         } else {
             static const char* texturePlaybackNames[] = {
                 "Manual", "Automatic", "Sequence", "Random"
@@ -1661,7 +1661,7 @@ static void RenderEditor() {
             }
             ImGui::TextWrapped("Procedural mode: the eye engine draws the iris and pupil and applies gaze movement. The three palettes remain independent.");
         } else {
-            ImGui::TextWrapped("Custom mode preserves PNG/PPM colors and alpha. VLS keeps the eyebrow and eyeball artwork stationary, moves the mapped iris and pupil independently, and closes blink/wink with an aperture mask rather than zooming or compressing the full texture. Mapping values are saved with this vehicle profile.");
+            ImGui::TextWrapped("Custom mode preserves each layer PNG alpha and composites the six required layers (plus optional highlight) in order. The eye engine then applies its gaze and blink animation to the composed artwork. Keep every layer on the same canvas dimensions (maximum 1024x1024).");
             if (ImGui::CollapsingHeader("Custom Eye Mapping")) {
                 ImGui::TextWrapped("Adjust these normalized regions to match the iris and pupil positions in each half of your two-eye PNG.");
                 changed |= ImGui::SliderFloat("Iris Center X", &effect.eyeTextureIrisCenterX, 0.0f, 1.0f);
@@ -1674,7 +1674,7 @@ static void RenderEditor() {
                 changed |= ImGui::SliderFloat("Pupil Radius Y", &effect.eyeTexturePupilRadiusY, 0.01f, 0.30f);
             }
         }
-        ImGui::TextWrapped("Use a two-eye PNG with the left and right eye in separate horizontal halves, or P3 PPM, in VehicleLEDSystem/textures/ (maximum 1024x1024). Expression presets are removed; gaze and blink remain.");
+        ImGui::TextWrapped("Folder format: VehicleLEDSystem/textures/strobo_eyes/custom_eye1/{eyeball,iris,pupil,eyelid_upper,eyelid_lower,eyebrows}.png; eye_highlight.png is optional. All PNGs must share identical dimensions and transparent RGBA backgrounds. Legacy single-PNG designs remain supported.");
     } else if (effect.type == VLS::LedEffectType::RunningText) {
         ImGui::TextWrapped("Text scrolling, transitions and text patterns use dedicated text controls, separate from general LED motion patterns.");
     }

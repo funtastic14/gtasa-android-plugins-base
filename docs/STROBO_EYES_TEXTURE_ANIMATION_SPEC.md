@@ -5,7 +5,7 @@
 Strobo Eyes has two visual modes:
 
 - **Procedural Eye**: the VLS engine generates the eye geometry and visual components. Preserve independent controls for eyeball, iris, and pupil colors.
-- **Custom Eye**: one static PNG is the source artwork. The VLS engine performs texture-coordinate mapping and animation; users must not need separate PNGs for each gaze direction or blink frame.
+- **Custom Eye**: a layered PNG folder is the preferred source artwork; legacy single-PNG artwork remains supported. The VLS engine performs texture sampling and animation; users must not need separate PNGs for each gaze direction or blink frame.
 
 The three supported eye silhouettes remain:
 1. Original / Default / Normal
@@ -13,6 +13,25 @@ The three supported eye silhouettes remain:
 3. Sleepy
 
 Eye motion and eye expression are separate systems. Preserve gaze motion (left, right, up, down, diagonals, idle/scan patterns) and blink. Remove expression presets such as Love, Angry, Sad, Happy, hearts, and similar decorative facial states. Do not remove gaze motion when removing expressions.
+
+## Layered folder format
+
+Custom Eye designs may be stored as folders under
+`VehicleLEDSystem/textures/strobo_eyes/<design-id>/`. The six required
+transparent RGBA PNGs are `eyeball.png`, `iris.png`, `pupil.png`,
+`eyelid_upper.png`, `eyelid_lower.png`, and `eyebrows.png`.
+`eye_highlight.png` is optional. Every layer must use the same canvas size,
+up to 1024x1024. The loader composites layers in that order once when the
+design enters the two-slot cache, preserving alpha. The folder ID (for
+example `custom_eye1`) is the design's `textureName` in the vehicle profile.
+The existing legacy `textures/<textureName>.png` and P3 PPM paths remain
+available as backward-compatible fallbacks.
+
+This folder loader makes the artwork components independently authorable,
+but the current matrix sampler composites them before rendering. Gaze and
+blink are applied by the existing eye animation sampler to the composite;
+independent per-layer eyelid/eyebrow transforms are a separate renderer stage
+and are not claimed by this loader change.
 
 ## Single-PNG mapping strategy
 
