@@ -309,6 +309,9 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
         // vehicle-space transforms; frameName stores the named ancestor.
         node.frameIdentity = reinterpret_cast<uintptr_t>(atomicFrame);
         node.side = side;
+        node.matchedAncestorFrame =
+            reinterpret_cast<uintptr_t>(atomicFrame) !=
+            reinterpret_cast<uintptr_t>(namedFrame);
         node.frameName = matchedName;
         context->nodes->push_back(std::move(node));
     }
@@ -1855,6 +1858,8 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
                << " | atomic=" << node.atomicIdentity
                << " | geometry=" << node.geometryIdentity
                << " | frame=" << node.frameIdentity
+               << " | name_source="
+               << (node.matchedAncestorFrame ? "ANCESTOR_FRAME" : "ATOMIC_FRAME")
                << "\n";
     }
     report << "\nNote: COMPLETED confirms the DFF atomic list was scanned. "
