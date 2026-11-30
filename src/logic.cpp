@@ -2776,25 +2776,23 @@ static void OnGameProcess() {
         (profile.nativeLights.rgbHeadlightsEnabled ||
          profile.nativeLights.rgbTaillightsEnabled ||
          profile.nativeLights.rgbInteriorEnabled);
-    const bool nativeRgbTextureRequested =
-        g_enabled &&
-        profile.enabled &&
-        (profile.nativeLights.rgbHeadlightsEnabled ||
-         profile.nativeLights.rgbTaillightsEnabled);
 
-    if (nativeRgbRequested) {
-        if (nativeRgbTextureRequested) {
-            VLS::NativeRgbTextureManager::Update(
-                g_vehicleManager.GetCurrentVehicle(), modelId
-            );
-        } else {
-            // Dedicated interior RGB uses its named DFF surface directly;
-            // do not replace the vehicle's stock lamp-atlas textures.
-            VLS::NativeRgbTextureManager::ResetActiveSelection();
-        }
-        UpdateVehicleGeometryScan();
+    // VehicleLights Custom is independent from the RGB effect checkboxes.
+    // Its vehicles.ini mapping and OFF/ON PNG pair decide whether the stock
+    // lamp atlases are replaced for the selected player vehicle.
+    if (g_enabled && profile.enabled) {
+        VLS::NativeRgbTextureManager::Update(
+            g_vehicleManager.GetCurrentVehicle(), modelId
+        );
     } else {
         VLS::NativeRgbTextureManager::ResetActiveSelection();
+    }
+
+    // Geometry scanning is still needed only when at least one Native RGB
+    // effect is enabled; VehicleLights Custom uses GTA's native lamp path.
+    if (nativeRgbRequested) {
+        UpdateVehicleGeometryScan();
+    } else {
         ResetVehicleGeometryScan();
     }
 
