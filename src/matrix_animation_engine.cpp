@@ -993,9 +993,9 @@ void ApplyCustomTexture(
         matrix.rows == 0 || !output.visible)
         return;
 
-    // Two bounded decoded-image slots cap resident RGBA texture memory at
-    // 8 MiB (1024x1024x4 bytes per image). Image decoding/allocation happens
-    // only when a texture is first encountered, never in the sampling loop.
+    // Two bounded decoded-image slots cap the legacy/composite RGBA texture
+    // memory at 8 MiB. Layered eyelids use compact RGBA4444 buffers (2 bytes
+    // per pixel per lid). Image decoding/allocation occurs only on cache load.
     TextureCacheEntry* entry = GetOrLoadCustomTexture(textureName, timeMs);
     if (entry == nullptr || !entry->valid)
         return;
@@ -1305,7 +1305,7 @@ void ApplyCustomTexture(
     // Animate the two authored eyelid layers independently. The upper lid
     // travels down and the lower lid travels up; the source PNGs remain static.
     bool eyelidPixelVisible = false;
-    if (entry->hasLayeredEyelids) {
+    if (effect.type == LedEffectType::StroboEyes && entry->hasLayeredEyelids) {
         const float close = Clamp01(blinkAmount);
         const float upperV = Clamp01(layeredDestinationV - close * 0.44f);
         const float lowerV = Clamp01(layeredDestinationV + close * 0.44f);
