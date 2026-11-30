@@ -526,6 +526,11 @@ struct TextureCacheEntry {
     std::vector<uint8_t> eyeMask;
     std::vector<uint8_t> irisLayerMask;
     std::vector<uint8_t> pupilLayerMask;
+    // Eyelids are kept as compact RGBA4444 layers so blink animation can
+    // move them independently without retaining two extra full RGBA images.
+    std::vector<uint16_t> upperEyelidPixels;
+    std::vector<uint16_t> lowerEyelidPixels;
+    bool hasLayeredEyelids = false;
 };
 
 // Compose the authored transparent PNG layers once when a design enters the
@@ -538,6 +543,7 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
     static const char* optionalLayers[] = { "eye_highlight" };
     std::vector<uint8_t> composite;
     std::vector<uint8_t> eyeMask, irisLayerMask, pupilLayerMask;
+    std::vector<uint16_t> upperEyelidPixels, lowerEyelidPixels;
     uint16_t width = 0, height = 0;
 
     const auto blendLayer = [&](const std::string& encoded,
@@ -559,6 +565,8 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
             eyeMask.assign(pixelCount, 0u);
             irisLayerMask.assign(pixelCount, 0u);
             pupilLayerMask.assign(pixelCount, 0u);
+            upperEyelidPixels.assign(pixelCount, 0u);
+            lowerEyelidPixels.assign(pixelCount, 0u);
         } else if (imageWidth != width || imageHeight != height) {
             return false;
         }
@@ -574,6 +582,20 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
             const bool isEyeball = std::strcmp(layerName, "eyeball") == 0;
             const bool isIris = std::strcmp(layerName, "iris") == 0;
             const bool isPupil = std::strcmp(layerName, "pupil") == 0;
+            const bool isUpperEyelid = std::strcmp(layerName, "eyelid_upper") == 0;
+            const bool isLowerEyelid = std::strcmp(layerName, "eyelid_lower") == 0;
+            if (isUpperEyelid || isLowerEyelid) {
+                // RGBA4444: 2 bytes/pixel instead of 4. The eyelid layers
+                // remain independently addressable for blink animation.
+                const uint16_t packed = static_cast<uint16_t>(
+                    ((decoded[p] >> 4u) << 12u) |
+                    ((decoded[p + 1u] >> 4u) << 8u) |
+                    ((decoded[p + 2u] >> 4u) << 4u) |
+                    (decoded[p + 3u] >> 4u));
+                if (isUpperEyelid) upperEyelidPixels[i] = packed;
+                else lowerEyelidPixels[i] = packed;
+                continue;
+            }
             if (isEyeball) {
                 eyeMask[i] = decoded[p + 3u];
             } else if (isIris || isPupil) {
@@ -617,6 +639,12 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
     entry.eyeMask.swap(eyeMask);
     entry.irisLayerMask.swap(irisLayerMask);
     entry.pupilLayerMask.swap(pupilLayerMask);
+    entry.upperEyelidPixels.swap(upperEyelidPixels);
+    entry.lowerEyelidPixels.swap(lowerEyelidPixels);
+    const size_t layerPixelCount = static_cast<size_t>(width) * height;
+    entry.hasLayeredEyelids =
+        entry.upperEyelidPixels.size() == layerPixelCount &&
+        entry.lowerEyelidPixels.size() == layerPixelCount;
     entry.width = width;
     entry.height = height;
     entry.valid = width > 0 && height > 0 && !entry.pixels.empty();
@@ -810,6 +838,9 @@ TextureCacheEntry* GetOrLoadCustomTexture(
             entry->eyeMask.clear();
             entry->irisLayerMask.clear();
             entry->pupilLayerMask.clear();
+            entry->upperEyelidPixels.clear();
+            entry->lowerEyelidPixels.clear();
+            entry->hasLayeredEyelids = false;
             // Cache slots are reused for different texture names. Reset the
             // semantic analysis as well, otherwise the next texture can
             // inherit stale labels/components and skip its one-time analysis.
@@ -1241,23 +1272,8 @@ void ApplyCustomTexture(
             v = sampleV;
         }
 
-        // Blink/wink is a closing aperture, not vertical UV compression.
-        // A curved slit remains at closure and the source artwork keeps its
-        // original proportions throughout the animation.
-        const float close = Clamp01(blinkAmount);
-        if (close > 0.001f) {
-            const float eyeX = (localU - 0.5f) * 2.0f;
-            const float curve = 0.72f + 0.28f * std::sqrt(
-                std::max(0.0f, 1.0f - eyeX * eyeX)
-            );
-            const float halfOpening =
-                0.5f * (1.0f - close * 0.96f) * curve;
-            if (std::fabs(eyeV - 0.5f) > halfOpening) {
-                output.visible = false;
-                output.alpha = 0;
-                return;
-            }
-        }
+        // The blink aperture is applied after independent eyelid layers have
+        // been composited, so authored lids remain visible while closing.
     }
 
     // Bilinear filtering prevents visible stepping as the static artwork moves.
@@ -1286,6 +1302,64 @@ void ApplyCustomTexture(
     output.alpha = static_cast<uint8_t>(
         (static_cast<uint16_t>(output.alpha) * sample(3)) / 255u
     );
+    // Animate the two authored eyelid layers independently. The upper lid
+    // travels down and the lower lid travels up; the source PNGs remain static.
+    bool eyelidPixelVisible = false;
+    if (entry->hasLayeredEyelids) {
+        const float close = Clamp01(blinkAmount);
+        const float upperV = Clamp01(layeredDestinationV - close * 0.44f);
+        const float lowerV = Clamp01(layeredDestinationV + close * 0.44f);
+        const auto blendPackedLayer = [&](const std::vector<uint16_t>& layer,
+                                          float sampleU, float sampleV) {
+            if (layer.size() != static_cast<size_t>(entry->width) * entry->height)
+                return false;
+            const uint32_t sx = std::min<uint32_t>(entry->width - 1u,
+                static_cast<uint32_t>(Clamp01(sampleU) * (entry->width - 1u) + 0.5f));
+            const uint32_t sy = std::min<uint32_t>(entry->height - 1u,
+                static_cast<uint32_t>(Clamp01(sampleV) * (entry->height - 1u) + 0.5f));
+            const uint16_t packed = layer[static_cast<size_t>(sy) * entry->width + sx];
+            const uint8_t sr = static_cast<uint8_t>(((packed >> 12u) & 0x0Fu) * 17u);
+            const uint8_t sg = static_cast<uint8_t>(((packed >> 8u) & 0x0Fu) * 17u);
+            const uint8_t sb = static_cast<uint8_t>(((packed >> 4u) & 0x0Fu) * 17u);
+            const uint8_t sa = static_cast<uint8_t>((packed & 0x0Fu) * 17u);
+            if (sa == 0u) return false;
+            const float sourceAlpha = sa / 255.0f;
+            const float destAlpha = output.alpha / 255.0f;
+            const float outAlpha = sourceAlpha + destAlpha * (1.0f - sourceAlpha);
+            if (outAlpha <= 0.0001f) return false;
+            output.red = static_cast<uint8_t>(std::min(255.0f,
+                (sr * sourceAlpha + output.red * destAlpha * (1.0f - sourceAlpha)) / outAlpha));
+            output.green = static_cast<uint8_t>(std::min(255.0f,
+                (sg * sourceAlpha + output.green * destAlpha * (1.0f - sourceAlpha)) / outAlpha));
+            output.blue = static_cast<uint8_t>(std::min(255.0f,
+                (sb * sourceAlpha + output.blue * destAlpha * (1.0f - sourceAlpha)) / outAlpha));
+            output.alpha = static_cast<uint8_t>(outAlpha * 255.0f + 0.5f);
+            return true;
+        };
+        const bool upperVisible = blendPackedLayer(
+            entry->upperEyelidPixels, layeredDestinationU, upperV);
+        const bool lowerVisible = blendPackedLayer(
+            entry->lowerEyelidPixels, layeredDestinationU, lowerV);
+        eyelidPixelVisible = upperVisible || lowerVisible;
+    }
+    if (effect.type == LedEffectType::StroboEyes) {
+        const float close = Clamp01(blinkAmount);
+        if (close > 0.001f) {
+            const float localEyeU = (layeredDestinationU -
+                (matrix.columns >= 2 ? (column < (matrix.columns + 1u) / 2u ? 0.0f : 0.5f) : 0.0f)) *
+                (matrix.columns >= 2 ? 2.0f : 1.0f);
+            const float eyeX = (localEyeU - 0.5f) * 2.0f;
+            const float curve = 0.72f + 0.28f * std::sqrt(
+                std::max(0.0f, 1.0f - eyeX * eyeX));
+            const float halfOpening = 0.5f * (1.0f - close * 0.96f) * curve;
+            if (std::fabs(layeredDestinationV - 0.5f) > halfOpening &&
+                !eyelidPixelVisible) {
+                output.visible = false;
+                output.alpha = 0;
+                return;
+            }
+        }
+    }
     // Clip translated iris/pupil pixels at their destination against the
     // authored eyeball alpha. This preserves half-circle and sleepy silhouettes.
     if (clipLayeredEye &&
