@@ -1503,7 +1503,7 @@ static void RenderEditor() {
                          sizeof(g_eyeTextureBuffer) - 1);
             g_eyeTextureBufferEffect = &effect;
         }
-        if (ImGui::InputText("Custom Eye Folder ID (blank = procedural)",
+        if (ImGui::InputText("Eye Design Folder ID (example: design01)",
                              g_eyeTextureBuffer, sizeof(g_eyeTextureBuffer))) {
             effect.textureName = g_eyeTextureBuffer;
             changed = true;
@@ -1519,7 +1519,7 @@ static void RenderEditor() {
         // Multi-design texture set: independent from the gaze/blink controller.
         ImGui::Separator();
         ImGui::Text("CUSTOM EYE DESIGN SET");
-        ImGui::TextWrapped("Enter a folder ID such as custom_eye1 or custom_eye2, then register it. VLS reads VehicleLEDSystem/textures/strobo_eyes/<folder>/ and composites its PNG layers.");
+        ImGui::TextWrapped("Enter a design ID such as design01 or design02, then register it. VLS reads VehicleLEDSystem/textures/eye_designs/<design ID>/ and uses only that folder layered PNGs.");
         if (ImGui::Button("Register Current Folder as Design") &&
             !effect.textureName.empty() && effect.eyeTextures.size() < 32) {
             bool alreadyRegistered = false;
@@ -1536,7 +1536,7 @@ static void RenderEditor() {
             }
         }
         if (effect.eyeTextures.empty()) {
-            ImGui::TextWrapped("No design registered. Create folders under VehicleLEDSystem/textures/strobo_eyes/ named custom_eye1, custom_eye2, etc. Each needs eyeball.png, iris.png, pupil.png, eyelid_upper.png, eyelid_lower.png, and eyebrows.png. eye_highlight.png is optional.");
+            ImGui::TextWrapped("No design registered. Create folders under VehicleLEDSystem/textures/eye_designs/ named design01, design02, etc. Each needs eyeball.png, iris.png, pupil.png, eyelid_upper.png, eyelid_lower.png, and eyebrows.png. eye_highlight.png is optional.");
         } else {
             static const char* texturePlaybackNames[] = {
                 "Manual", "Automatic", "Sequence", "Random"
@@ -1674,7 +1674,7 @@ static void RenderEditor() {
                 changed |= ImGui::SliderFloat("Pupil Radius Y", &effect.eyeTexturePupilRadiusY, 0.01f, 0.30f);
             }
         }
-        ImGui::TextWrapped("Folder format: VehicleLEDSystem/textures/strobo_eyes/custom_eye1/{eyeball,iris,pupil,eyelid_upper,eyelid_lower,eyebrows}.png; eye_highlight.png is optional. All PNGs must share identical dimensions and transparent RGBA backgrounds. Legacy single-PNG designs remain supported.");
+        ImGui::TextWrapped("Layered folder format: VehicleLEDSystem/textures/eye_designs/design01/{eyeball,iris,pupil,eyelid_upper,eyelid_lower,eyebrows}.png; eye_highlight.png is optional. All PNGs must share identical dimensions and transparent RGBA backgrounds. Registered folder designs never fall back to a same-named legacy PNG.");
     } else if (effect.type == VLS::LedEffectType::RunningText) {
         ImGui::TextWrapped("Text scrolling, transitions and text patterns use dedicated text controls, separate from general LED motion patterns.");
     }
