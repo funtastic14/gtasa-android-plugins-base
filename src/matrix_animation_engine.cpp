@@ -570,6 +570,7 @@ struct EyeSemanticAnalysis {
 };
 struct TextureCacheEntry {
     std::string name;
+    bool layeredOnly = false;
     std::vector<uint8_t> pixels;
     uint16_t width = 0;
     uint16_t height = 0;
@@ -869,11 +870,12 @@ void AnalyzeEyeSemanticParts(TextureCacheEntry& entry) {
 TextureCacheEntry g_eyeTextureCache[2];
 uint32_t g_nextEyeTextureSlot = 0;
 
-bool IsCustomTextureReady(const std::string& textureName) {
+bool IsCustomTextureReady(const std::string& textureName, bool layeredOnly) {
     if (textureName.empty())
         return false;
     for (size_t i = 0; i < 2; ++i) {
-        if (g_eyeTextureCache[i].name == textureName)
+        if (g_eyeTextureCache[i].name == textureName &&
+            g_eyeTextureCache[i].layeredOnly == layeredOnly)
             return g_eyeTextureCache[i].valid;
     }
     return false;
@@ -881,13 +883,15 @@ bool IsCustomTextureReady(const std::string& textureName) {
 
 TextureCacheEntry* GetOrLoadCustomTexture(
     const std::string& textureName,
-    uint32_t timeMs
+    uint32_t timeMs,
+    bool layeredOnly
 ) {
     if (textureName.empty())
         return nullptr;
         TextureCacheEntry* entry = nullptr;
         for (size_t i = 0; i < 2; ++i) {
-            if (g_eyeTextureCache[i].name == textureName) {
+            if (g_eyeTextureCache[i].name == textureName &&
+                g_eyeTextureCache[i].layeredOnly == layeredOnly) {
                 entry = &g_eyeTextureCache[i];
                 // A missing/temporarily unreadable file is not retried per pixel.
                 // Retry at most once every 3 seconds so adding a texture at runtime
@@ -903,6 +907,7 @@ TextureCacheEntry* GetOrLoadCustomTexture(
         if (entry == nullptr) {
             entry = &g_eyeTextureCache[g_nextEyeTextureSlot++ % 2u];
             entry->name = textureName;
+            entry->layeredOnly = layeredOnly;
             entry->valid = false;
             entry->width = entry->height = 0;
             entry->pixels.clear();
@@ -926,7 +931,8 @@ TextureCacheEntry* GetOrLoadCustomTexture(
             // Prefer the new layered folder contract. If no complete layered
             // set exists, retain compatibility with legacy <name>.png/.ppm.
             LoadLayeredEyeSet(textureName, *entry);
-            if (!entry->valid && ProfileStorage::LoadTexturePng(textureName, data) &&
+            if (!layeredOnly && !entry->valid &&
+                ProfileStorage::LoadTexturePng(textureName, data) &&
                 !data.empty() && data.size() <= static_cast<size_t>(0x7fffffff)) {
                 const stbi_uc* encoded =
                     reinterpret_cast<const stbi_uc*>(data.data());
@@ -951,7 +957,7 @@ TextureCacheEntry* GetOrLoadCustomTexture(
                     }
                 }
             }
-            if (!entry->valid &&
+            if (!layeredOnly && !entry->valid &&
                 ProfileStorage::LoadTexturePpm(textureName, data)) {
                 size_t pos = 0;
                 if (ReadPpmToken(data, pos, token) && token == "P3" &&
@@ -1071,7 +1077,7 @@ void ApplyCustomTexture(
     // Two bounded decoded-image slots cap the legacy/composite RGBA texture
     // memory at 8 MiB. Layered eyelids use compact RGBA4444 buffers (2 bytes
     // per pixel per lid). Image decoding/allocation occurs only on cache load.
-    TextureCacheEntry* entry = GetOrLoadCustomTexture(textureName, timeMs);
+    TextureCacheEntry* entry = GetOrLoadCustomTexture(textureName, timeMs, design != nullptr);
     if (entry == nullptr || !entry->valid)
         return;
     bool clipLayeredEye = false;
@@ -1768,12 +1774,12 @@ void MatrixAnimationEngine::PrepareEffect(
     const std::string& textureName = design != nullptr
         ? design->textureName : effect.textureName;
     if (!textureName.empty())
-        GetOrLoadCustomTexture(textureName, timeMs);
+        GetOrLoadCustomTexture(textureName, timeMs, design != nullptr);
     const EyeTextureTransition transition =
         ResolveEyeTextureTransition(effect, timeMs);
     if (transition.previous != nullptr &&
         !transition.previous->textureName.empty())
-        GetOrLoadCustomTexture(transition.previous->textureName, timeMs);
+        GetOrLoadCustomTexture(transition.previous->textureName, timeMs, transition.previous != nullptr);
 }
 
 bool MatrixAnimationEngine::EvaluatePixel(
@@ -1889,7 +1895,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
             ? previousEyeTexture->textureName : effect.textureName;
     // A configured but missing/invalid image must not disable procedural
     // iris, pupil and lid rendering. Once decoded, the custom art takes over.
-    const bool hasCustomEyeTexture = IsCustomTextureReady(activeEyeTextureName);
+    const bool hasCustomEyeTexture = IsCustomTextureReady(activeEyeTextureName, activeEyeTexture != nullptr);
 
     uint8_t red = pixel->red;
     uint8_t green = pixel->green;
@@ -2339,7 +2345,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
         previousEyeTexture != nullptr &&
         previousEyeTextureName != activeEyeTextureName &&
         eyeTextureTransition.progress < 1.0f &&
-        IsCustomTextureReady(previousEyeTextureName) &&
+        IsCustomTextureReady(previousEyeTextureName, previousEyeTexture != nullptr) &&
         hasCustomEyeTexture;
     if (canBlendEyeTextures) {
         MatrixPixelOutput currentOutput = output;
