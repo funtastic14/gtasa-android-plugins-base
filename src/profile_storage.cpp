@@ -180,7 +180,7 @@ bool Init() {
         }
     }
 
-    const std::string eyeTexturesDirectory = g_texturesDirectory + "/strobo_eyes";
+    const std::string eyeTexturesDirectory = g_texturesDirectory + "/eye_designs";
     if (!aml->IsDirectory(eyeTexturesDirectory.c_str()) &&
         !aml->CreateDirRecursive(eyeTexturesDirectory.c_str())) {
         g_texturesDirectory.clear();
@@ -456,7 +456,7 @@ bool LoadEyeLayerPng(
 
     char path[512];
     const int length = std::snprintf(
-        path, sizeof(path), "%s/strobo_eyes/%s/%s.png",
+        path, sizeof(path), "%s/eye_designs/%s/%s.png",
         g_texturesDirectory.c_str(), designName.c_str(), layerName.c_str()
     );
     if (length <= 0 || static_cast<size_t>(length) >= sizeof(path) ||
