@@ -247,9 +247,10 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
     // ancestor. Walk upward so both layouts are supported.
     std::string matchedName;
     DedicatedRgbNodeSide side = DedicatedRgbNodeSide::Front;
+    uint32_t ancestorDepth = 0;
     for (RwFrame* namedFrame = atomicFrame;
-         namedFrame != nullptr;
-         namedFrame = RwFrameGetParent(namedFrame)) {
+         namedFrame != nullptr && ancestorDepth <= MAX_FRAME_DEPTH;
+         namedFrame = RwFrameGetParent(namedFrame), ++ancestorDepth) {
         const char* rawName = GetFrameNodeName(namedFrame);
         if (rawName == nullptr || rawName[0] == '\\0')
             continue;
