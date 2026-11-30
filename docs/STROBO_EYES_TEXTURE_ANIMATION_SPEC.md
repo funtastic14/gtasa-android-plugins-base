@@ -36,6 +36,9 @@ the authored eyeball silhouette clips the translated result at the destination.
 This allows a semicircular or sleepy eyeball mask with round iris/pupil artwork.
 The eyebrows remain in the fixed base composite. Upper and lower eyelids are
 sampled as separate layers and travel toward the eye opening during blink.
+The optional `eye_highlight.png` is currently composited as a stationary reflection;
+if the highlight is intended to be a glint attached to the iris, place it in
+`iris.png` so it moves together with the iris.
 No per-frame image decode or heap allocation is required.
 
 ## Single-PNG mapping strategy
