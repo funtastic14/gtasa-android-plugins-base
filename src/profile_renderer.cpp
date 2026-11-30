@@ -1159,6 +1159,8 @@ static uint32_t RenderNativeLightsBatched(
     NativeLightRenderStats* stats
 ) {
     const auto& dedicatedNodes = VehicleGeometryReader::GetDedicatedRgbNodes();
+    if (stats != nullptr)
+        stats->dedicatedNodeCount = static_cast<uint32_t>(dedicatedNodes.size());
     if (vehicle == nullptr || meshes.empty() ||
         (patches.empty() && dedicatedNodes.empty()))
         return 0;
@@ -1205,6 +1207,7 @@ static uint32_t RenderNativeLightsBatched(
                 candidate.vehicleSpaceVertices.size() != candidate.vertices.size() ||
                 candidate.triangles.empty())
                 continue;
+            if (stats != nullptr) ++stats->dedicatedMeshesReady;
             if (node.side == DedicatedRgbNodeSide::Front)
                 dedicatedFrontPatchAvailable = true;
             else if (node.side == DedicatedRgbNodeSide::Rear)
@@ -1327,7 +1330,11 @@ static uint32_t RenderNativeLightsBatched(
     for (const SurfacePatch& patch : renderPatches) {
         if (patch.role != SurfaceRoleCandidate::Lighting)
             continue;
-        if (stats != nullptr) ++stats->lightingPatches;
+        if (stats != nullptr) {
+            ++stats->lightingPatches;
+            if (patch.materialIndex == -2)
+                ++stats->dedicatedNodePatches;
+        }
 
         int lightSide = ResolveNativeLightSide(
             patch, profile.nativeLights.frontAxisPositive,
@@ -1473,6 +1480,8 @@ static uint32_t RenderNativeLightsBatched(
 
             if (stats != nullptr) {
                 ++stats->validTriangles;
+                if (isDedicatedNodePatch)
+                    ++stats->dedicatedTrianglesSubmitted;
                 stats->submittedVertices += 3u;
                 stats->submittedIndices += 3u;
             }
