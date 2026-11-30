@@ -246,6 +246,7 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
     // dummy. Some place the mesh on a child frame, leaving the RGB name on an
     // ancestor. Walk upward so both layouts are supported.
     std::string matchedName;
+    uintptr_t matchedFrameIdentity = 0;
     DedicatedRgbNodeSide side = DedicatedRgbNodeSide::Front;
     uint32_t ancestorDepth = 0;
     for (RwFrame* namedFrame = atomicFrame;
@@ -293,6 +294,7 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
         }
         if (matched) {
             matchedName.swap(name);
+            matchedFrameIdentity = reinterpret_cast<uintptr_t>(namedFrame);
             break;
         }
     }
@@ -310,8 +312,7 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
         node.frameIdentity = reinterpret_cast<uintptr_t>(atomicFrame);
         node.side = side;
         node.matchedAncestorFrame =
-            reinterpret_cast<uintptr_t>(atomicFrame) !=
-            reinterpret_cast<uintptr_t>(namedFrame);
+            reinterpret_cast<uintptr_t>(atomicFrame) != matchedFrameIdentity;
         node.frameName = matchedName;
         context->nodes->push_back(std::move(node));
     }
