@@ -17,14 +17,14 @@ Eye motion and eye expression are separate systems. Preserve gaze motion (left, 
 ## Layered folder format
 
 Custom Eye designs may be stored as folders under
-`VehicleLEDSystem/textures/strobo_eyes/<design-id>/`. The six required
+`VehicleLEDSystem/textures/eye_designs/<design-id>/`. The six required
 transparent RGBA PNGs are `eyeball.png`, `iris.png`, `pupil.png`,
 `eyelid_upper.png`, `eyelid_lower.png`, and `eyebrows.png`.
 `eye_highlight.png` is optional. Every layer must use the same canvas size,
 up to 1024x1024. The loader composites the base artwork once when a design enters the
 two-slot cache, preserving alpha. The upper and lower eyelids remain separate
 compact RGBA4444 layers so they can be sampled independently during blink.
-The folder ID (for example `custom_eye1`) is the design's `textureName` in
+The folder ID (for example `design01`) is the design's `textureName` in
 the vehicle profile. The existing legacy `textures/<textureName>.png` and
 P3 PPM paths remain available as backward-compatible fallbacks.
 
@@ -60,8 +60,8 @@ The mapping profile may be embedded in profile JSON or stored as a small sidecar
 A Strobo Eyes effect may register up to 32 independent artwork entries in
 `eyeTextures`. Each entry has its own `name`, `textureName`, and normalized
 iris/pupil mapping metadata. Texture files remain in the VLS textures directory
-and use safe basename-only identifiers (for example `custom_eye1.png`,
-`custom_eye2.png`).
+and use safe basename-only identifiers (for example `design01.png`,
+`design02.png`).
 
 Texture-set playback is controlled independently from gaze motion:
 
@@ -86,7 +86,7 @@ Example profile fragment:
   "eyeTextures": [
     {
       "name": "Custom Eye 1",
-      "textureName": "custom_eye1",
+      "textureName": "design01",
       "irisCenterX": 0.50,
       "irisCenterY": 0.50,
       "irisRadiusX": 0.25,
@@ -98,7 +98,7 @@ Example profile fragment:
     },
     {
       "name": "Custom Eye 2",
-      "textureName": "custom_eye2"
+      "textureName": "design02"
     }
   ],
   "eyeTextureSequence": [0, 1, 0]
