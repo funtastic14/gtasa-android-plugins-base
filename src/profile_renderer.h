@@ -10,6 +10,10 @@
 namespace VLS {
 
 struct NativeLightRenderStats {
+    uint32_t dedicatedNodeCount = 0;
+    uint32_t dedicatedMeshesReady = 0;
+    uint32_t dedicatedNodePatches = 0;
+    uint32_t dedicatedTrianglesSubmitted = 0;
     uint32_t lightingPatches = 0;
     uint32_t frontPatches = 0;
     uint32_t rearPatches = 0;
