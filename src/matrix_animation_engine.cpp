@@ -658,6 +658,11 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
                 eyeMask[i] = decoded[p + 3u];
             } else if (isIris || isPupil) {
                 sourceAlpha *= eyeMask[i] / 255.0f;
+                // The pupil belongs inside the iris as well as inside the
+                // eyeball. The iris layer is loaded first by the folder
+                // contract, so its authored alpha is available here.
+                if (isPupil)
+                    sourceAlpha *= irisLayerMask[i] / 255.0f;
                 const uint8_t clippedAlpha = static_cast<uint8_t>(
                     sourceAlpha * 255.0f + 0.5f);
                 if (isIris) irisLayerMask[i] = clippedAlpha;
@@ -904,6 +909,10 @@ TextureCacheEntry* GetOrLoadCustomTexture(
             entry->eyeMask.clear();
             entry->irisLayerMask.clear();
             entry->pupilLayerMask.clear();
+            entry->layeredIrisBounds[0] = EyeLayerBounds();
+            entry->layeredIrisBounds[1] = EyeLayerBounds();
+            entry->layeredPupilBounds[0] = EyeLayerBounds();
+            entry->layeredPupilBounds[1] = EyeLayerBounds();
             entry->upperEyelidPixels.clear();
             entry->lowerEyelidPixels.clear();
             entry->hasLayeredEyelids = false;
