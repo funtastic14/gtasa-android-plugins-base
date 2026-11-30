@@ -1400,6 +1400,29 @@ void ApplyCustomTexture(
     output.alpha = static_cast<uint8_t>(
         (static_cast<uint16_t>(output.alpha) * sample(3)) / 255u
     );
+    // Clip translated iris/pupil pixels at their destination against the
+    // authored eyeball alpha. This preserves half-circle and sleepy silhouettes.
+    if (clipLayeredEye &&
+        entry->eyeMask.size() == static_cast<size_t>(entry->width) * entry->height &&
+        !entry->irisLayerMask.empty() && !entry->pupilLayerMask.empty()) {
+        const uint32_t sourceX = std::min<uint32_t>(entry->width - 1u,
+            static_cast<uint32_t>(Clamp01(u) * (entry->width - 1u) + 0.5f));
+        const uint32_t sourceY = std::min<uint32_t>(entry->height - 1u,
+            static_cast<uint32_t>(Clamp01(v) * (entry->height - 1u) + 0.5f));
+        const size_t sourceIndex = static_cast<size_t>(sourceY) * entry->width + sourceX;
+        if (entry->irisLayerMask[sourceIndex] > 0u ||
+            entry->pupilLayerMask[sourceIndex] > 0u) {
+            const uint32_t destX = std::min<uint32_t>(entry->width - 1u,
+                static_cast<uint32_t>(Clamp01(layeredDestinationU) *
+                    (entry->width - 1u) + 0.5f));
+            const uint32_t destY = std::min<uint32_t>(entry->height - 1u,
+                static_cast<uint32_t>(Clamp01(layeredDestinationV) *
+                    (entry->height - 1u) + 0.5f));
+            const size_t destIndex = static_cast<size_t>(destY) * entry->width + destX;
+            output.alpha = static_cast<uint8_t>(
+                (static_cast<uint16_t>(output.alpha) * entry->eyeMask[destIndex]) / 255u);
+        }
+    }
     // Animate the two authored eyelid layers independently. The upper lid
     // travels down and the lower lid travels up; the source PNGs remain static.
     bool eyelidPixelVisible = false;
@@ -1461,29 +1484,6 @@ void ApplyCustomTexture(
                 output.alpha = 0;
                 return;
             }
-        }
-    }
-    // Clip translated iris/pupil pixels at their destination against the
-    // authored eyeball alpha. This preserves half-circle and sleepy silhouettes.
-    if (clipLayeredEye &&
-        entry->eyeMask.size() == static_cast<size_t>(entry->width) * entry->height &&
-        !entry->irisLayerMask.empty() && !entry->pupilLayerMask.empty()) {
-        const uint32_t sourceX = std::min<uint32_t>(entry->width - 1u,
-            static_cast<uint32_t>(Clamp01(u) * (entry->width - 1u) + 0.5f));
-        const uint32_t sourceY = std::min<uint32_t>(entry->height - 1u,
-            static_cast<uint32_t>(Clamp01(v) * (entry->height - 1u) + 0.5f));
-        const size_t sourceIndex = static_cast<size_t>(sourceY) * entry->width + sourceX;
-        if (entry->irisLayerMask[sourceIndex] > 0u ||
-            entry->pupilLayerMask[sourceIndex] > 0u) {
-            const uint32_t destX = std::min<uint32_t>(entry->width - 1u,
-                static_cast<uint32_t>(Clamp01(layeredDestinationU) *
-                    (entry->width - 1u) + 0.5f));
-            const uint32_t destY = std::min<uint32_t>(entry->height - 1u,
-                static_cast<uint32_t>(Clamp01(layeredDestinationV) *
-                    (entry->height - 1u) + 0.5f));
-            const size_t destIndex = static_cast<size_t>(destY) * entry->width + destX;
-            output.alpha = static_cast<uint8_t>(
-                (static_cast<uint16_t>(output.alpha) * entry->eyeMask[destIndex]) / 255u);
         }
     }
     output.visible = output.visible && output.alpha > 0;
