@@ -238,41 +238,65 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
     DedicatedRgbScanContext* context =
         static_cast<DedicatedRgbScanContext*>(data);
     const uint32_t index = context->atomicIndex++;
-    RwFrame* frame = RpAtomicGetFrame(atomic);
-    const char* rawName = GetFrameNodeName(frame);
-    if (rawName == nullptr || rawName[0] == '\\0')
+    RwFrame* atomicFrame = RpAtomicGetFrame(atomic);
+    if (atomicFrame == nullptr)
         return atomic;
 
-    std::string name(rawName);
-    std::transform(name.begin(), name.end(), name.begin(),
-        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    // DFF exporters do not always attach the atomic directly to the named
+    // dummy. Some place the mesh on a child frame, leaving the RGB name on an
+    // ancestor. Walk upward so both layouts are supported.
+    std::string matchedName;
+    DedicatedRgbNodeSide side = DedicatedRgbNodeSide::Front;
+    for (RwFrame* namedFrame = atomicFrame;
+         namedFrame != nullptr;
+         namedFrame = RwFrameGetParent(namedFrame)) {
+        const char* rawName = GetFrameNodeName(namedFrame);
+        if (rawName == nullptr || rawName[0] == '\\0')
+            continue;
 
-    // Accept the base node name and numbered siblings (front1/front2,
-    // rear1/rear2, ...). A suffix must contain digits only so unrelated
-    // names such as rgb_light_front_aux are never claimed accidentally.
-    const auto hasNodePrefix = [&name](const char* prefix) {
-        const size_t prefixLength = std::strlen(prefix);
-        if (name.compare(0, prefixLength, prefix) != 0)
-            return false;
-        if (name.size() == prefixLength)
-            return true;
-        for (size_t i = prefixLength; i < name.size(); ++i) {
-            if (!std::isdigit(static_cast<unsigned char>(name[i])))
+        std::string name(rawName);
+        std::transform(name.begin(), name.end(), name.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+        // Accept base names and numbered siblings (front1/front2/rear1...).
+        // Also accept an optional separator before the numeric suffix.
+        // Names with alphabetic suffixes remain excluded.
+        const auto hasNodePrefix = [&name](const char* prefix) {
+            const size_t prefixLength = std::strlen(prefix);
+            if (name.compare(0, prefixLength, prefix) != 0)
                 return false;
-        }
-        return true;
-    };
+            if (name.size() == prefixLength)
+                return true;
+            size_t suffixStart = prefixLength;
+            if (name[suffixStart] == '_')
+                ++suffixStart;
+            if (suffixStart >= name.size())
+                return false;
+            for (size_t i = suffixStart; i < name.size(); ++i) {
+                if (!std::isdigit(static_cast<unsigned char>(name[i])))
+                    return false;
+            }
+            return true;
+        };
 
-    DedicatedRgbNodeSide side;
-    if (hasNodePrefix("rgb_light_front")) {
-        side = DedicatedRgbNodeSide::Front;
-    } else if (hasNodePrefix("rgb_light_rear")) {
-        side = DedicatedRgbNodeSide::Rear;
-    } else if (hasNodePrefix("rgb_light_interior")) {
-        side = DedicatedRgbNodeSide::Interior;
-    } else {
-        return atomic;
+        bool matched = false;
+        if (hasNodePrefix("rgb_light_front")) {
+            side = DedicatedRgbNodeSide::Front;
+            matched = true;
+        } else if (hasNodePrefix("rgb_light_rear")) {
+            side = DedicatedRgbNodeSide::Rear;
+            matched = true;
+        } else if (hasNodePrefix("rgb_light_interior")) {
+            side = DedicatedRgbNodeSide::Interior;
+            matched = true;
+        }
+        if (matched) {
+            matchedName.swap(name);
+            break;
+        }
     }
+    if (matchedName.empty())
+        return atomic;
 
     if (context->nodes != nullptr) {
         DedicatedRgbNode node;
@@ -280,9 +304,11 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
         node.atomicIdentity = reinterpret_cast<uintptr_t>(atomic);
         node.geometryIdentity = reinterpret_cast<uintptr_t>(
             RpAtomicGetGeometry(atomic));
-        node.frameIdentity = reinterpret_cast<uintptr_t>(frame);
+        // Keep the atomic's own frame identity for exact mesh matching and
+        // vehicle-space transforms; frameName stores the named ancestor.
+        node.frameIdentity = reinterpret_cast<uintptr_t>(atomicFrame);
         node.side = side;
-        node.frameName = name;
+        node.frameName = matchedName;
         context->nodes->push_back(std::move(node));
     }
     return atomic;
