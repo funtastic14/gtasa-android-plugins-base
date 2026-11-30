@@ -522,6 +522,10 @@ struct TextureCacheEntry {
     uint32_t lastAttemptMs = 0;
     bool valid = false;
     EyeSemanticAnalysis eyeParts;
+    // Cached alpha masks for clipping translated iris/pupil pixels.
+    std::vector<uint8_t> eyeMask;
+    std::vector<uint8_t> irisLayerMask;
+    std::vector<uint8_t> pupilLayerMask;
 };
 
 // Compose the authored transparent PNG layers once when a design enters the
@@ -533,9 +537,11 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
     };
     static const char* optionalLayers[] = { "eye_highlight" };
     std::vector<uint8_t> composite;
+    std::vector<uint8_t> eyeMask, irisLayerMask, pupilLayerMask;
     uint16_t width = 0, height = 0;
 
-    const auto blendLayer = [&](const std::string& encoded) -> bool {
+    const auto blendLayer = [&](const std::string& encoded,
+                                const char* layerName) -> bool {
         if (encoded.empty() || encoded.size() > static_cast<size_t>(0x7fffffff))
             return false;
         const auto* bytes = reinterpret_cast<const stbi_uc*>(encoded.data());
@@ -548,7 +554,11 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
         if (width == 0 || height == 0) {
             width = static_cast<uint16_t>(imageWidth);
             height = static_cast<uint16_t>(imageHeight);
-            composite.assign(static_cast<size_t>(width) * height * 4u, 0u);
+            const size_t pixelCount = static_cast<size_t>(width) * height;
+            composite.assign(pixelCount * 4u, 0u);
+            eyeMask.assign(pixelCount, 0u);
+            irisLayerMask.assign(pixelCount, 0u);
+            pupilLayerMask.assign(pixelCount, 0u);
         } else if (imageWidth != width || imageHeight != height) {
             return false;
         }
@@ -560,7 +570,19 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
         const size_t pixelCount = static_cast<size_t>(width) * height;
         for (size_t i = 0; i < pixelCount; ++i) {
             const size_t p = i * 4u;
-            const float sourceAlpha = decoded[p + 3u] / 255.0f;
+            float sourceAlpha = decoded[p + 3u] / 255.0f;
+            const bool isEyeball = std::strcmp(layerName, "eyeball") == 0;
+            const bool isIris = std::strcmp(layerName, "iris") == 0;
+            const bool isPupil = std::strcmp(layerName, "pupil") == 0;
+            if (isEyeball) {
+                eyeMask[i] = decoded[p + 3u];
+            } else if (isIris || isPupil) {
+                sourceAlpha *= eyeMask[i] / 255.0f;
+                const uint8_t clippedAlpha = static_cast<uint8_t>(
+                    sourceAlpha * 255.0f + 0.5f);
+                if (isIris) irisLayerMask[i] = clippedAlpha;
+                if (isPupil) pupilLayerMask[i] = clippedAlpha;
+            }
             if (sourceAlpha <= 0.0f) continue;
             const float destAlpha = composite[p + 3u] / 255.0f;
             const float outAlpha = sourceAlpha + destAlpha * (1.0f - sourceAlpha);
@@ -582,16 +604,19 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
     for (const char* layer : requiredLayers) {
         std::string encoded;
         if (!ProfileStorage::LoadEyeLayerPng(designName, layer, encoded) ||
-            !blendLayer(encoded))
+            !blendLayer(encoded, layer))
             return false;
     }
     for (const char* layer : optionalLayers) {
         std::string encoded;
         if (ProfileStorage::LoadEyeLayerPng(designName, layer, encoded) &&
-            !blendLayer(encoded))
+            !blendLayer(encoded, layer))
             return false;
     }
     entry.pixels.swap(composite);
+    entry.eyeMask.swap(eyeMask);
+    entry.irisLayerMask.swap(irisLayerMask);
+    entry.pupilLayerMask.swap(pupilLayerMask);
     entry.width = width;
     entry.height = height;
     entry.valid = width > 0 && height > 0 && !entry.pixels.empty();
@@ -782,6 +807,9 @@ TextureCacheEntry* GetOrLoadCustomTexture(
             entry->valid = false;
             entry->width = entry->height = 0;
             entry->pixels.clear();
+            entry->eyeMask.clear();
+            entry->irisLayerMask.clear();
+            entry->pupilLayerMask.clear();
             // Cache slots are reused for different texture names. Reset the
             // semantic analysis as well, otherwise the next texture can
             // inherit stale labels/components and skip its one-time analysis.
@@ -940,6 +968,9 @@ void ApplyCustomTexture(
     TextureCacheEntry* entry = GetOrLoadCustomTexture(textureName, timeMs);
     if (entry == nullptr || !entry->valid)
         return;
+    bool clipLayeredEye = false;
+    float layeredDestinationU = 0.5f;
+    float layeredDestinationV = 0.5f;
     float u = (static_cast<float>(column) + 0.5f) /
         static_cast<float>(matrix.columns);
     float v = (static_cast<float>(row) + 0.5f) /
@@ -953,6 +984,10 @@ void ApplyCustomTexture(
         const float localU = !pairedEyes ? u :
             (leftEye ? u * 2.0f : (u - 0.5f) * 2.0f);
         const float eyeV = v;
+        clipLayeredEye = !entry->eyeMask.empty();
+        layeredDestinationU = !pairedEyes ? localU :
+            (leftEye ? localU * 0.5f : 0.5f + localU * 0.5f);
+        layeredDestinationV = eyeV;
         const bool hasDesignMapping =
             design != nullptr && design->mappingConfigured;
         // The effect-level UV controls are the live manual fallback for an
@@ -1251,6 +1286,29 @@ void ApplyCustomTexture(
     output.alpha = static_cast<uint8_t>(
         (static_cast<uint16_t>(output.alpha) * sample(3)) / 255u
     );
+    // Clip translated iris/pupil pixels at their destination against the
+    // authored eyeball alpha. This preserves half-circle and sleepy silhouettes.
+    if (clipLayeredEye &&
+        entry->eyeMask.size() == static_cast<size_t>(entry->width) * entry->height &&
+        !entry->irisLayerMask.empty() && !entry->pupilLayerMask.empty()) {
+        const uint32_t sourceX = std::min<uint32_t>(entry->width - 1u,
+            static_cast<uint32_t>(Clamp01(u) * (entry->width - 1u) + 0.5f));
+        const uint32_t sourceY = std::min<uint32_t>(entry->height - 1u,
+            static_cast<uint32_t>(Clamp01(v) * (entry->height - 1u) + 0.5f));
+        const size_t sourceIndex = static_cast<size_t>(sourceY) * entry->width + sourceX;
+        if (entry->irisLayerMask[sourceIndex] > 0u ||
+            entry->pupilLayerMask[sourceIndex] > 0u) {
+            const uint32_t destX = std::min<uint32_t>(entry->width - 1u,
+                static_cast<uint32_t>(Clamp01(layeredDestinationU) *
+                    (entry->width - 1u) + 0.5f));
+            const uint32_t destY = std::min<uint32_t>(entry->height - 1u,
+                static_cast<uint32_t>(Clamp01(layeredDestinationV) *
+                    (entry->height - 1u) + 0.5f));
+            const size_t destIndex = static_cast<size_t>(destY) * entry->width + destX;
+            output.alpha = static_cast<uint8_t>(
+                (static_cast<uint16_t>(output.alpha) * entry->eyeMask[destIndex]) / 255u);
+        }
+    }
     output.visible = output.visible && output.alpha > 0;
 }
 
