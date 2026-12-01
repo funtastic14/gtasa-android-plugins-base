@@ -1435,7 +1435,7 @@ void ApplyCustomTexture(
         const size_t tintIndex = static_cast<size_t>(tintY) * entry->width + tintX;
         const bool tintPupil = !entry->pupilLayerMask.empty() &&
             entry->pupilLayerMask[tintIndex] > 0u;
-        if (entry->irisLayerMask[tintIndex] > 0u) {
+        if (!entry->irisPupilPairOnly && entry->irisLayerMask[tintIndex] > 0u) {
             const uint8_t tr = tintPupil ? effect.eyePupilRed : effect.eyeIrisRed;
             const uint8_t tg = tintPupil ? effect.eyePupilGreen : effect.eyeIrisGreen;
             const uint8_t tb = tintPupil ? effect.eyePupilBlue : effect.eyeIrisBlue;
@@ -1830,6 +1830,7 @@ void MatrixAnimationEngine::PrepareEffect(
 ) {
     if (effect.type != LedEffectType::StroboEyes)
         return;
+    if (!effect.customEyeTextureEnabled) return;
     const EyeTextureDesign* design = ResolveEyeTextureDesign(effect, timeMs);
     const std::string& textureName = design != nullptr
         ? design->textureName : effect.textureName;
@@ -1940,12 +1941,14 @@ bool MatrixAnimationEngine::EvaluatePixel(
     float eyeBlinkAmount = 0.0f;
     EyeMotion activeEyeMotion = effect.eyeMotion;
     const EyeTextureDesign* activeEyeTexture =
-        effect.type == LedEffectType::StroboEyes
+        effect.type == LedEffectType::StroboEyes && effect.customEyeTextureEnabled
             ? ResolveEyeTextureDesign(effect, timeMs) : nullptr;
-    const std::string& activeEyeTextureName = activeEyeTexture != nullptr
-        ? activeEyeTexture->textureName : effect.textureName;
+    static const std::string noEyeTexture;
+    const std::string& activeEyeTextureName = !effect.customEyeTextureEnabled
+        ? noEyeTexture : (activeEyeTexture != nullptr
+            ? activeEyeTexture->textureName : effect.textureName);
     const EyeTextureTransition eyeTextureTransition =
-        effect.type == LedEffectType::StroboEyes
+        effect.type == LedEffectType::StroboEyes && effect.customEyeTextureEnabled
             ? ResolveEyeTextureTransition(effect, timeMs)
             : EyeTextureTransition();
     const EyeTextureDesign* previousEyeTexture =
