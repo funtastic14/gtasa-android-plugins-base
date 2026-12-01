@@ -602,7 +602,7 @@ bool LoadLayeredEyeSet(const std::string& pairName, TextureCacheEntry& entry) {
         return false;
     char* end = nullptr;
     const unsigned long parsed = std::strtoul(pairName.c_str() + 4, &end, 10);
-    if (end == pairName.c_str() + 4 || *end != '\\0' || parsed < 1 || parsed > 32)
+    if (end == pairName.c_str() + 4 || *end != '\0' || parsed < 1 || parsed > 32)
         return false;
     const uint8_t pairIndex = static_cast<uint8_t>(parsed);
 
@@ -1392,6 +1392,27 @@ void ApplyCustomTexture(
     output.alpha = static_cast<uint8_t>(
         (static_cast<uint16_t>(output.alpha) * sample(3)) / 255u
     );
+    // Apply independent live tint to the authored iris and pupil regions.
+    // This happens after sampling so color sliders work without re-decoding PNGs.
+    if (effect.type == LedEffectType::StroboEyes &&
+        !entry->irisLayerMask.empty() &&
+        entry->irisLayerMask.size() == static_cast<size_t>(entry->width) * entry->height) {
+        const uint32_t tintX = std::min<uint32_t>(entry->width - 1u,
+            static_cast<uint32_t>(Clamp01(u) * (entry->width - 1u) + 0.5f));
+        const uint32_t tintY = std::min<uint32_t>(entry->height - 1u,
+            static_cast<uint32_t>(Clamp01(v) * (entry->height - 1u) + 0.5f));
+        const size_t tintIndex = static_cast<size_t>(tintY) * entry->width + tintX;
+        const bool tintPupil = !entry->pupilLayerMask.empty() &&
+            entry->pupilLayerMask[tintIndex] > 0u;
+        if (entry->irisLayerMask[tintIndex] > 0u) {
+            const uint8_t tr = tintPupil ? effect.eyePupilRed : effect.eyeIrisRed;
+            const uint8_t tg = tintPupil ? effect.eyePupilGreen : effect.eyeIrisGreen;
+            const uint8_t tb = tintPupil ? effect.eyePupilBlue : effect.eyeIrisBlue;
+            output.red = static_cast<uint8_t>((static_cast<uint16_t>(output.red) * tr) / 255u);
+            output.green = static_cast<uint8_t>((static_cast<uint16_t>(output.green) * tg) / 255u);
+            output.blue = static_cast<uint8_t>((static_cast<uint16_t>(output.blue) * tb) / 255u);
+        }
+    }
     // Clip translated iris/pupil pixels at their destination against the
     // authored eyeball alpha. This preserves half-circle and sleepy silhouettes.
     if (clipLayeredEye &&
