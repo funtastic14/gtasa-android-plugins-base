@@ -590,6 +590,9 @@ struct TextureCacheEntry {
     std::vector<uint16_t> upperEyelidPixels;
     std::vector<uint16_t> lowerEyelidPixels;
     bool hasLayeredEyelids = false;
+    // Numbered custom assets contain iris+pupil only; procedural sclera/shape
+    // remains underneath instead of being erased by the transparent PNG area.
+    bool irisPupilPairOnly = false;
 };
 
 // Compose the authored transparent PNG layers once when a design enters the
@@ -691,6 +694,7 @@ bool LoadLayeredEyeSet(const std::string& pairName, TextureCacheEntry& entry) {
     entry.upperEyelidPixels.clear();
     entry.lowerEyelidPixels.clear();
     entry.hasLayeredEyelids = false;
+    entry.irisPupilPairOnly = true;
     entry.width = width;
     entry.height = height;
     entry.valid = width > 0 && height > 0 &&
@@ -898,6 +902,7 @@ TextureCacheEntry* GetOrLoadCustomTexture(
             entry->upperEyelidPixels.clear();
             entry->lowerEyelidPixels.clear();
             entry->hasLayeredEyelids = false;
+            entry->irisPupilPairOnly = false;
             // Cache slots are reused for different texture names. Reset the
             // semantic analysis as well, otherwise the next texture can
             // inherit stale labels/components and skip its one-time analysis.
@@ -1412,14 +1417,12 @@ void ApplyCustomTexture(
             entry->pixels[i11 + channel] * tx;
         return ClampColor(top * (1.0f - ty) + bottom * ty);
     };
-    output.red = sample(0);
-    output.green = sample(1);
-    output.blue = sample(2);
-    output.alpha = static_cast<uint8_t>(
-        (static_cast<uint16_t>(output.alpha) * sample(3)) / 255u
-    );
+    uint8_t sampledRed = sample(0);
+    uint8_t sampledGreen = sample(1);
+    uint8_t sampledBlue = sample(2);
+    const uint8_t sampledAlpha = sample(3);
     // Apply independent live tint to the authored iris and pupil regions.
-    // This happens after sampling so color sliders work without re-decoding PNGs.
+    // Tint is applied to the PNG sample before compositing over the procedural sclera.
     if (effect.type == LedEffectType::StroboEyes &&
         !entry->irisLayerMask.empty() &&
         entry->irisLayerMask.size() == static_cast<size_t>(entry->width) * entry->height) {
@@ -1434,10 +1437,26 @@ void ApplyCustomTexture(
             const uint8_t tr = tintPupil ? effect.eyePupilRed : effect.eyeIrisRed;
             const uint8_t tg = tintPupil ? effect.eyePupilGreen : effect.eyeIrisGreen;
             const uint8_t tb = tintPupil ? effect.eyePupilBlue : effect.eyeIrisBlue;
-            output.red = static_cast<uint8_t>((static_cast<uint16_t>(output.red) * tr) / 255u);
-            output.green = static_cast<uint8_t>((static_cast<uint16_t>(output.green) * tg) / 255u);
-            output.blue = static_cast<uint8_t>((static_cast<uint16_t>(output.blue) * tb) / 255u);
+            sampledRed = static_cast<uint8_t>((static_cast<uint16_t>(sampledRed) * tr) / 255u);
+            sampledGreen = static_cast<uint8_t>((static_cast<uint16_t>(sampledGreen) * tg) / 255u);
+            sampledBlue = static_cast<uint8_t>((static_cast<uint16_t>(sampledBlue) * tb) / 255u);
         }
+    }
+    if (entry->irisPupilPairOnly) {
+        // Transparent regions reveal the procedural sclera and selected eye shape.
+        const uint16_t alpha = sampledAlpha;
+        const uint16_t inverseAlpha = 255u - alpha;
+        output.red = static_cast<uint8_t>((sampledRed * alpha + output.red * inverseAlpha) / 255u);
+        output.green = static_cast<uint8_t>((sampledGreen * alpha + output.green * inverseAlpha) / 255u);
+        output.blue = static_cast<uint8_t>((sampledBlue * alpha + output.blue * inverseAlpha) / 255u);
+        // Keep the underlying eye's alpha; only the custom iris/pupil is blended.
+    } else {
+        output.red = sampledRed;
+        output.green = sampledGreen;
+        output.blue = sampledBlue;
+        output.alpha = static_cast<uint8_t>(
+            (static_cast<uint16_t>(output.alpha) * sampledAlpha) / 255u
+        );
     }
     // Clip translated iris/pupil pixels at their destination against the
     // authored eyeball alpha. This preserves half-circle and sleepy silhouettes.
