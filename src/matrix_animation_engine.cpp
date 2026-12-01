@@ -287,8 +287,16 @@ const EyeTextureDesign* ResolveEyeTextureDesignAtStep(
     case EyeTexturePlaybackMode::Manual:
         break;
     case EyeTexturePlaybackMode::Automatic:
-        selected = step % count;
+    case EyeTexturePlaybackMode::Random: {
+        // Automatic chooses a stable pseudo-random pair at each interval;
+        // Sequence remains the explicit ordered 1..N playback mode.
+        uint32_t value = step ^ 0xA511E9B3u;
+        value ^= value >> 16; value *= 0x7FEB352Du;
+        value ^= value >> 15; value *= 0x846CA68Bu;
+        value ^= value >> 16;
+        selected = value % count;
         break;
+    }
     case EyeTexturePlaybackMode::Sequence:
         if (!effect.eyeTextureSequence.empty()) {
             const size_t sequenceIndex = step % effect.eyeTextureSequence.size();
@@ -297,14 +305,6 @@ const EyeTextureDesign* ResolveEyeTextureDesignAtStep(
             selected = step % count;
         }
         break;
-    case EyeTexturePlaybackMode::Random: {
-        uint32_t value = step ^ 0xA511E9B3u;
-        value ^= value >> 16; value *= 0x7FEB352Du;
-        value ^= value >> 15; value *= 0x846CA68Bu;
-        value ^= value >> 16;
-        selected = value % count;
-        break;
-    }
     }
     return &effect.eyeTextures[selected];
 }
@@ -1112,6 +1112,14 @@ void ApplyCustomTexture(
         const uint8_t layeredEyeSlot = leftEye ? 0u : 1u;
         const EyeLayerBounds& authoredIrisBounds =
             entry->layeredIrisBounds[layeredEyeSlot];
+        const float sourceIrisCenterX = authoredIrisBounds.valid
+            ? authoredIrisBounds.centerX : irisCenterX;
+        const float sourceIrisCenterY = authoredIrisBounds.valid
+            ? authoredIrisBounds.centerY : irisCenterY;
+        const float sourceIrisRadiusX = authoredIrisBounds.valid
+            ? authoredIrisBounds.radiusX : irisRadiusX;
+        const float sourceIrisRadiusY = authoredIrisBounds.valid
+            ? authoredIrisBounds.radiusY : irisRadiusY;
         const bool hasAuthoredIrisBounds =
             !hasDesignMapping && !effectIrisUvCustomized &&
             authoredIrisBounds.valid;
@@ -1213,8 +1221,8 @@ void ApplyCustomTexture(
             const float irisMoveY = gazeY * irisRadiusY * 0.68f;
             layeredIrisMoveX = irisMoveX;
             layeredIrisMoveY = irisMoveY;
-            const float sourceDx = (localU - irisCenterX) / irisRadiusX;
-            const float sourceDy = (v - irisCenterY) / irisRadiusY;
+            const float sourceDx = (localU - sourceIrisCenterX) / sourceIrisRadiusX;
+            const float sourceDy = (v - sourceIrisCenterY) / sourceIrisRadiusY;
             const float destinationDx =
                 (localU - irisCenterX - irisMoveX) / irisRadiusX;
             const float destinationDy =
@@ -1234,25 +1242,31 @@ void ApplyCustomTexture(
             // is bounded to eight probes and runs only for pixels in the old
             // iris footprint; no per-frame buffer or allocation is needed.
             if (inDestinationIris) {
-                sampleLocalU = localU - irisMoveX;
-                sampleV = v - irisMoveY;
+                // Resample the authored iris bounds into the live target
+                // size/position controls while retaining the source PNG art.
+                sampleLocalU = sourceIrisCenterX +
+                    (localU - irisCenterX - irisMoveX) *
+                    (sourceIrisRadiusX / irisRadiusX);
+                sampleV = sourceIrisCenterY +
+                    (v - irisCenterY - irisMoveY) *
+                    (sourceIrisRadiusY / irisRadiusY);
             } else if (inSourceIris) {
                 // Reconstruct the exposed sclera from a classified clean
                 // sample, falling back to the old radial estimate if semantic
                 // detection is inconclusive for this particular texture.
                 if (!FindSemanticRingSample(entry, pairedEyes, leftEye,
                         static_cast<uint8_t>(EyeSemanticPart::Sclera),
-                        irisCenterX, irisCenterY, sourceDx, sourceDy,
-                        irisRadiusX, irisRadiusY,
+                        sourceIrisCenterX, sourceIrisCenterY, sourceDx, sourceDy,
+                        sourceIrisRadiusX, sourceIrisRadiusY,
                         sampleLocalU, sampleV)) {
                     const float radius = std::sqrt(
                         sourceDx * sourceDx + sourceDy * sourceDy);
                     const float scale = radius > 0.0001f
                         ? 1.18f / radius : 1.18f;
                     sampleLocalU =
-                        irisCenterX + sourceDx * scale * irisRadiusX;
+                        sourceIrisCenterX + sourceDx * scale * sourceIrisRadiusX;
                     sampleV =
-                        irisCenterY + sourceDy * scale * irisRadiusY;
+                        sourceIrisCenterY + sourceDy * scale * sourceIrisRadiusY;
                 }
             }
 
@@ -1271,6 +1285,14 @@ void ApplyCustomTexture(
                 pupilRadiusX > 0.001f && pupilRadiusY > 0.001f;
             const EyeLayerBounds& authoredPupilBounds =
                 entry->layeredPupilBounds[layeredEyeSlot];
+            const float sourcePupilCenterX = authoredPupilBounds.valid
+                ? authoredPupilBounds.centerX : pupilCenterX;
+            const float sourcePupilCenterY = authoredPupilBounds.valid
+                ? authoredPupilBounds.centerY : pupilCenterY;
+            const float sourcePupilRadiusX = authoredPupilBounds.valid
+                ? authoredPupilBounds.radiusX : pupilRadiusX;
+            const float sourcePupilRadiusY = authoredPupilBounds.valid
+                ? authoredPupilBounds.radiusY : pupilRadiusY;
             if (!hasDesignMapping && !effectPupilUvCustomized &&
                 authoredPupilBounds.valid) {
                 pupilCenterX = authoredPupilBounds.centerX;
@@ -1324,12 +1346,16 @@ void ApplyCustomTexture(
                 const float pdx = (localU - pupilDestX) / pupilRadiusX;
                 const float pdy = (v - pupilDestY) / pupilRadiusY;
                 const bool inDestinationPupil = pdx*pdx + pdy*pdy <= 1.0f;
-                const float sourcePdx = (localU - (pupilCenterX + irisMoveX)) / pupilRadiusX;
-                const float sourcePdy = (v - (pupilCenterY + irisMoveY)) / pupilRadiusY;
+                const float sourcePdx = (localU - sourcePupilCenterX) / sourcePupilRadiusX;
+                const float sourcePdy = (v - sourcePupilCenterY) / sourcePupilRadiusY;
                 const bool inOldPupil = sourcePdx*sourcePdx + sourcePdy*sourcePdy <= 1.0f;
                 if (inDestinationPupil) {
-                    sampleLocalU = localU - irisMoveX - pupilExtraX;
-                    sampleV = v - irisMoveY - pupilExtraY;
+                    // Independently scale and reposition the pupil over the
+                    // iris; its source center remains the PNG-authored center.
+                    sampleLocalU = sourcePupilCenterX +
+                        (localU - pupilDestX) * (sourcePupilRadiusX / pupilRadiusX);
+                    sampleV = sourcePupilCenterY +
+                        (v - pupilDestY) * (sourcePupilRadiusY / pupilRadiusY);
                 } else if (inOldPupil) {
                     // Reveal a classified iris pixel rather than sampling a
                     // fixed ring that may still contain the old dark pupil.
@@ -1337,19 +1363,19 @@ void ApplyCustomTexture(
                     // labels as the iris-to-sclera repair above.
                     if (!FindSemanticRingSample(entry, pairedEyes, leftEye,
                             static_cast<uint8_t>(EyeSemanticPart::Iris),
-                            pupilCenterX + irisMoveX,
-                            pupilCenterY + irisMoveY,
+                            sourcePupilCenterX,
+                            sourcePupilCenterY,
                             sourcePdx, sourcePdy,
-                            pupilRadiusX, pupilRadiusY,
+                            sourcePupilRadiusX, sourcePupilRadiusY,
                             sampleLocalU, sampleV)) {
                         const float radius = std::sqrt(
                             sourcePdx * sourcePdx + sourcePdy * sourcePdy);
                         const float scale = radius > 0.0001f
                             ? 1.20f / radius : 1.20f;
-                        sampleLocalU = pupilCenterX + irisMoveX +
-                            sourcePdx * scale * pupilRadiusX;
-                        sampleV = pupilCenterY + irisMoveY +
-                            sourcePdy * scale * pupilRadiusY;
+                        sampleLocalU = sourcePupilCenterX +
+                            sourcePdx * scale * sourcePupilRadiusX;
+                        sampleV = sourcePupilCenterY +
+                            sourcePdy * scale * sourcePupilRadiusY;
                     }
                 }
             }
