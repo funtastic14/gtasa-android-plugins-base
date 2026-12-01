@@ -1567,11 +1567,11 @@ static void RenderEditor() {
             changed = true;
         }
         int selectedPair = effect.eyeTextureIndex < effect.eyeTextures.size()
-            ? effect.eyeTextureIndex : 0;
+            ? static_cast<int>(effect.eyeTextureIndex) + 1 : 1;
         if (effect.eyeTexturePlayback == VLS::EyeTexturePlaybackMode::Manual) {
             if (ImGui::SliderInt("Manual Iris/Pupil Pair", &selectedPair,
-                                 0, static_cast<int>(effect.eyeTextures.size()) - 1)) {
-                effect.eyeTextureIndex = static_cast<uint8_t>(selectedPair);
+                                 1, static_cast<int>(effect.eyeTextures.size()))) {
+                effect.eyeTextureIndex = static_cast<uint8_t>(selectedPair - 1);
                 changed = true;
             }
         } else if (effect.eyeTexturePlayback == VLS::EyeTexturePlaybackMode::Sequence) {
