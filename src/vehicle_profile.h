@@ -404,6 +404,7 @@ struct LedEffectConfig {
     // gaze, blink and other eye motion remain on their own timeline.
     std::vector<EyeTextureDesign> eyeTextures;
     EyeTexturePlaybackMode eyeTexturePlayback = EyeTexturePlaybackMode::Manual;
+    bool customEyeTextureEnabled = true; // false uses procedural built-in iris/pupil.
     uint8_t eyeTextureIndex = 0;
     uint32_t eyeTextureIntervalMs = 5000;
     std::vector<uint8_t> eyeTextureSequence;
