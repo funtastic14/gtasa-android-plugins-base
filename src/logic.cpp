@@ -1972,6 +1972,37 @@ static void RenderEditor() {
     ImGui::Separator();
     ImGui::Text("LED Matrix");
 
+    if (effect.type == VLS::LedEffectType::StroboEyes) {
+        ImGui::TextWrapped("Strobo Eyes source canvas: 512x512 PNG. This is the texture-processing resolution, not 512x512 physical LED cells. Output detail is controlled separately below.");
+        ImGui::Text("STROBO EYES OUTPUT DETAIL");
+        if (ImGui::Button("Balanced 32 x 16", ImVec2(150.0f, 38.0f))) {
+            effect.matrix.columns = 32;
+            effect.matrix.rows = 16;
+            if (SyncMatrixPixels(effect)) {
+                g_selectedPixel = 0;
+                changed = true;
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("High 48 x 24", ImVec2(150.0f, 38.0f))) {
+            effect.matrix.columns = 48;
+            effect.matrix.rows = 24;
+            if (SyncMatrixPixels(effect)) {
+                g_selectedPixel = 0;
+                changed = true;
+            }
+        }
+        if (ImGui::Button("Maximum 64 x 64 (4096)", ImVec2(220.0f, 38.0f))) {
+            effect.matrix.columns = 64;
+            effect.matrix.rows = 64;
+            if (SyncMatrixPixels(effect)) {
+                g_selectedPixel = 0;
+                changed = true;
+            }
+        }
+        ImGui::TextWrapped("Maximum detail uses 4096 output cells and may reduce performance on low-memory or PowerVR devices. Start with Balanced, then High; use Maximum only for testing.");
+    }
+
     changed |= ImGui::Checkbox(
         "Matrix Enabled",
         &effect.matrix.enabled
@@ -2973,8 +3004,10 @@ void OpenStroboEyesEditor() {
         effect.type = VLS::LedEffectType::StroboEyes;
         effect.enabled = true;
         effect.matrix.enabled = true;
-        effect.matrix.columns = 24;
-        effect.matrix.rows = 7;
+        // Strobo Eyes needs more output samples than the legacy 24x7 grid.
+        // The source artwork remains a separate 512x512 PNG texture.
+        effect.matrix.columns = 32;
+        effect.matrix.rows = 16;
         effect.matrix.canvasEnabled = false;
         SyncMatrixPixels(effect);
         placement.effects.push_back(effect);
