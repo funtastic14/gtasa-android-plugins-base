@@ -1,22 +1,48 @@
-# Strobo Eyes Texture Assets
+# Strobo Eyes — Custom Iris and Pupil
 
-Strobo Eyes supports both Procedural Eye and Custom Eye. With no texture selected, VLS generates the eye using independent sclera, iris, and pupil colors. With a texture selected, the runtime uses one complete RGBA PNG or P3 PPM as source artwork. The three shape options (Original/Default/Normal, Round, Sleepy) act as geometric masks.
+Strobo Eyes now uses two separate transparent PNG files for each custom eye pair. It no longer loads the old static full-eye PNG or the six-layer `eye_designs/design01` folder format.
 
-## Static PNG
+## Folder and filenames
 
-- Source example: `static/eyes.png`
-- Canvas: 96x32 RGBA.
-- Transparent pixels remain unlit.
-- Copy the file to the device as `VehicleLEDSystem/textures/eyes.png`.
-- In the Strobo Eyes controls, enter `eyes` in **Custom Eye Texture (PNG/PPM)** (without the extension).
+Copy the files into:
 
-The PNG loader preserves alpha and scales the complete two-eye image across the matrix. The mapper treats the left and right halves as separate eye regions and uses bilinear UV sampling for gaze and blink. In the editor, open **Custom Eye Mapping** to set normalized iris and pupil centers/radii; VLS remaps those regions while keeping the surrounding eye artwork in place. The mapping values are saved in the vehicle profile, so no sidecar file or extra animation frames are required. Runtime image dimensions are limited to 1024x1024. The decoded texture cache is limited to two images to keep memory use bounded on Android devices. The default mapping is centered; adjust it if the iris/pupil in your artwork is offset.
+```text
+VehicleLEDSystem/
+└── textures/
+    └── strobo_eyes/
+        └── custom/
+            ├── iris1.png
+            ├── pupil1.png
+            ├── iris2.png
+            ├── pupil2.png
+            ├── iris3.png
+            └── pupil3.png
+```
 
-## Layered and frame examples
+Continue the numbering for additional pairs, up to pair 32. The iris and pupil numbers must match. For example, `iris2.png` is always paired with `pupil2.png`.
 
-- `layered/base.png`, `brows.png`, `pupils.png`
-- `frames/eyes_000.png` through `eyes_003.png`
+## PNG canvas specification
 
-These remain source assets/reference examples only. Independent layer motion/compositing, metadata-driven iris/pupil segmentation, and frame-sequence playback are not implemented yet; do not expect those folders to be loaded automatically.
+- Recommended canvas: **512 × 512 px** for both files.
+- Format: PNG, RGBA, with a genuinely transparent background.
+- Put exactly **one iris** in the center of `irisN.png`.
+- Put exactly **one pupil** in the center of `pupilN.png`.
+- Do not draw a left/right pair in one canvas. VLS duplicates the same single iris/pupil pair for the left and right eye.
+- Both files in a pair must use the same canvas dimensions and center alignment.
+- Keep the pupil inside the iris alpha area; the engine clips the pupil to the iris.
 
-Keep transparent areas truly transparent. Avoid flattening the PNG onto a black background, because black opaque pixels are still part of the artwork.
+## ImGui controls
+
+1. Set **Available Iris/Pupil Pairs** to the number of numbered pairs you have prepared.
+2. **Manual** selects one pair directly.
+3. **Automatic** chooses a pair automatically at the selected interval.
+4. **Sequence** plays pair 1, 2, 3, and so on, then repeats.
+5. Use **Iris / Pupil Position and Size** to calibrate each layer's size and position.
+6. **Iris Tint** and **Pupil Tint** independently adjust their colors.
+
+Missing or invalid pairs do not disable Strobo Eyes; the procedural eye renderer remains as a fallback.
+
+## Eye shapes
+
+The eye silhouette is independent of the custom iris/pupil images: Original / Default / Normal, Round, Sleepy, Angry, and Half-Circle. The same iris/pupil pair can therefore be reused with every shape.
+
