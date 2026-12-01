@@ -1761,7 +1761,7 @@ static bool AppendEffect(
     AppendInt(output, static_cast<int>(effect.colorDirection));
     output += ",\"colorSpread\":";
     if (!AppendFloat(output, effect.colorSpread)) return false;
-    output += ",\"eyeShapeVersion\":2";
+    output += ",\"eyeShapeVersion\":3";
     output += ",\"eyeShape\":";
     AppendInt(output, static_cast<int>(effect.eyeShape));
     output += ",\"eyeMotionVersion\":2";
