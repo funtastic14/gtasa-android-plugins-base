@@ -851,13 +851,6 @@ void AnalyzeEyeSemanticParts(TextureCacheEntry& entry) {
 TextureCacheEntry g_eyeTextureCache[2];
 uint32_t g_nextEyeTextureSlot = 0;
 
-void MatrixAnimationEngine::InvalidateCustomTextureCache() {
-    for (size_t i = 0; i < 2; ++i) {
-        g_eyeTextureCache[i] = TextureCacheEntry();
-    }
-    g_nextEyeTextureSlot = 0;
-}
-
 bool IsCustomTextureReady(const std::string& textureName, bool layeredOnly) {
     if (textureName.empty())
         return false;
@@ -1823,6 +1816,13 @@ float GetDirectionalPosition(
 }
 
 } // namespace
+
+void MatrixAnimationEngine::InvalidateCustomTextureCache() {
+    for (size_t i = 0; i < 2; ++i) {
+        g_eyeTextureCache[i] = TextureCacheEntry();
+    }
+    g_nextEyeTextureSlot = 0;
+}
 
 void MatrixAnimationEngine::PrepareEffect(
     const LedEffectConfig& effect,
