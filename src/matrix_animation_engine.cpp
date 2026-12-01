@@ -595,114 +595,91 @@ struct TextureCacheEntry {
 // Compose the authored transparent PNG layers once when a design enters the
 // bounded cache. Per-frame sampling then uses the cached RGBA composite; no
 // filesystem access or image decoding occurs in the pixel loop.
-bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) {
-    static const char* requiredLayers[] = {
-        "eyeball", "iris", "pupil", "eyelid_upper", "eyelid_lower", "eyebrows"
-    };
-    static const char* optionalLayers[] = { "eye_highlight" };
-    std::vector<uint8_t> composite;
-    std::vector<uint8_t> eyeMask, irisLayerMask, pupilLayerMask;
-    std::vector<uint16_t> upperEyelidPixels, lowerEyelidPixels;
-    uint16_t width = 0, height = 0;
+bool LoadLayeredEyeSet(const std::string& pairName, TextureCacheEntry& entry) {
+    // Pair names are generated internally as pair1..pair32; no folder IDs,
+    // registration step, or user-provided path is accepted.
+    if (pairName.size() < 5 || pairName.compare(0, 4, "pair") != 0)
+        return false;
+    char* end = nullptr;
+    const unsigned long parsed = std::strtoul(pairName.c_str() + 4, &end, 10);
+    if (end == pairName.c_str() + 4 || *end != '\\0' || parsed < 1 || parsed > 32)
+        return false;
+    const uint8_t pairIndex = static_cast<uint8_t>(parsed);
 
-    const auto blendLayer = [&](const std::string& encoded,
-                                const char* layerName) -> bool {
-        if (encoded.empty() || encoded.size() > static_cast<size_t>(0x7fffffff))
-            return false;
+    std::string irisPng, pupilPng;
+    if (!ProfileStorage::LoadEyePairPng(pairIndex, false, irisPng) ||
+        !ProfileStorage::LoadEyePairPng(pairIndex, true, pupilPng) ||
+        irisPng.empty() || pupilPng.empty() ||
+        irisPng.size() > static_cast<size_t>(0x7fffffff) ||
+        pupilPng.size() > static_cast<size_t>(0x7fffffff))
+        return false;
+
+    const auto decode = [](const std::string& encoded, int& width, int& height,
+                           std::vector<uint8_t>& pixels) -> bool {
         const auto* bytes = reinterpret_cast<const stbi_uc*>(encoded.data());
         const int byteCount = static_cast<int>(encoded.size());
-        int imageWidth = 0, imageHeight = 0;
-        if (!stbi_info_from_memory(bytes, byteCount, &imageWidth, &imageHeight, nullptr) ||
-            imageWidth <= 0 || imageHeight <= 0 ||
-            imageWidth > 1024 || imageHeight > 1024)
+        if (!stbi_info_from_memory(bytes, byteCount, &width, &height, nullptr) ||
+            width <= 0 || height <= 0 || width > 1024 || height > 1024)
             return false;
-        if (width == 0 || height == 0) {
-            width = static_cast<uint16_t>(imageWidth);
-            height = static_cast<uint16_t>(imageHeight);
-            const size_t pixelCount = static_cast<size_t>(width) * height;
-            composite.assign(pixelCount * 4u, 0u);
-            eyeMask.assign(pixelCount, 0u);
-            irisLayerMask.assign(pixelCount, 0u);
-            pupilLayerMask.assign(pixelCount, 0u);
-            upperEyelidPixels.assign(pixelCount, 0u);
-            lowerEyelidPixels.assign(pixelCount, 0u);
-        } else if (imageWidth != width || imageHeight != height) {
-            return false;
-        }
-        stbi_uc* decoded = stbi_load_from_memory(
-            bytes, byteCount, &imageWidth, &imageHeight, nullptr, STBI_rgb_alpha
-        );
-        if (decoded == nullptr)
-            return false;
-        const size_t pixelCount = static_cast<size_t>(width) * height;
-        for (size_t i = 0; i < pixelCount; ++i) {
-            const size_t p = i * 4u;
-            float sourceAlpha = decoded[p + 3u] / 255.0f;
-            const bool isEyeball = std::strcmp(layerName, "eyeball") == 0;
-            const bool isIris = std::strcmp(layerName, "iris") == 0;
-            const bool isPupil = std::strcmp(layerName, "pupil") == 0;
-            const bool isUpperEyelid = std::strcmp(layerName, "eyelid_upper") == 0;
-            const bool isLowerEyelid = std::strcmp(layerName, "eyelid_lower") == 0;
-            if (isUpperEyelid || isLowerEyelid) {
-                // RGBA4444: 2 bytes/pixel instead of 4. The eyelid layers
-                // remain independently addressable for blink animation.
-                const uint16_t packed = static_cast<uint16_t>(
-                    ((decoded[p] >> 4u) << 12u) |
-                    ((decoded[p + 1u] >> 4u) << 8u) |
-                    ((decoded[p + 2u] >> 4u) << 4u) |
-                    (decoded[p + 3u] >> 4u));
-                if (isUpperEyelid) upperEyelidPixels[i] = packed;
-                else lowerEyelidPixels[i] = packed;
-                continue;
-            }
-            if (isEyeball) {
-                eyeMask[i] = decoded[p + 3u];
-            } else if (isIris || isPupil) {
-                sourceAlpha *= eyeMask[i] / 255.0f;
-                // The pupil belongs inside the iris as well as inside the
-                // eyeball. The iris layer is loaded first by the folder
-                // contract, so its authored alpha is available here.
-                if (isPupil)
-                    sourceAlpha *= irisLayerMask[i] / 255.0f;
-                const uint8_t clippedAlpha = static_cast<uint8_t>(
-                    sourceAlpha * 255.0f + 0.5f);
-                if (isIris) irisLayerMask[i] = clippedAlpha;
-                if (isPupil) pupilLayerMask[i] = clippedAlpha;
-            }
-            if (sourceAlpha <= 0.0f) continue;
-            const float destAlpha = composite[p + 3u] / 255.0f;
-            const float outAlpha = sourceAlpha + destAlpha * (1.0f - sourceAlpha);
-            if (outAlpha <= 0.0001f) continue;
-            for (size_t channel = 0; channel < 3; ++channel) {
-                const float source = decoded[p + channel];
-                const float destination = composite[p + channel];
-                const float value = (source * sourceAlpha +
-                    destination * destAlpha * (1.0f - sourceAlpha)) / outAlpha;
-                composite[p + channel] = static_cast<uint8_t>(
-                    std::max(0.0f, std::min(255.0f, value)));
-            }
-            composite[p + 3u] = static_cast<uint8_t>(outAlpha * 255.0f + 0.5f);
-        }
-        stbi_image_free(decoded);
+        stbi_uc* image = stbi_load_from_memory(
+            bytes, byteCount, &width, &height, nullptr, STBI_rgb_alpha);
+        if (image == nullptr) return false;
+        const size_t bytesCount = static_cast<size_t>(width) * height * 4u;
+        pixels.assign(image, image + bytesCount);
+        stbi_image_free(image);
         return true;
     };
 
-    for (const char* layer : requiredLayers) {
-        std::string encoded;
-        if (!ProfileStorage::LoadEyeLayerPng(designName, layer, encoded) ||
-            !blendLayer(encoded, layer))
-            return false;
+    int irisWidth = 0, irisHeight = 0, pupilWidth = 0, pupilHeight = 0;
+    std::vector<uint8_t> iris, pupil;
+    if (!decode(irisPng, irisWidth, irisHeight, iris) ||
+        !decode(pupilPng, pupilWidth, pupilHeight, pupil) ||
+        irisWidth != pupilWidth || irisHeight != pupilHeight)
+        return false;
+
+    // Each source PNG contains ONE centered eye element. Duplicate that
+    // element into the left and right halves of the runtime paired-eye canvas.
+    // Both halves then share the same gaze and blink transforms.
+    const uint16_t width = static_cast<uint16_t>(irisWidth * 2);
+    const uint16_t height = static_cast<uint16_t>(irisHeight);
+    const size_t sourcePixels = static_cast<size_t>(irisWidth) * irisHeight;
+    const size_t pixelCount = sourcePixels * 2u;
+    std::vector<uint8_t> composite(pixelCount * 4u, 0u);
+    std::vector<uint8_t> eyeMask(pixelCount, 255u);
+    std::vector<uint8_t> irisMask(pixelCount, 0u);
+    std::vector<uint8_t> pupilMask(pixelCount, 0u);
+
+    for (size_t eye = 0; eye < 2; ++eye) {
+        const size_t dstOffset = eye * sourcePixels;
+        for (size_t i = 0; i < sourcePixels; ++i) {
+            const size_t src = i * 4u;
+            const size_t dst = (dstOffset + i) * 4u;
+            const uint8_t ia = iris[src + 3u];
+            const uint8_t pa = static_cast<uint8_t>(
+                (static_cast<uint16_t>(pupil[src + 3u]) * ia) / 255u);
+            irisMask[dstOffset + i] = ia;
+            pupilMask[dstOffset + i] = pa;
+
+            // Straight-alpha source-over: pupil is layered over iris and
+            // clipped to the iris alpha. The remaining canvas stays transparent.
+            const float af = ia / 255.0f;
+            const float bf = pa / 255.0f;
+            const float outA = bf + af * (1.0f - bf);
+            if (outA <= 0.0001f) continue;
+            for (size_t c = 0; c < 3; ++c) {
+                const float value = (pupil[src + c] * bf +
+                    iris[src + c] * af * (1.0f - bf)) / outA;
+                composite[dst + c] = static_cast<uint8_t>(
+                    std::max(0.0f, std::min(255.0f, value)) + 0.5f);
+            }
+            composite[dst + 3u] = static_cast<uint8_t>(outA * 255.0f + 0.5f);
+        }
     }
-    for (const char* layer : optionalLayers) {
-        std::string encoded;
-        if (ProfileStorage::LoadEyeLayerPng(designName, layer, encoded) &&
-            !blendLayer(encoded, layer))
-            return false;
-    }
+
     entry.pixels.swap(composite);
     entry.eyeMask.swap(eyeMask);
-    entry.irisLayerMask.swap(irisLayerMask);
-    entry.pupilLayerMask.swap(pupilLayerMask);
+    entry.irisLayerMask.swap(irisMask);
+    entry.pupilLayerMask.swap(pupilMask);
     entry.layeredIrisBounds[0] = MeasureEyeLayerBounds(
         entry.irisLayerMask, width, height, false);
     entry.layeredIrisBounds[1] = MeasureEyeLayerBounds(
@@ -711,15 +688,15 @@ bool LoadLayeredEyeSet(const std::string& designName, TextureCacheEntry& entry) 
         entry.pupilLayerMask, width, height, false);
     entry.layeredPupilBounds[1] = MeasureEyeLayerBounds(
         entry.pupilLayerMask, width, height, true);
-    entry.upperEyelidPixels.swap(upperEyelidPixels);
-    entry.lowerEyelidPixels.swap(lowerEyelidPixels);
-    const size_t layerPixelCount = static_cast<size_t>(width) * height;
-    entry.hasLayeredEyelids =
-        entry.upperEyelidPixels.size() == layerPixelCount &&
-        entry.lowerEyelidPixels.size() == layerPixelCount;
+    entry.upperEyelidPixels.clear();
+    entry.lowerEyelidPixels.clear();
+    entry.hasLayeredEyelids = false;
     entry.width = width;
     entry.height = height;
-    entry.valid = width > 0 && height > 0 && !entry.pixels.empty();
+    entry.valid = width > 0 && height > 0 &&
+        !entry.pixels.empty() &&
+        entry.layeredIrisBounds[0].valid &&
+        entry.layeredPupilBounds[0].valid;
     return entry.valid;
 }
 
@@ -1943,6 +1920,14 @@ bool MatrixAnimationEngine::EvaluatePixel(
             case EyeShape::Sleepy:
                 insideEye = dx * dx + dy * dy <= 1.0f &&
                     dy >= (-0.18f + 0.30f * absX);
+                break;
+            case EyeShape::Angry:
+                insideEye = dx * dx + dy * dy <= 1.0f &&
+                    dy >= (-0.88f + 0.48f * absX) &&
+                    dy <= (0.98f - 0.12f * absX);
+                break;
+            case EyeShape::HalfCircle:
+                insideEye = dx * dx + dy * dy <= 1.0f && dy >= -0.02f;
                 break;
             case EyeShape::Original:
             default:
