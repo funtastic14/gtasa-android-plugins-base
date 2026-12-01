@@ -1070,6 +1070,7 @@ void ApplyCustomTexture(
     float layeredIrisMoveY = 0.0f;
     bool layeredEyePaired = false;
     bool layeredEyeLeft = true;
+    bool layeredDestinationInsideIris = false;
     float u = (static_cast<float>(column) + 0.5f) /
         static_cast<float>(matrix.columns);
     float v = (static_cast<float>(row) + 0.5f) /
@@ -1237,6 +1238,7 @@ void ApplyCustomTexture(
             const bool inDestinationIris =
                 destinationDx * destinationDx +
                 destinationDy * destinationDy <= 1.0f;
+            layeredDestinationInsideIris = inDestinationIris;
 
             float sampleLocalU = localU;
             float sampleV = v;
@@ -1502,9 +1504,16 @@ void ApplyCustomTexture(
                         (entry->height - 1u) + 0.5f));
                 const size_t irisIndex =
                     static_cast<size_t>(irisY) * entry->width + irisX;
-                output.alpha = static_cast<uint8_t>(
-                    (static_cast<uint16_t>(output.alpha) *
-                     entry->irisLayerMask[irisIndex]) / 255u);
+                if (entry->irisPupilPairOnly) {
+                    // The paired PNG already clips pupil alpha to the iris.
+                    // Also constrain its destination to the live iris aperture.
+                    if (!layeredDestinationInsideIris)
+                        output.alpha = 0;
+                } else {
+                    output.alpha = static_cast<uint8_t>(
+                        (static_cast<uint16_t>(output.alpha) *
+                         entry->irisLayerMask[irisIndex]) / 255u);
+                }
             }
         }
     }
