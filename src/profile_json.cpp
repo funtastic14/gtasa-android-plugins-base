@@ -896,20 +896,21 @@ static bool ReadEffect(
     if (!ReadOptionalFloat(value, "colorSpread", effect.colorSpread) ||
         !std::isfinite(effect.colorSpread) || effect.colorSpread < 0.1f || effect.colorSpread > 8.0f)
         return false;
-    // Version 2 stores only Original, Round and Sleepy. Legacy enum
-    // values 3 and 6 map to Round and Sleepy; removed shapes fall back safely.
+    // Version 3 adds Angry and Half-Circle while preserving v1/v2 migration.
     int eyeShape = static_cast<int>(effect.eyeShape);
     int eyeShapeVersion = 1;
     if (Find(value, "eyeShapeVersion") &&
         (!ReadInt(value, "eyeShapeVersion", eyeShapeVersion) ||
-         eyeShapeVersion < 1 || eyeShapeVersion > 2))
+         eyeShapeVersion < 1 || eyeShapeVersion > 3))
         return false;
     if (Find(value, "eyeShape")) {
         if (!ReadInt(value, "eyeShape", eyeShape))
             return false;
-        if (eyeShapeVersion >= 2) {
-            if (eyeShape < 0 || eyeShape > static_cast<int>(EyeShape::Sleepy))
+        if (eyeShapeVersion >= 3) {
+            if (eyeShape < 0 || eyeShape > static_cast<int>(EyeShape::HalfCircle))
                 return false;
+        } else if (eyeShapeVersion == 2) {
+            if (eyeShape < 0 || eyeShape > static_cast<int>(EyeShape::Sleepy)) return false;
         } else {
             eyeShape = eyeShape == 3 ? static_cast<int>(EyeShape::Round) :
                 (eyeShape == 6 ? static_cast<int>(EyeShape::Sleepy) :
