@@ -1456,7 +1456,7 @@ static void RenderEditor() {
         ImGui::Text("STROBO EYES - Texture-Based Renderer");
 
         static const char* eyeShapeNames[] = {
-            "Original / Default / Normal", "Round", "Sleepy"
+            "Original / Default / Normal", "Round", "Sleepy", "Angry", "Half-Circle"
         };
         int eyeShape = static_cast<int>(effect.eyeShape);
         if (ImGui::Combo("Eye Shape", &eyeShape,
@@ -1497,147 +1497,101 @@ static void RenderEditor() {
             changed = true;
         }
 
-        if (g_eyeTextureBufferEffect != &effect) {
-            std::memset(g_eyeTextureBuffer, 0, sizeof(g_eyeTextureBuffer));
-            std::strncpy(g_eyeTextureBuffer, effect.textureName.c_str(),
-                         sizeof(g_eyeTextureBuffer) - 1);
-            g_eyeTextureBufferEffect = &effect;
-        }
-        if (ImGui::InputText("Eye Design Folder ID (example: design01)",
-                             g_eyeTextureBuffer, sizeof(g_eyeTextureBuffer))) {
-            effect.textureName = g_eyeTextureBuffer;
+        // Numbered custom iris/pupil pairs. Each pair uses irisN.png + pupilN.png.
+        ImGui::Separator();
+        ImGui::Text("CUSTOM IRIS / PUPIL PAIRS");
+        ImGui::TextWrapped("Place one centered iris and one centered pupil in separate transparent 512x512 PNGs: textures/strobo_eyes/custom/iris1.png and pupil1.png, then iris2.png and pupil2.png, etc. The same pair is mirrored to both eyes by the engine.");
+        int pairCount = static_cast<int>(effect.eyeTextures.size());
+        if (pairCount < 1) pairCount = 1;
+        if (pairCount > 32) pairCount = 32;
+        if (ImGui::SliderInt("Available Iris/Pupil Pairs", &pairCount, 1, 32)) {
+            effect.eyeTextures.resize(static_cast<size_t>(pairCount));
+            for (int i = 0; i < pairCount; ++i) {
+                VLS::EyeTextureDesign& pair = effect.eyeTextures[static_cast<size_t>(i)];
+                char pairName[16], label[24];
+                std::snprintf(pairName, sizeof(pairName), "pair%d", i + 1);
+                std::snprintf(label, sizeof(label), "Iris/Pupil %d", i + 1);
+                pair.name = label;
+                pair.textureName = pairName;
+                pair.mappingConfigured = false;
+            }
+            if (effect.eyeTextureIndex >= effect.eyeTextures.size())
+                effect.eyeTextureIndex = static_cast<uint8_t>(effect.eyeTextures.size() - 1);
+            effect.eyeTextureSequence.clear();
             changed = true;
         }
-        if (ImGui::Button(g_runningTextKeyboardOpen ? "Hide Virtual Keyboard##Eye" : "Open Virtual Keyboard##Eye",
-                          ImVec2(230.0f, 44.0f))) {
-            g_runningTextKeyboardOpen = !g_runningTextKeyboardOpen;
-            g_touchKeyboardUppercase = false;
-        }
-        if (g_runningTextKeyboardOpen)
-            DrawTouchKeyboard(g_eyeTextureBuffer, sizeof(g_eyeTextureBuffer), effect.textureName, changed);
-
-        // Multi-design texture set: independent from the gaze/blink controller.
-        ImGui::Separator();
-        ImGui::Text("CUSTOM EYE DESIGN SET");
-        ImGui::TextWrapped("Enter a design ID such as design01 or design02, then register it. VLS reads VehicleLEDSystem/textures/eye_designs/<design ID>/ and uses only that folder layered PNGs.");
-        if (ImGui::Button("Register Current Folder as Design") &&
-            !effect.textureName.empty() && effect.eyeTextures.size() < 32) {
-            bool alreadyRegistered = false;
-            for (const VLS::EyeTextureDesign& item : effect.eyeTextures)
-                if (item.textureName == effect.textureName)
-                    alreadyRegistered = true;
-            if (!alreadyRegistered) {
-                VLS::EyeTextureDesign design;
-                design.name = effect.textureName;
-                design.textureName = effect.textureName;
-                effect.eyeTextures.push_back(design);
-                effect.eyeTextureIndex = static_cast<uint8_t>(effect.eyeTextures.size() - 1);
+        // Ensure old profiles migrate to the new fixed pair naming convention.
+        for (size_t i = 0; i < effect.eyeTextures.size(); ++i) {
+            char pairName[16], label[24];
+            std::snprintf(pairName, sizeof(pairName), "pair%u", static_cast<unsigned int>(i + 1));
+            std::snprintf(label, sizeof(label), "Iris/Pupil %u", static_cast<unsigned int>(i + 1));
+            if (effect.eyeTextures[i].textureName != pairName ||
+                effect.eyeTextures[i].name != label ||
+                effect.eyeTextures[i].mappingConfigured) {
+                effect.eyeTextures[i].textureName = pairName;
+                effect.eyeTextures[i].name = label;
+                effect.eyeTextures[i].mappingConfigured = false;
                 changed = true;
             }
         }
-        if (effect.eyeTextures.empty()) {
-            ImGui::TextWrapped("No design registered. Create folders under VehicleLEDSystem/textures/eye_designs/ named design01, design02, etc. Each needs eyeball.png, iris.png, pupil.png, eyelid_upper.png, eyelid_lower.png, and eyebrows.png. eye_highlight.png is optional.");
+        static const char* texturePlaybackNames[] = { "Manual", "Automatic", "Sequence" };
+        int texturePlayback = static_cast<int>(effect.eyeTexturePlayback);
+        if (texturePlayback > 2) texturePlayback = 1;
+        if (ImGui::Combo("Iris/Pupil Playback", &texturePlayback,
+                         texturePlaybackNames, IM_ARRAYSIZE(texturePlaybackNames))) {
+            effect.eyeTexturePlayback =
+                static_cast<VLS::EyeTexturePlaybackMode>(texturePlayback);
+            changed = true;
+        }
+        int textureInterval = static_cast<int>(effect.eyeTextureIntervalMs);
+        if (ImGui::SliderInt("Iris/Pupil Change Interval (ms)",
+                             &textureInterval, 500, 30000)) {
+            effect.eyeTextureIntervalMs = static_cast<uint32_t>(textureInterval);
+            changed = true;
+        }
+        int selectedPair = effect.eyeTextureIndex < effect.eyeTextures.size()
+            ? effect.eyeTextureIndex : 0;
+        if (effect.eyeTexturePlayback == VLS::EyeTexturePlaybackMode::Manual) {
+            if (ImGui::SliderInt("Manual Iris/Pupil Pair", &selectedPair,
+                                 0, static_cast<int>(effect.eyeTextures.size()) - 1)) {
+                effect.eyeTextureIndex = static_cast<uint8_t>(selectedPair);
+                changed = true;
+            }
+        } else if (effect.eyeTexturePlayback == VLS::EyeTexturePlaybackMode::Sequence) {
+            ImGui::TextWrapped("Sequence automatically plays pair 1, 2, 3 ... up to the available pair count, then repeats.");
         } else {
-            static const char* texturePlaybackNames[] = {
-                "Manual", "Automatic", "Sequence", "Random"
-            };
-            int texturePlayback = static_cast<int>(effect.eyeTexturePlayback);
-            if (ImGui::Combo("Design Playback", &texturePlayback,
-                             texturePlaybackNames, IM_ARRAYSIZE(texturePlaybackNames))) {
-                effect.eyeTexturePlayback =
-                    static_cast<VLS::EyeTexturePlaybackMode>(texturePlayback);
-                changed = true;
-            }
-            int textureInterval = static_cast<int>(effect.eyeTextureIntervalMs);
-            if (ImGui::SliderInt("Design Change Interval (ms)",
-                                 &textureInterval, 500, 30000)) {
-                effect.eyeTextureIntervalMs = static_cast<uint32_t>(textureInterval);
-                changed = true;
-            }
-            std::vector<std::string> designLabels;
-            std::vector<const char*> designLabelPointers;
-            designLabels.reserve(effect.eyeTextures.size());
-            designLabelPointers.reserve(effect.eyeTextures.size());
-            for (const VLS::EyeTextureDesign& design : effect.eyeTextures) {
-                designLabels.push_back(design.name + " (" + design.textureName + ")");
-            }
-            for (const std::string& label : designLabels)
-                designLabelPointers.push_back(label.c_str());
-            int selectedDesign = effect.eyeTextureIndex < effect.eyeTextures.size()
-                ? effect.eyeTextureIndex : 0;
-            if (ImGui::Combo("Selected Design / Manual Index", &selectedDesign,
-                             designLabelPointers.data(),
-                             static_cast<int>(designLabelPointers.size()))) {
-                effect.eyeTextureIndex = static_cast<uint8_t>(selectedDesign);
-                changed = true;
-            }
-            if (ImGui::Button("Remove Selected Design")) {
-                effect.eyeTextures.erase(effect.eyeTextures.begin() + selectedDesign);
-                for (size_t i = 0; i < effect.eyeTextureSequence.size();) {
-                    if (effect.eyeTextureSequence[i] == selectedDesign) {
-                        effect.eyeTextureSequence.erase(effect.eyeTextureSequence.begin() + i);
-                    } else {
-                        if (effect.eyeTextureSequence[i] > selectedDesign)
-                            --effect.eyeTextureSequence[i];
-                        ++i;
-                    }
-                }
-                if (effect.eyeTextures.empty()) {
-                    effect.eyeTextureIndex = 0;
-                    effect.eyeTextureSequence.clear();
-                } else if (effect.eyeTextureIndex >= effect.eyeTextures.size()) {
-                    effect.eyeTextureIndex = static_cast<uint8_t>(effect.eyeTextures.size() - 1);
-                }
-                selectedDesign = effect.eyeTextureIndex;
-                changed = true;
-            }
-            if (!effect.eyeTextures.empty() &&
-                effect.eyeTexturePlayback == VLS::EyeTexturePlaybackMode::Sequence) {
-                ImGui::TextWrapped("Sequence follows the saved index list. With an empty list it cycles through designs in registration order.");
-                if (ImGui::Button("Append Selected to Sequence") &&
-                    effect.eyeTextureSequence.size() < 32) {
-                    effect.eyeTextureSequence.push_back(static_cast<uint8_t>(selectedDesign));
-                    changed = true;
-                }
-                ImGui::SameLine();
-                if (ImGui::Button("Remove Last Sequence Step") &&
-                    !effect.eyeTextureSequence.empty()) {
-                    effect.eyeTextureSequence.pop_back();
-                    changed = true;
-                }
-                if (!effect.eyeTextureSequence.empty()) {
-                    ImGui::Text("Sequence:");
-                    for (size_t i = 0; i < effect.eyeTextureSequence.size(); ++i) {
-                        ImGui::SameLine();
-                        ImGui::Text("%u", static_cast<unsigned int>(
-                            effect.eyeTextureSequence[i] + 1));
-                    }
-                }
-            }
-            if (!effect.eyeTextures.empty()) {
-                selectedDesign = std::min(selectedDesign,
-                    static_cast<int>(effect.eyeTextures.size() - 1));
-                VLS::EyeTextureDesign& selected = effect.eyeTextures[selectedDesign];
-                if (ImGui::CollapsingHeader("Selected Design UV Mapping")) {
-                    bool mappingChanged = false;
-                    mappingChanged |= ImGui::SliderFloat("Design Iris Center X", &selected.irisCenterX, 0.0f, 1.0f);
-                    mappingChanged |= ImGui::SliderFloat("Design Iris Center Y", &selected.irisCenterY, 0.0f, 1.0f);
-                    mappingChanged |= ImGui::SliderFloat("Design Iris Radius X", &selected.irisRadiusX, 0.02f, 0.50f);
-                    mappingChanged |= ImGui::SliderFloat("Design Iris Radius Y", &selected.irisRadiusY, 0.02f, 0.50f);
-                    mappingChanged |= ImGui::SliderFloat("Design Pupil Center X", &selected.pupilCenterX, 0.0f, 1.0f);
-                    mappingChanged |= ImGui::SliderFloat("Design Pupil Center Y", &selected.pupilCenterY, 0.0f, 1.0f);
-                    mappingChanged |= ImGui::SliderFloat("Design Pupil Radius X", &selected.pupilRadiusX, 0.01f, 0.30f);
-                    mappingChanged |= ImGui::SliderFloat("Design Pupil Radius Y", &selected.pupilRadiusY, 0.01f, 0.30f);
-                    if (mappingChanged) {
-                        selected.mappingConfigured = true;
-                        changed = true;
-                    }
-                    if (!selected.mappingConfigured)
-                        ImGui::TextWrapped("No manual UV map saved. VLS first attempts conservative detection of sclera, iris, pupil and eyebrow from the PNG. If confidence is insufficient, the artwork stays still; set the iris and pupil UV regions here to calibrate it.");
-                }
-            }
+            ImGui::TextWrapped("Automatic mode changes the active pair at the selected interval.");
         }
-
+        if (ImGui::CollapsingHeader("Iris / Pupil Position and Size")) {
+            changed |= ImGui::SliderFloat("Iris Size X", &effect.eyeTextureIrisRadiusX, 0.02f, 0.50f);
+            changed |= ImGui::SliderFloat("Iris Size Y", &effect.eyeTextureIrisRadiusY, 0.02f, 0.50f);
+            changed |= ImGui::SliderFloat("Iris Position X", &effect.eyeTextureIrisCenterX, 0.0f, 1.0f);
+            changed |= ImGui::SliderFloat("Iris Position Y", &effect.eyeTextureIrisCenterY, 0.0f, 1.0f);
+            changed |= ImGui::SliderFloat("Pupil Size X", &effect.eyeTexturePupilRadiusX, 0.01f, 0.30f);
+            changed |= ImGui::SliderFloat("Pupil Size Y", &effect.eyeTexturePupilRadiusY, 0.01f, 0.30f);
+            changed |= ImGui::SliderFloat("Pupil Position X", &effect.eyeTexturePupilCenterX, 0.0f, 1.0f);
+            changed |= ImGui::SliderFloat("Pupil Position Y", &effect.eyeTexturePupilCenterY, 0.0f, 1.0f);
+        }
+        float irisColor[3] = {
+            effect.eyeIrisRed / 255.0f, effect.eyeIrisGreen / 255.0f,
+            effect.eyeIrisBlue / 255.0f
+        };
+        if (ImGui::ColorEdit3("Iris Tint", irisColor)) {
+            effect.eyeIrisRed = static_cast<uint8_t>(irisColor[0] * 255.0f);
+            effect.eyeIrisGreen = static_cast<uint8_t>(irisColor[1] * 255.0f);
+            effect.eyeIrisBlue = static_cast<uint8_t>(irisColor[2] * 255.0f);
+            changed = true;
+        }
+        float pupilColor[3] = {
+            effect.eyePupilRed / 255.0f, effect.eyePupilGreen / 255.0f,
+            effect.eyePupilBlue / 255.0f
+        };
+        if (ImGui::ColorEdit3("Pupil Tint", pupilColor)) {
+            effect.eyePupilRed = static_cast<uint8_t>(pupilColor[0] * 255.0f);
+            effect.eyePupilGreen = static_cast<uint8_t>(pupilColor[1] * 255.0f);
+            effect.eyePupilBlue = static_cast<uint8_t>(pupilColor[2] * 255.0f);
+            changed = true;
+        }
         if (effect.textureName.empty() && effect.eyeTextures.empty()) {
             float irisColor[3] = {
                 effect.eyeIrisRed / 255.0f, effect.eyeIrisGreen / 255.0f,
@@ -1674,7 +1628,7 @@ static void RenderEditor() {
                 changed |= ImGui::SliderFloat("Pupil Radius Y", &effect.eyeTexturePupilRadiusY, 0.01f, 0.30f);
             }
         }
-        ImGui::TextWrapped("Layered folder format: VehicleLEDSystem/textures/eye_designs/design01/{eyeball,iris,pupil,eyelid_upper,eyelid_lower,eyebrows}.png; eye_highlight.png is optional. All PNGs must share identical dimensions and transparent RGBA backgrounds. Registered folder designs never fall back to a same-named legacy PNG.");
+        ImGui::TextWrapped("Each iris/pupil pair is loaded only when both matching PNG files exist. Missing or invalid pairs leave the procedural eye renderer active.");
     } else if (effect.type == VLS::LedEffectType::RunningText) {
         ImGui::TextWrapped("Text scrolling, transitions and text patterns use dedicated text controls, separate from general LED motion patterns.");
     }
