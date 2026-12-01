@@ -65,7 +65,9 @@ enum class LedLayerBlendMode : uint8_t {
 enum class EyeShape : uint8_t {
     Original,
     Round,
-    Sleepy
+    Sleepy,
+    Angry,
+    HalfCircle
 };
 
 // Gaze motion is independent from the eye silhouette and blink timing.
