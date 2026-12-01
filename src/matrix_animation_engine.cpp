@@ -851,6 +851,13 @@ void AnalyzeEyeSemanticParts(TextureCacheEntry& entry) {
 TextureCacheEntry g_eyeTextureCache[2];
 uint32_t g_nextEyeTextureSlot = 0;
 
+void MatrixAnimationEngine::InvalidateCustomTextureCache() {
+    for (size_t i = 0; i < 2; ++i) {
+        g_eyeTextureCache[i] = TextureCacheEntry();
+    }
+    g_nextEyeTextureSlot = 0;
+}
+
 bool IsCustomTextureReady(const std::string& textureName, bool layeredOnly) {
     if (textureName.empty())
         return false;
@@ -2060,23 +2067,56 @@ bool MatrixAnimationEngine::EvaluatePixel(
                     intensity = std::fabs(dy) < (0.025f + 0.08f * (1.0f - blinkAmount))
                         ? 1.0f : 0.0f;
                 } else if (!hasCustomEyeTexture) {
-                    const float pupilX = dx - gazeX;
-                    const float pupilY = dy - gazeY;
-                    const float pupilDistance = pupilX * pupilX + pupilY * pupilY;
-                    if (pupilDistance < 0.115f * 0.115f) {
+                    // The same adjustment values used by custom PNGs also
+                    // control the procedural/default iris and pupil. Defaults
+                    // (0.25/0.30 and 0.10/0.14) preserve the original geometry.
+                    const float irisScaleX = std::max(0.08f,
+                        std::min(2.0f, effect.eyeTextureIrisRadiusX / 0.25f));
+                    const float irisScaleY = std::max(0.08f,
+                        std::min(2.0f, effect.eyeTextureIrisRadiusY / 0.30f));
+                    const float pupilScaleX = std::max(0.08f,
+                        std::min(2.5f, effect.eyeTexturePupilRadiusX / 0.10f));
+                    const float pupilScaleY = std::max(0.08f,
+                        std::min(2.5f, effect.eyeTexturePupilRadiusY / 0.14f));
+
+                    // Position sliders are normalized 0..1 with 0.5 as center.
+                    // Iris position moves the whole iris; pupil position is
+                    // relative to the iris and remains clipped inside it.
+                    const float irisOffsetX =
+                        (effect.eyeTextureIrisCenterX - 0.5f) * 2.0f;
+                    const float irisOffsetY =
+                        (effect.eyeTextureIrisCenterY - 0.5f) * 2.0f;
+                    const float pupilOffsetX =
+                        (effect.eyeTexturePupilCenterX - 0.5f) * 2.0f * 0.34f;
+                    const float pupilOffsetY =
+                        (effect.eyeTexturePupilCenterY - 0.5f) * 2.0f * 0.34f;
+
+                    const float irisX = dx - gazeX - irisOffsetX;
+                    const float irisY = dy - gazeY - irisOffsetY;
+                    const float irisNormX = irisX / (0.34f * irisScaleX);
+                    const float irisNormY = irisY / (0.34f * irisScaleY);
+                    const float irisDistance = irisNormX * irisNormX +
+                        irisNormY * irisNormY;
+
+                    const float pupilX = irisX - pupilOffsetX;
+                    const float pupilY = irisY - pupilOffsetY;
+                    const float pupilNormX = pupilX / (0.115f * pupilScaleX);
+                    const float pupilNormY = pupilY / (0.115f * pupilScaleY);
+                    const float pupilDistance = pupilNormX * pupilNormX +
+                        pupilNormY * pupilNormY;
+
+                    if (irisDistance < 1.0f && pupilDistance < 1.0f) {
                         preserveEyeDetailColor = true;
                         red = effect.eyePupilRed;
                         green = effect.eyePupilGreen;
                         blue = effect.eyePupilBlue;
-                    } else if (pupilDistance < 0.34f * 0.34f) {
+                    } else if (irisDistance < 1.0f) {
                         preserveEyeDetailColor = true;
                         red = effect.eyeIrisRed;
                         green = effect.eyeIrisGreen;
                         blue = effect.eyeIrisBlue;
-                        // A restrained radial ring adds depth without restoring
-                        // the retired Sharingan/Rinnegan motif presets.
-                        const float radial = std::sqrt(pupilDistance);
-                        if (radial > 0.285f) {
+                        // A restrained outer iris ring follows the adjusted ellipse.
+                        if (irisDistance > 0.72f) {
                             red = static_cast<uint8_t>((static_cast<unsigned int>(red) * 3u) / 4u);
                             green = static_cast<uint8_t>((static_cast<unsigned int>(green) * 3u) / 4u);
                             blue = static_cast<uint8_t>((static_cast<unsigned int>(blue) * 3u) / 4u);
