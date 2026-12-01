@@ -1496,6 +1496,18 @@ static void RenderEditor() {
             changed = true;
         }
 
+        ImGui::Separator();
+        ImGui::Text("IRIS / PUPIL SOURCE");
+        bool useCustomEyePng = effect.customEyeTextureEnabled;
+        if (ImGui::Checkbox("Use Custom PNG Iris/Pupil", &useCustomEyePng)) {
+            effect.customEyeTextureEnabled = useCustomEyePng;
+            VLS::MatrixAnimationEngine::InvalidateCustomTextureCache();
+            changed = true;
+        }
+        ImGui::TextWrapped(effect.customEyeTextureEnabled
+            ? "Custom PNG mode active."
+            : "Built-in mode active. PNG files remain saved; enable this option to use them again.");
+
         // Numbered custom iris/pupil pairs. Each pair uses irisN.png + pupilN.png.
         ImGui::Separator();
         ImGui::Text("CUSTOM IRIS / PUPIL PAIRS");
