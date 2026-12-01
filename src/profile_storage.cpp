@@ -180,7 +180,7 @@ bool Init() {
         }
     }
 
-    const std::string eyeTexturesDirectory = g_texturesDirectory + "/eye_designs";
+    const std::string eyeTexturesDirectory = g_texturesDirectory + "/strobo_eyes/custom";
     if (!aml->IsDirectory(eyeTexturesDirectory.c_str()) &&
         !aml->CreateDirRecursive(eyeTexturesDirectory.c_str())) {
         g_texturesDirectory.clear();
@@ -432,32 +432,19 @@ bool LoadTexturePng(const std::string& textureName, std::string& png) {
     return true;
 }
 
-bool LoadEyeLayerPng(
-    const std::string& designName,
-    const std::string& layerName,
+bool LoadEyePairPng(
+    uint8_t pairIndex,
+    bool pupil,
     std::string& png
 ) {
     png.clear();
-    if (!g_initialized || aml == nullptr ||
-        designName.empty() || designName.size() > 32 ||
-        layerName.empty() || layerName.size() > 32)
+    if (!g_initialized || aml == nullptr || pairIndex == 0 || pairIndex > 32)
         return false;
-    const auto isSafeIdentifier = [](const std::string& value) {
-        for (char c : value) {
-            const bool valid =
-                (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                (c >= '0' && c <= '9') || c == '_' || c == '-';
-            if (!valid) return false;
-        }
-        return true;
-    };
-    if (!isSafeIdentifier(designName) || !isSafeIdentifier(layerName))
-        return false;
-
     char path[512];
     const int length = std::snprintf(
-        path, sizeof(path), "%s/eye_designs/%s/%s.png",
-        g_texturesDirectory.c_str(), designName.c_str(), layerName.c_str()
+        path, sizeof(path), "%s/strobo_eyes/custom/%s%u.png",
+        g_texturesDirectory.c_str(), pupil ? "pupil" : "iris",
+        static_cast<unsigned int>(pairIndex)
     );
     if (length <= 0 || static_cast<size_t>(length) >= sizeof(path) ||
         !aml->FileExists(path))
