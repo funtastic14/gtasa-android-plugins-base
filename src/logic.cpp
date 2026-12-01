@@ -11,6 +11,7 @@
 #include "native_rgb_texture_manager.h"
 #include "animation_controller.h"
 #include "vehicle_profile.h"
+#include "matrix_animation_engine.h"
 
 #include <mod/config.h>
 #include <mod/logger.h>
@@ -1577,15 +1578,71 @@ static void RenderEditor() {
         } else {
             ImGui::TextWrapped("Automatic mode changes the active pair at the selected interval.");
         }
-        if (ImGui::CollapsingHeader("Iris / Pupil Position and Size")) {
-            changed |= ImGui::SliderFloat("Iris Size X", &effect.eyeTextureIrisRadiusX, 0.02f, 0.50f);
-            changed |= ImGui::SliderFloat("Iris Size Y", &effect.eyeTextureIrisRadiusY, 0.02f, 0.50f);
-            changed |= ImGui::SliderFloat("Iris Position X", &effect.eyeTextureIrisCenterX, 0.0f, 1.0f);
-            changed |= ImGui::SliderFloat("Iris Position Y", &effect.eyeTextureIrisCenterY, 0.0f, 1.0f);
-            changed |= ImGui::SliderFloat("Pupil Size X", &effect.eyeTexturePupilRadiusX, 0.01f, 0.30f);
-            changed |= ImGui::SliderFloat("Pupil Size Y", &effect.eyeTexturePupilRadiusY, 0.01f, 0.30f);
-            changed |= ImGui::SliderFloat("Pupil Position X", &effect.eyeTexturePupilCenterX, 0.0f, 1.0f);
-            changed |= ImGui::SliderFloat("Pupil Position Y", &effect.eyeTexturePupilCenterY, 0.0f, 1.0f);
+
+        static std::string eyePngLoadStatus;
+        if (ImGui::Button("Load / Reload Selected Iris-Pupil PNG", ImVec2(300.0f, 42.0f))) {
+            std::string irisPng, pupilPng;
+            const uint8_t pairNumber = static_cast<uint8_t>(selectedPair);
+            const bool irisRead = VLS::ProfileStorage::LoadEyePairPng(pairNumber, false, irisPng);
+            const bool pupilRead = VLS::ProfileStorage::LoadEyePairPng(pairNumber, true, pupilPng);
+            const auto pngDimensions = [](const std::string& data, uint32_t& width, uint32_t& height) {
+                static const unsigned char signature[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+                if (data.size() < 24 ||
+                    std::memcmp(data.data(), signature, 8) != 0 ||
+                    std::memcmp(data.data() + 12, "IHDR", 4) != 0)
+                    return false;
+                const unsigned char* p = reinterpret_cast<const unsigned char*>(data.data());
+                width = (static_cast<uint32_t>(p[16]) << 24) |
+                        (static_cast<uint32_t>(p[17]) << 16) |
+                        (static_cast<uint32_t>(p[18]) << 8) | p[19];
+                height = (static_cast<uint32_t>(p[20]) << 24) |
+                         (static_cast<uint32_t>(p[21]) << 16) |
+                         (static_cast<uint32_t>(p[22]) << 8) | p[23];
+                return width > 0 && height > 0 && width <= 1024 && height <= 1024;
+            };
+            uint32_t irisWidth = 0, irisHeight = 0, pupilWidth = 0, pupilHeight = 0;
+            if (!irisRead || !pupilRead) {
+                eyePngLoadStatus = std::string("Pair ") + std::to_string(selectedPair) +
+                    ": file missing or could not be read. Check iris" +
+                    std::to_string(selectedPair) + ".png and pupil" +
+                    std::to_string(selectedPair) + ".png.";
+            } else if (!pngDimensions(irisPng, irisWidth, irisHeight) ||
+                       !pngDimensions(pupilPng, pupilWidth, pupilHeight)) {
+                eyePngLoadStatus = "Invalid PNG header or dimensions. Use valid RGBA PNG files up to 1024x1024.";
+            } else if (irisWidth != pupilWidth || irisHeight != pupilHeight) {
+                eyePngLoadStatus = "Iris and pupil PNG dimensions do not match.";
+            } else {
+                VLS::MatrixAnimationEngine::InvalidateCustomTextureCache();
+                eyePngLoadStatus = std::string("Pair ") + std::to_string(selectedPair) +
+                    " files read (" + std::to_string(irisWidth) + "x" +
+                    std::to_string(irisHeight) +
+                    "). Renderer cache cleared; pair will be decoded on next frame.";
+            }
+        }
+        if (!eyePngLoadStatus.empty())
+            ImGui::TextWrapped("%s", eyePngLoadStatus.c_str());
+
+        ImGui::Separator();
+        ImGui::Text("IRIS / PUPIL ADJUSTMENT");
+        ImGui::TextWrapped("These controls work on the built-in procedural eye AND on custom PNG artwork. PNG files are optional. Position 0.50 is centered; size defaults preserve the original built-in eye proportions.");
+        changed |= ImGui::SliderFloat("Iris Size X", &effect.eyeTextureIrisRadiusX, 0.02f, 0.50f);
+        changed |= ImGui::SliderFloat("Iris Size Y", &effect.eyeTextureIrisRadiusY, 0.02f, 0.50f);
+        changed |= ImGui::SliderFloat("Iris Position X", &effect.eyeTextureIrisCenterX, 0.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Iris Position Y", &effect.eyeTextureIrisCenterY, 0.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Pupil Size X", &effect.eyeTexturePupilRadiusX, 0.01f, 0.30f);
+        changed |= ImGui::SliderFloat("Pupil Size Y", &effect.eyeTexturePupilRadiusY, 0.01f, 0.30f);
+        changed |= ImGui::SliderFloat("Pupil Position X", &effect.eyeTexturePupilCenterX, 0.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Pupil Position Y", &effect.eyeTexturePupilCenterY, 0.0f, 1.0f);
+        if (ImGui::Button("Reset Iris / Pupil Adjustment", ImVec2(250.0f, 38.0f))) {
+            effect.eyeTextureIrisRadiusX = 0.25f;
+            effect.eyeTextureIrisRadiusY = 0.30f;
+            effect.eyeTextureIrisCenterX = 0.50f;
+            effect.eyeTextureIrisCenterY = 0.50f;
+            effect.eyeTexturePupilRadiusX = 0.10f;
+            effect.eyeTexturePupilRadiusY = 0.14f;
+            effect.eyeTexturePupilCenterX = 0.50f;
+            effect.eyeTexturePupilCenterY = 0.50f;
+            changed = true;
         }
         float irisColor[3] = {
             effect.eyeIrisRed / 255.0f, effect.eyeIrisGreen / 255.0f,
