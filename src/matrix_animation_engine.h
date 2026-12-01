@@ -18,6 +18,8 @@ struct MatrixPixelOutput {
 class MatrixAnimationEngine {
 public:
     static void PrepareEffect(const LedEffectConfig& effect, uint32_t timeMs);
+    // Forces numbered custom eye PNGs to be decoded again after a user reloads them.
+    static void InvalidateCustomTextureCache();
 
     static bool EvaluatePixel(
         const LedEffectConfig& effect,
