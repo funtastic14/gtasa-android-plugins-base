@@ -1502,7 +1502,16 @@ static void RenderEditor() {
         ImGui::Text("CUSTOM IRIS / PUPIL PAIRS");
         ImGui::TextWrapped("Place one centered iris and one centered pupil in separate transparent 512x512 PNGs: textures/strobo_eyes/custom/iris1.png and pupil1.png, then iris2.png and pupil2.png, etc. The same pair is mirrored to both eyes by the engine.");
         int pairCount = static_cast<int>(effect.eyeTextures.size());
-        if (pairCount < 1) pairCount = 1;
+        if (pairCount < 1) {
+            pairCount = 1;
+            effect.eyeTextures.resize(1);
+            VLS::EyeTextureDesign& firstPair = effect.eyeTextures[0];
+            firstPair.name = "Iris/Pupil 1";
+            firstPair.textureName = "pair1";
+            firstPair.mappingConfigured = false;
+            effect.textureName.clear();
+            changed = true;
+        }
         if (pairCount > 32) pairCount = 32;
         if (ImGui::SliderInt("Available Iris/Pupil Pairs", &pairCount, 1, 32)) {
             effect.eyeTextures.resize(static_cast<size_t>(pairCount));
@@ -1536,7 +1545,15 @@ static void RenderEditor() {
         }
         static const char* texturePlaybackNames[] = { "Manual", "Automatic", "Sequence" };
         int texturePlayback = static_cast<int>(effect.eyeTexturePlayback);
-        if (texturePlayback > 2) texturePlayback = 1;
+        if (texturePlayback > 2) {
+            texturePlayback = 1;
+            effect.eyeTexturePlayback = VLS::EyeTexturePlaybackMode::Automatic;
+            changed = true;
+        }
+        if (!effect.eyeTextureSequence.empty()) {
+            effect.eyeTextureSequence.clear();
+            changed = true;
+        }
         if (ImGui::Combo("Iris/Pupil Playback", &texturePlayback,
                          texturePlaybackNames, IM_ARRAYSIZE(texturePlaybackNames))) {
             effect.eyeTexturePlayback =
@@ -1592,43 +1609,6 @@ static void RenderEditor() {
             effect.eyePupilBlue = static_cast<uint8_t>(pupilColor[2] * 255.0f);
             changed = true;
         }
-        if (effect.textureName.empty() && effect.eyeTextures.empty()) {
-            float irisColor[3] = {
-                effect.eyeIrisRed / 255.0f, effect.eyeIrisGreen / 255.0f,
-                effect.eyeIrisBlue / 255.0f
-            };
-            if (ImGui::ColorEdit3("Iris Color", irisColor)) {
-                effect.eyeIrisRed = static_cast<uint8_t>(irisColor[0] * 255.0f);
-                effect.eyeIrisGreen = static_cast<uint8_t>(irisColor[1] * 255.0f);
-                effect.eyeIrisBlue = static_cast<uint8_t>(irisColor[2] * 255.0f);
-                changed = true;
-            }
-            float pupilColor[3] = {
-                effect.eyePupilRed / 255.0f, effect.eyePupilGreen / 255.0f,
-                effect.eyePupilBlue / 255.0f
-            };
-            if (ImGui::ColorEdit3("Pupil Color", pupilColor)) {
-                effect.eyePupilRed = static_cast<uint8_t>(pupilColor[0] * 255.0f);
-                effect.eyePupilGreen = static_cast<uint8_t>(pupilColor[1] * 255.0f);
-                effect.eyePupilBlue = static_cast<uint8_t>(pupilColor[2] * 255.0f);
-                changed = true;
-            }
-            ImGui::TextWrapped("Procedural mode: the eye engine draws the iris and pupil and applies gaze movement. The three palettes remain independent.");
-        } else {
-            ImGui::TextWrapped("Custom mode preserves each layer PNG alpha and composites the six required layers (plus optional highlight) in order. The eye engine then applies its gaze and blink animation to the composed artwork. Keep every layer on the same canvas dimensions (maximum 1024x1024).");
-            if (ImGui::CollapsingHeader("Custom Eye Mapping")) {
-                ImGui::TextWrapped("Adjust these normalized regions to match the iris and pupil positions in each half of your two-eye PNG.");
-                changed |= ImGui::SliderFloat("Iris Center X", &effect.eyeTextureIrisCenterX, 0.0f, 1.0f);
-                changed |= ImGui::SliderFloat("Iris Center Y", &effect.eyeTextureIrisCenterY, 0.0f, 1.0f);
-                changed |= ImGui::SliderFloat("Iris Radius X", &effect.eyeTextureIrisRadiusX, 0.02f, 0.50f);
-                changed |= ImGui::SliderFloat("Iris Radius Y", &effect.eyeTextureIrisRadiusY, 0.02f, 0.50f);
-                changed |= ImGui::SliderFloat("Pupil Center X", &effect.eyeTexturePupilCenterX, 0.0f, 1.0f);
-                changed |= ImGui::SliderFloat("Pupil Center Y", &effect.eyeTexturePupilCenterY, 0.0f, 1.0f);
-                changed |= ImGui::SliderFloat("Pupil Radius X", &effect.eyeTexturePupilRadiusX, 0.01f, 0.30f);
-                changed |= ImGui::SliderFloat("Pupil Radius Y", &effect.eyeTexturePupilRadiusY, 0.01f, 0.30f);
-            }
-        }
-        ImGui::TextWrapped("Each iris/pupil pair is loaded only when both matching PNG files exist. Missing or invalid pairs leave the procedural eye renderer active.");
     } else if (effect.type == VLS::LedEffectType::RunningText) {
         ImGui::TextWrapped("Text scrolling, transitions and text patterns use dedicated text controls, separate from general LED motion patterns.");
     }
