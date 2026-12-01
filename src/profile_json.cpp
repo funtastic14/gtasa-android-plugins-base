@@ -1013,6 +1013,9 @@ static bool ReadEffect(
          texturePlayback > static_cast<int>(EyeTexturePlaybackMode::Random)))
         return false;
     effect.eyeTexturePlayback = static_cast<EyeTexturePlaybackMode>(texturePlayback);
+    if (Find(value, "customEyeTextureEnabled") != nullptr &&
+        !ReadBool(value, "customEyeTextureEnabled", effect.customEyeTextureEnabled))
+        return false;
     if (!ReadOptionalUInt32(value, "eyeTextureIntervalMs", effect.eyeTextureIntervalMs) ||
         effect.eyeTextureIntervalMs < 500 || effect.eyeTextureIntervalMs > 60000)
         return false;
@@ -1775,6 +1778,8 @@ static bool AppendEffect(
     AppendUInt(output, effect.eyeBlinkIntervalMs);
     output += ",\"eyeTexturePlayback\":";
     AppendInt(output, static_cast<int>(effect.eyeTexturePlayback));
+    output += ",\"customEyeTextureEnabled\":";
+    output += effect.customEyeTextureEnabled ? "true" : "false";
     output += ",\"eyeTextureIndex\":";
     AppendUInt(output, effect.eyeTextureIndex);
     output += ",\"eyeTextureIntervalMs\":";
