@@ -1085,16 +1085,17 @@ void ApplyCustomTexture(
         // scaled, mirrored, or shifted to simulate gaze.
         // Matrix halves are two render destinations, not two texture halves.
         // Both eyes sample the complete single-eye PNG canvas.
-        const bool pairedEyes = false;
-        const bool leftEye = true;
+        const bool pairedEyes = true;
+        const bool leftEye = column < (matrix.columns / 2u);
+        const bool singleEyeAsset = entry->irisPupilPairOnly;
         layeredEyePaired = pairedEyes;
         layeredEyeLeft = leftEye;
         const float localU = !pairedEyes ? u :
             (leftEye ? u * 2.0f : (u - 0.5f) * 2.0f);
         const float eyeV = v;
         clipLayeredEye = !entry->eyeMask.empty();
-        layeredDestinationU = !pairedEyes ? localU :
-            (leftEye ? localU * 0.5f : 0.5f + localU * 0.5f);
+        layeredDestinationU = singleEyeAsset ? localU : (!pairedEyes ? localU :
+            (leftEye ? localU * 0.5f : 0.5f + localU * 0.5f));
         layeredDestinationV = eyeV;
         const bool hasDesignMapping =
             design != nullptr && design->mappingConfigured;
@@ -1399,9 +1400,9 @@ void ApplyCustomTexture(
 
             sampleLocalU = Clamp01(sampleLocalU);
             sampleV = Clamp01(sampleV);
-            u = !pairedEyes ? sampleLocalU :
+            u = singleEyeAsset ? sampleLocalU : (!pairedEyes ? sampleLocalU :
                 (leftEye ? sampleLocalU * 0.5f :
-                    0.5f + sampleLocalU * 0.5f);
+                    0.5f + sampleLocalU * 0.5f));
             v = sampleV;
         }
 
@@ -1507,10 +1508,11 @@ void ApplyCustomTexture(
                     destinationLocalU - layeredIrisMoveX);
                 const float irisSourceV = Clamp01(
                     layeredDestinationV - layeredIrisMoveY);
-                const float irisSourceFullU = !layeredEyePaired
+                const float irisSourceFullU = entry->irisPupilPairOnly
                     ? irisSourceLocalU
-                    : (layeredEyeLeft ? irisSourceLocalU * 0.5f
-                        : 0.5f + irisSourceLocalU * 0.5f);
+                    : (!layeredEyePaired ? irisSourceLocalU
+                        : (layeredEyeLeft ? irisSourceLocalU * 0.5f
+                            : 0.5f + irisSourceLocalU * 0.5f));
                 const uint32_t irisX = std::min<uint32_t>(entry->width - 1u,
                     static_cast<uint32_t>(irisSourceFullU *
                         (entry->width - 1u) + 0.5f));
