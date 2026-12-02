@@ -1558,6 +1558,8 @@ static void RenderEditor() {
         }
         if (!eyebrowPngStatus.empty())
             ImGui::TextWrapped("%s", eyebrowPngStatus.c_str());
+        changed |= ImGui::SliderFloat("Eyebrow Width", &effect.eyeEyebrowWidthScale, 0.5f, 3.0f, "%.2fx");
+        changed |= ImGui::SliderFloat("Eyebrow Thickness", &effect.eyeEyebrowHeightScale, 0.5f, 3.0f, "%.2fx");
         changed |= ImGui::SliderFloat("Left Eyebrow Raise", &effect.eyeEyebrowLeftRaise, -1.0f, 1.0f);
         changed |= ImGui::SliderFloat("Right Eyebrow Raise", &effect.eyeEyebrowRightRaise, -1.0f, 1.0f);
         changed |= ImGui::SliderFloat("Left Eyebrow Tilt", &effect.eyeEyebrowLeftTilt, -45.0f, 45.0f);
