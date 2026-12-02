@@ -1272,7 +1272,9 @@ static void RenderEditor() {
             "Multi-Axis Center Burst", "Triple Mirror Wave", "Segmented Center Expand",
             "Accumulate Left to Right", "Accumulate Right to Left",
             "Accumulate Center Out", "Accumulate Edges to Center",
-            "Side Anchored - Center Slider", "Center Anchored - Side Sliders"
+            "Side Anchored - Center Slider", "Center Anchored - Side Sliders",
+            "Pendulum Arc", "DNA Helix", "Perimeter Circuit", "Domino Cascade",
+            "Radar Sweep", "Equalizer Bars", "Bouncing Ball"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
         if (ImGui::Combo("Motion Pattern", &motionIndex, motionNames, IM_ARRAYSIZE(motionNames))) {
@@ -1287,6 +1289,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
         ImGui::TextWrapped("Multi-panel motion: Multi-Line Flutter, Chevron Cascade, Ladder Sweep, Multi-Axis Center Burst, Triple Mirror Wave and Segmented Center Expand are designed to span a shared canvas across vertically stacked placements.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
+        ImGui::TextWrapped("New patterns: Pendulum Arc swings one beam, DNA Helix links two moving rails, Perimeter Circuit chases a rectangular border, Domino Cascade triggers discrete cells, Radar Sweep paints one rotating sector, Equalizer Bars animate independent bar heights, and Bouncing Ball follows a ballistic arc.");
 
         if (effect.type == VLS::LedEffectType::StroboWave) {
             ImGui::Separator();
