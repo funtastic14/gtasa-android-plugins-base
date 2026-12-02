@@ -16,6 +16,8 @@ struct EyeOverlayState {
     float blinkAmount = 0.0f;
     float irisScaleX = 1.0f;
     float irisScaleY = 1.0f;
+    float irisRotationRadians = 0.0f;
+
     float pupilScaleX = 1.0f;
     float pupilScaleY = 1.0f;
     float irisOffsetX = 0.0f;
