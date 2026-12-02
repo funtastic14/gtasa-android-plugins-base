@@ -48,7 +48,8 @@ public:
         MatrixPixelOutput& output,
         MotionPlaybackMode playback = MotionPlaybackMode::Manual,
         uint32_t motionIntervalMs = 3000,
-        const MotionFrameState* motionFrame = nullptr
+        const MotionFrameState* motionFrame = nullptr,
+        bool highResolutionEyeOverlay = false
     );
 };
 
