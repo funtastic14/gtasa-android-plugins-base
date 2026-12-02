@@ -1510,12 +1510,17 @@ static void RenderEditor() {
             effect.eyeIrisRotationClockwise = irisRotationDirection == 0;
             changed = true;
         }
+        changed |= ImGui::Checkbox(
+            "Opposite Rotation: Left / Right Eyes",
+            &effect.eyeIrisRotationOppositeEyes);
+        ImGui::TextWrapped("When enabled, the right iris rotates in the opposite direction to the left iris. Disabled keeps both irises synchronized.");
         changed |= ImGui::SliderFloat(
             "Iris Rotation Speed (deg/sec)", &effect.eyeIrisRotationSpeed,
             1.0f, 720.0f, "%.0f");
         if (ImGui::Button("Reset Iris Rotation", ImVec2(220.0f, 36.0f))) {
             effect.eyeIrisRotationEnabled = false;
             effect.eyeIrisRotationClockwise = true;
+            effect.eyeIrisRotationOppositeEyes = false;
             effect.eyeIrisRotationSpeed = 90.0f;
             changed = true;
         }
