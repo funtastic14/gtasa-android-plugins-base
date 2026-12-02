@@ -573,6 +573,9 @@ struct TextureCacheEntry {
     std::string name;
     bool layeredOnly = false;
     std::vector<uint8_t> pixels;
+    // Original iris RGBA is retained separately so a moving pupil can expose
+    // the clean iris pixels that were underneath it in the authored PNG.
+    std::vector<uint8_t> irisPixels;
     uint16_t width = 0;
     uint16_t height = 0;
     uint32_t lastAttemptMs = 0;
@@ -674,6 +677,7 @@ bool LoadLayeredEyeSet(const std::string& pairName, TextureCacheEntry& entry) {
     }
 
     entry.pixels.swap(composite);
+    entry.irisPixels.swap(iris);
     entry.eyeMask.swap(eyeMask);
     entry.irisLayerMask.swap(irisMask);
     entry.pupilLayerMask.swap(pupilMask);
@@ -886,6 +890,7 @@ TextureCacheEntry* GetOrLoadCustomTexture(
             entry->valid = false;
             entry->width = entry->height = 0;
             entry->pixels.clear();
+            entry->irisPixels.clear();
             entry->eyeMask.clear();
             entry->irisLayerMask.clear();
             entry->pupilLayerMask.clear();
@@ -1068,6 +1073,8 @@ void ApplyCustomTexture(
     bool layeredEyePaired = false;
     bool layeredEyeLeft = true;
     bool layeredDestinationInsideIris = false;
+    const std::vector<uint8_t>* samplePixels = &entry->pixels;
+    bool forceTransparentSample = false;
     float u = (static_cast<float>(column) + 0.5f) /
         static_cast<float>(matrix.columns);
     float v = (static_cast<float>(row) + 0.5f) /
@@ -1260,7 +1267,7 @@ void ApplyCustomTexture(
                 if (entry->irisPupilPairOnly) {
                     // This PNG contains only iris/pupil. Reveal the procedural
                     // eyeball where the iris has moved away; do not leave a ghost.
-                    sampleLocalU = -1.0f;
+                    forceTransparentSample = true;
                 } else if (!FindSemanticRingSample(entry, pairedEyes, leftEye,
                         static_cast<uint8_t>(EyeSemanticPart::Sclera),
                         sourceIrisCenterX, sourceIrisCenterY, sourceDx, sourceDy,
@@ -1364,14 +1371,17 @@ void ApplyCustomTexture(
                     sampleV = sourcePupilCenterY +
                         (v - pupilDestY) * (sourcePupilRadiusY / pupilRadiusY);
                 } else if (inOldPupil) {
-                    // Reveal a classified iris pixel rather than sampling a
-                    // fixed ring that may still contain the old dark pupil.
-                    // The search is bounded and uses the same cached semantic
-                    // labels as the iris-to-sclera repair above.
-                    if (!FindSemanticRingSample(entry, pairedEyes, leftEye,
+                    if (entry->irisPupilPairOnly &&
+                        entry->irisPixels.size() == static_cast<size_t>(entry->width) *
+                            entry->height * 4u) {
+                        // Restore the exact iris layer beneath the old pupil.
+                        // This avoids a dark pupil ghost after independent movement.
+                        samplePixels = &entry->irisPixels;
+                        sampleLocalU = localU;
+                        sampleV = v;
+                    } else if (!FindSemanticRingSample(entry, pairedEyes, leftEye,
                             static_cast<uint8_t>(EyeSemanticPart::Iris),
-                            sourcePupilCenterX,
-                            sourcePupilCenterY,
+                            sourcePupilCenterX, sourcePupilCenterY,
                             sourcePdx, sourcePdy,
                             sourcePupilRadiusX, sourcePupilRadiusY,
                             sampleLocalU, sampleV)) {
@@ -1412,17 +1422,22 @@ void ApplyCustomTexture(
     const size_t i10 = (static_cast<size_t>(y0) * entry->width + x1) * 4u;
     const size_t i01 = (static_cast<size_t>(y1) * entry->width + x0) * 4u;
     const size_t i11 = (static_cast<size_t>(y1) * entry->width + x1) * 4u;
+    const std::vector<uint8_t>& pixels =
+        samplePixels != nullptr && samplePixels->size() == entry->pixels.size()
+            ? *samplePixels : entry->pixels;
     const auto sample = [&](size_t channel) {
-        const float top = entry->pixels[i00 + channel] * (1.0f - tx) +
-            entry->pixels[i10 + channel] * tx;
-        const float bottom = entry->pixels[i01 + channel] * (1.0f - tx) +
-            entry->pixels[i11 + channel] * tx;
+        const float top = pixels[i00 + channel] * (1.0f - tx) +
+            pixels[i10 + channel] * tx;
+        const float bottom = pixels[i01 + channel] * (1.0f - tx) +
+            pixels[i11 + channel] * tx;
         return ClampColor(top * (1.0f - ty) + bottom * ty);
     };
     uint8_t sampledRed = sample(0);
     uint8_t sampledGreen = sample(1);
     uint8_t sampledBlue = sample(2);
-    const uint8_t sampledAlpha = sample(3);
+    uint8_t sampledAlpha = sample(3);
+    if (forceTransparentSample)
+        sampledAlpha = 0u;
     // Apply independent live tint to the authored iris and pupil regions.
     // Tint is applied to the PNG sample before compositing over the procedural sclera.
     if (effect.type == LedEffectType::StroboEyes &&
