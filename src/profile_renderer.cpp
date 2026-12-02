@@ -1474,15 +1474,9 @@ static uint32_t RenderNativeLightsBatched(
             outward = CVector(0.0f, front ? 1.0f : -1.0f, 0.0f);
         }
 
-        // Explicitly named RGB DFF meshes are authored as overlay geometry.
-        // They must not disappear behind the lamp/body surface they are meant
-        // to illuminate. Flush the ordinary depth-tested batch first, then
-        // draw only this exact named mesh with depth testing disabled.
-        if (isDedicatedNodePatch) {
-            flushBatch();
-            RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(0));
-        }
-
+        // Dedicated RGB nodes obey the same depth test as every other
+        // native-light surface. The small normal offset below prevents
+        // z-fighting without allowing the overlay to shine through bodywork.
         bool patchAdded = false;
         for (uint32_t triangleIndex : patch.triangleIndices) {
             if (triangleIndex >= mesh->triangles.size())
@@ -1643,7 +1637,6 @@ static uint32_t RenderNativeLightsBatched(
             if (patchAdded)
                 ++batchPatchCount;
             flushBatch();
-            RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(1));
         }
         if (patchAdded) {
             if (!isDedicatedNodePatch)
