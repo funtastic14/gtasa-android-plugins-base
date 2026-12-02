@@ -87,8 +87,6 @@ static constexpr uint32_t MAX_MATRIX_PIXELS = 4096;
 
 static CVehicle* g_geometryScanVehicle = nullptr;
 static int g_geometryScanModelId = -1;
-static VLS::NativeLightScanMode g_geometryScanMode =
-    VLS::NativeLightScanMode::ModelId;
 static bool g_geometryScanSucceeded = false;
 static bool g_geometryScanAttemptComplete = false;
 static bool g_geometryScanClumpUnavailable = false;
@@ -619,21 +617,10 @@ static void RenderEditor() {
     ImGui::Separator();
     ImGui::Text("Native Vehicle Lighting");
     bool nativeLightsChanged = false;
-    static const char* nativeScanModeNames[] = {
-        "Model ID", "Texture Name"
-    };
-    int nativeScanMode = static_cast<int>(profile->nativeLights.scanMode);
-    if (ImGui::Combo("Native RGB Scan Mode", &nativeScanMode,
-                     nativeScanModeNames, IM_ARRAYSIZE(nativeScanModeNames))) {
-        profile->nativeLights.scanMode =
-            static_cast<VLS::NativeLightScanMode>(nativeScanMode);
-        nativeLightsChanged = true;
-    }
     ImGui::TextWrapped(
-        "Native RGB scans each vehicle model independently. It first uses "
-        "known lamp texture atlases and head/front/tail/rear frame names, "
-        "then falls back to compact shallow lamp surfaces near the ends of "
-        "the whole vehicle when custom models use generic names."
+        "Native RGB scans only the active player vehicle for dedicated "
+        "rgb_light_front, rgb_light_rear and rgb_light_interior DFF nodes. "
+        "Other VLS effects do not use vehicle geometry scanning."
     );
     nativeLightsChanged |= ImGui::Checkbox("High Beam", &profile->nativeLights.highBeamEnabled);
     if (profile->nativeLights.highBeamEnabled) {
@@ -2568,7 +2555,6 @@ static void ResetVehicleGeometryScan() {
 
     g_geometryScanVehicle = nullptr;
     g_geometryScanModelId = -1;
-    g_geometryScanMode = VLS::NativeLightScanMode::ModelId;
     g_geometryScanSucceeded = false;
     g_geometryScanAttemptComplete = false;
     g_geometryScanClumpUnavailable = false;
@@ -2588,19 +2574,11 @@ static void UpdateVehicleGeometryScan() {
         return;
     }
 
-    const VLS::VehicleProfile* activeProfile =
-        g_profileManager.Find(modelId);
-    const VLS::NativeLightScanMode scanMode = activeProfile != nullptr
-        ? activeProfile->nativeLights.scanMode
-        : VLS::NativeLightScanMode::ModelId;
-
     if (vehicle != g_geometryScanVehicle ||
-        modelId != g_geometryScanModelId ||
-        scanMode != g_geometryScanMode) {
+        modelId != g_geometryScanModelId) {
         VLS::VehicleGeometryReader::Clear();
         g_geometryScanVehicle = vehicle;
         g_geometryScanModelId = modelId;
-        g_geometryScanMode = scanMode;
         g_geometryScanSucceeded = false;
         g_geometryScanAttemptComplete = false;
         g_geometryScanClumpUnavailable = false;
@@ -2668,205 +2646,20 @@ static void UpdateVehicleGeometryScan() {
         return;
     }
 
-    // Backward compatibility: profiles/models without explicit rgb_light
-    // DFF nodes continue using the legacy texture/material discovery path.
-    if (g_geometryScanAttemptComplete)
-        return;
-
-    VLS::GeometryScanStats stats;
-    bool complete = false;
-    const bool succeeded =
-        VLS::VehicleGeometryReader::ScanIncremental(
-            vehicle,
-            modelId,
-            stats,
-            complete,
-            scanMode == VLS::NativeLightScanMode::TextureName
-        );
-
-    if (complete) {
+    // Never fall back to scanning the whole vehicle. Native RGB is limited
+    // to explicitly named rgb_light_* DFF nodes. A model without those nodes
+    // is skipped safely, without affecting any other VLS feature.
+    if (!g_geometryScanAttemptComplete) {
         g_geometryScanAttemptComplete = true;
-        g_geometryScanSucceeded = succeeded;
-        if (!g_geometryScanDiagnosticLogged) {
-            const auto& meshes = VLS::VehicleGeometryReader::GetMeshes();
-            const auto& patches = VLS::VehicleGeometryReader::GetSurfacePatches();
-            uint32_t lightingPatches = 0;
-            for (const VLS::SurfacePatch& patch : patches) {
-                if (patch.role == VLS::SurfaceRoleCandidate::Lighting)
-                    ++lightingPatches;
-            }
-            char diagnostic[768];
-            const int diagnosticLength = std::snprintf(
-                diagnostic,
-                sizeof(diagnostic),
-                "VLS Native RGB Geometry Scan Diagnostic\n"
-                "Model ID: %d\n"
-                "Scan success: %d\n"
-                "Failure reason: %s\n"
-                "Atomic count: %u\n"
-                "Geometry count: %u\n"
-                "CPU vertex geometries: %u\n"
-                "Native geometries: %u\n"
-                "Vertex-buffer geometries: %u\n"
-                "Missing vertex data: %u\n"
-                "Missing triangle data: %u\n"
-                "Skipped vertex limits: %u\n"
-                "Skipped invalid vertices: %u\n"
-                "Skipped without CPU vertices: %u\n"
-                "Skipped without triangle data: %u\n"
-                "Skipped without valid triangles: %u\n"
-                "Invalid triangle indices: %llu\n"
-                "Cached meshes: %u\n"
-                "Cached vertices: %llu\n"
-                "Cached triangles: %llu\n"
-                "Surface patches: %u\n"
-                "Lighting patches: %u\n",
-                modelId,
-                succeeded ? 1 : 0,
-                stats.failureReason[0] != '\0'
-                    ? stats.failureReason : "none",
-                static_cast<unsigned int>(stats.atomicCount),
-                static_cast<unsigned int>(stats.geometryCount),
-                static_cast<unsigned int>(stats.cpuVertexGeometryCount),
-                static_cast<unsigned int>(stats.nativeGeometryCount),
-                static_cast<unsigned int>(stats.vertexBufferGeometryCount),
-                static_cast<unsigned int>(stats.missingVertexDataCount),
-                static_cast<unsigned int>(stats.missingTriangleDataCount),
-                static_cast<unsigned int>(stats.skippedVertexLimitCount),
-                static_cast<unsigned int>(stats.skippedInvalidVertexCount),
-                static_cast<unsigned int>(stats.skippedNoCpuVertexCount),
-                static_cast<unsigned int>(stats.skippedNoTriangleDataCount),
-                static_cast<unsigned int>(stats.skippedNoValidTriangleCount),
-                static_cast<unsigned long long>(stats.invalidTriangleIndexCount),
-                static_cast<unsigned int>(meshes.size()),
-                static_cast<unsigned long long>(stats.cachedVertexCount),
-                static_cast<unsigned long long>(stats.cachedTriangleCount),
-                static_cast<unsigned int>(patches.size()),
-                static_cast<unsigned int>(lightingPatches)
-            );
-            if (diagnosticLength > 0 &&
-                static_cast<size_t>(diagnosticLength) < sizeof(diagnostic)) {
-                std::string diagnosticText(
-                    diagnostic, static_cast<size_t>(diagnosticLength)
-                );
-                diagnosticText += "\nCACHED MESH / MATERIAL DETAILS\n";
-                for (const VLS::AtomicMesh& mesh : meshes) {
-                    uint32_t meshPatches = 0;
-                    uint32_t meshLightingPatches = 0;
-                    for (const VLS::SurfacePatch& patch : patches) {
-                        if (patch.atomicIndex != mesh.atomicIndex)
-                            continue;
-                        ++meshPatches;
-                        if (patch.role == VLS::SurfaceRoleCandidate::Lighting)
-                            ++meshLightingPatches;
-                    }
-                    char meshLine[256];
-                    const int meshLineLength = std::snprintf(
-                        meshLine, sizeof(meshLine),
-                        "Atomic %u Geometry %u: vertices=%u triangles=%u patches=%u lighting=%u\n",
-                        static_cast<unsigned int>(mesh.atomicIndex),
-                        static_cast<unsigned int>(mesh.geometryIndex),
-                        static_cast<unsigned int>(mesh.vertices.size()),
-                        static_cast<unsigned int>(mesh.triangles.size()),
-                        static_cast<unsigned int>(meshPatches),
-                        static_cast<unsigned int>(meshLightingPatches)
-                    );
-                    if (meshLineLength > 0 &&
-                        static_cast<size_t>(meshLineLength) < sizeof(meshLine))
-                        diagnosticText.append(meshLine, static_cast<size_t>(meshLineLength));
-                    for (const VLS::MeshMaterialInfo& material : mesh.materials) {
-                        char materialLine[160];
-                        const int materialLineLength = std::snprintf(
-                            materialLine, sizeof(materialLine),
-                            "  Material %d: texture='%s' mask='%s'\n",
-                            static_cast<int>(material.index),
-                            material.textureName.c_str(),
-                            material.maskName.c_str()
-                        );
-                        if (materialLineLength > 0 &&
-                            static_cast<size_t>(materialLineLength) < sizeof(materialLine))
-                            diagnosticText.append(
-                                materialLine, static_cast<size_t>(materialLineLength)
-                            );
-                    }
-                }
-                char diagnosticFile[64];
-                std::snprintf(
-                    diagnosticFile, sizeof(diagnosticFile),
-                    "native_rgb_scan_%d.txt", modelId
-                );
-                if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES) {
-                    VLS::ProfileStorage::SaveDiagnosticText(
-                        diagnosticFile,
-                        diagnosticText
-                    );
-                }
-            }
-            logger->Info(
-                "VLS native RGB scan: success=%d atomics=%u meshes=%u vertices=%llu triangles=%llu patches=%u lighting=%u skippedNoCpu=%u",
-                succeeded ? 1 : 0,
-                static_cast<unsigned int>(stats.atomicCount),
-                static_cast<unsigned int>(meshes.size()),
-                static_cast<unsigned long long>(stats.cachedVertexCount),
-                static_cast<unsigned long long>(stats.cachedTriangleCount),
-                static_cast<unsigned int>(patches.size()),
-                static_cast<unsigned int>(lightingPatches),
-                static_cast<unsigned int>(stats.skippedNoCpuVertexCount)
-            );
-            g_geometryScanDiagnosticLogged = true;
-        }
-    }
-}
-
-
-// ---------------------------------------------------------
-// Sequence runtime
-// ---------------------------------------------------------
-
-static void UpdateSequenceRuntime() {
-    if (g_currentProfile == nullptr)
-        return;
-
-    // An enabled profile sequence is authoritative; do not require the
-    // legacy global animation-mode switch (which is not exposed by the editor).
-    const uint32_t nowMs = CTimer::GetTimeMS();
-
-    if (g_sequenceRuntime.IsRunning()) {
-        g_sequenceRuntime.Update(
-            *g_currentProfile,
-            nowMs
+        g_geometryScanSucceeded = false;
+        g_geometryScanDiagnosticLogged = true;
+        logger->Info(
+            "[VLS] Native RGB: no dedicated rgb_light_* DFF nodes on model %d; "
+            "vehicle-wide geometry scan skipped.",
+            modelId
         );
-        return;
     }
-
-    if (g_sequenceRuntime.IsFinished() ||
-        g_sequenceSelectionAttempted)
-        return;
-
-    g_sequenceSelectionAttempted = true;
-
-    for (uint32_t i = 0;
-         i < g_currentProfile->sequences.size();
-         ++i) {
-
-        const VLS::EffectSequence& sequence =
-            g_currentProfile->sequences[i];
-
-        if (!sequence.enabled)
-            continue;
-
-        if (g_sequenceRuntime.Start(
-                *g_currentProfile,
-                i,
-                nowMs
-            )) {
-            logger->Info(
-                "Vehicle custom sequence started: Index %u",
-                static_cast<unsigned int>(i)
-            );
-            return;
-        }
-    }
+    return;
 }
 
 

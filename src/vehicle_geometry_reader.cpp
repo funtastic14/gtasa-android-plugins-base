@@ -132,6 +132,9 @@ static RpClump* g_dedicatedRgbClump = nullptr;
 static int g_dedicatedRgbModelId = -1;
 static bool g_dedicatedRgbScanComplete = false;
 
+// Diagnostic text files are opt-in; routine Native RGB scans never write files.
+static constexpr bool ENABLE_AUTOMATIC_DIAGNOSTIC_FILES = false;
+
 static const uint32_t INCREMENTAL_VERTEX_BUDGET = 256;
 static const uint32_t INCREMENTAL_TRIANGLE_BUDGET = 384;
 static const uint32_t INCREMENTAL_ATOMIC_PROBE_BUDGET = 8;
@@ -1744,7 +1747,8 @@ static void SaveDiagnosticReport(
         depthLimited
     );
 
-    if (ProfileStorage::SaveDiagnosticText(fileName, report)) {
+    if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES &&
+        ProfileStorage::SaveDiagnosticText(fileName, report)) {
         g_lastSavedModelId = modelId;
 
         logger->Info(
@@ -1882,7 +1886,8 @@ bool VehicleGeometryReader::ScanDedicatedRgbNodes(
         "dedicated_rgb_nodes_%d.txt",
         modelId
     );
-    if (ProfileStorage::SaveDiagnosticText(fileName, report.str())) {
+    if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES &&
+        ProfileStorage::SaveDiagnosticText(fileName, report.str())) {
         logger->Info(
             "[VLS] Dedicated RGB node diagnostic saved: %s",
             fileName
@@ -2018,6 +2023,8 @@ bool VehicleGeometryReader::ScanDedicatedRgbMeshes(
         char fileName[64];
         std::snprintf(fileName, sizeof(fileName),
             "dedicated_rgb_meshes_%d.txt", modelId);
+        if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES)
+            if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES)
         ProfileStorage::SaveDiagnosticText(fileName, report.str());
         logger->Info(
             "[VLS] Dedicated RGB mesh extraction failed: nodes=%u copied=%u native=%u missingCpuVertices=%u",
@@ -2402,9 +2409,11 @@ bool VehicleGeometryReader::ScanIncremental(
             state.lastHasMorphVertices ? 1u : 0u,
             state.lastHasTriangles ? 1u : 0u
         );
-        ProfileStorage::SaveDiagnosticText(
-            "native_rgb_scan_failure.txt", diagnostic
-        );
+        if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES) {
+            ProfileStorage::SaveDiagnosticText(
+                "native_rgb_scan_failure.txt", diagnostic
+            );
+        }
         ResetIncrementalScanState();
         state.vehicle = vehicle;
         state.clump = clump;
