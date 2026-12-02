@@ -414,6 +414,10 @@ struct LedEffectConfig {
     uint8_t eyePupilRed = 5;
     uint8_t eyePupilGreen = 8;
     uint8_t eyePupilBlue = 18;
+    // Closed eyelid fill color; defaults to opaque black.
+    uint8_t eyeClosedRed = 0;
+    uint8_t eyeClosedGreen = 0;
+    uint8_t eyeClosedBlue = 0;
 
     // Normalized per-eye UV regions used to animate a flattened custom PNG.
     // These values are profile metadata, not additional animation images.
