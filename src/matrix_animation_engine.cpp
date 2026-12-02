@@ -985,7 +985,10 @@ TextureCacheEntry* GetOrLoadCustomTexture(
             }
         }
     
-        if (entry->valid && !entry->eyeParts.analyzed)
+        // Numbered transparent iris/pupil layers have exact alpha geometry.
+        // Color-based classification is reserved for flattened legacy art.
+        if (entry->valid && !entry->irisPupilPairOnly &&
+            !entry->eyeParts.analyzed)
             AnalyzeEyeSemanticParts(*entry);
         return entry;
 }
@@ -1079,8 +1082,10 @@ void ApplyCustomTexture(
         // Keep the authored eye artwork fixed. Only a calibrated iris region
         // (including its pupil) is translated; the complete texture is never
         // scaled, mirrored, or shifted to simulate gaze.
-        const bool pairedEyes = matrix.columns >= 2 && entry->width >= 2;
-        const bool leftEye = !pairedEyes || column < (matrix.columns + 1u) / 2u;
+        // Matrix halves are two render destinations, not two texture halves.
+        // Both eyes sample the complete single-eye PNG canvas.
+        const bool pairedEyes = false;
+        const bool leftEye = true;
         layeredEyePaired = pairedEyes;
         layeredEyeLeft = leftEye;
         const float localU = !pairedEyes ? u :
@@ -1137,10 +1142,10 @@ void ApplyCustomTexture(
             hasMapping = true;
         }
         const bool tryAutomaticMapping = !hasMapping;
-        // Require evidence for all three nested eye regions before moving
-        // anything automatically. A colorful patch alone is not enough:
-        // flattened art can contain many unrelated high-chroma details.
-        if (tryAutomaticMapping && entry->eyeParts.confidence >= 0.90f &&
+        // Numbered transparent layers already provide exact iris/pupil bounds.
+        // Semantic detection remains available only for flattened legacy art.
+        if (tryAutomaticMapping && !entry->irisPupilPairOnly &&
+            entry->eyeParts.confidence >= 0.90f &&
             entry->eyeParts.componentCount[
                 static_cast<uint8_t>(EyeSemanticPart::Iris)] > 0) {
             const uint8_t irisLabel = static_cast<uint8_t>(EyeSemanticPart::Iris);
@@ -1258,10 +1263,11 @@ void ApplyCustomTexture(
                     (v - irisCenterY - irisMoveY) *
                     (sourceIrisRadiusY / irisRadiusY);
             } else if (inSourceIris) {
-                // Reconstruct the exposed sclera from a classified clean
-                // sample, falling back to the old radial estimate if semantic
-                // detection is inconclusive for this particular texture.
-                if (!FindSemanticRingSample(entry, pairedEyes, leftEye,
+                if (entry->irisPupilPairOnly) {
+                    // This PNG contains only iris/pupil. Reveal the procedural
+                    // eyeball where the iris has moved away; do not leave a ghost.
+                    sampleLocalU = -1.0f;
+                } else if (!FindSemanticRingSample(entry, pairedEyes, leftEye,
                         static_cast<uint8_t>(EyeSemanticPart::Sclera),
                         sourceIrisCenterX, sourceIrisCenterY, sourceDx, sourceDy,
                         sourceIrisRadiusX, sourceIrisRadiusY,
