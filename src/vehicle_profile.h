@@ -399,6 +399,11 @@ struct LedEffectConfig {
     MotionPlaybackMode eyeMotionPlayback = MotionPlaybackMode::Manual;
     uint32_t eyeMotionIntervalMs = 3000;
     uint32_t eyeBlinkIntervalMs = 3200;
+    // Independent continuous rotation of the iris artwork; pupil remains centered.
+    bool eyeIrisRotationEnabled = false;
+    bool eyeIrisRotationClockwise = true;
+    float eyeIrisRotationSpeed = 90.0f; // degrees per second
+
 
     // Multiple authored eye artworks. This controller changes designs only;
     // gaze, blink and other eye motion remain on their own timeline.
