@@ -980,6 +980,29 @@ static bool ReadEffect(
         effect.eyeIrisRotationSpeed > 720.0f)
         return false;
 
+    if (Find(value, "eyeEyebrowsEnabled") &&
+        !ReadBool(value, "eyeEyebrowsEnabled", effect.eyeEyebrowsEnabled))
+        return false;
+    if (Find(value, "eyeEyebrowAutoMotion") &&
+        !ReadBool(value, "eyeEyebrowAutoMotion", effect.eyeEyebrowAutoMotion))
+        return false;
+    if (!ReadOptionalFloat(value, "eyeEyebrowSpeed", effect.eyeEyebrowSpeed) ||
+        !ReadOptionalFloat(value, "eyeEyebrowLeftRaise", effect.eyeEyebrowLeftRaise) ||
+        !ReadOptionalFloat(value, "eyeEyebrowRightRaise", effect.eyeEyebrowRightRaise) ||
+        !ReadOptionalFloat(value, "eyeEyebrowLeftTilt", effect.eyeEyebrowLeftTilt) ||
+        !ReadOptionalFloat(value, "eyeEyebrowRightTilt", effect.eyeEyebrowRightTilt) ||
+        !std::isfinite(effect.eyeEyebrowSpeed) ||
+        !std::isfinite(effect.eyeEyebrowLeftRaise) ||
+        !std::isfinite(effect.eyeEyebrowRightRaise) ||
+        !std::isfinite(effect.eyeEyebrowLeftTilt) ||
+        !std::isfinite(effect.eyeEyebrowRightTilt) ||
+        effect.eyeEyebrowSpeed < 0.1f || effect.eyeEyebrowSpeed > 4.0f ||
+        effect.eyeEyebrowLeftRaise < -1.0f || effect.eyeEyebrowLeftRaise > 1.0f ||
+        effect.eyeEyebrowRightRaise < -1.0f || effect.eyeEyebrowRightRaise > 1.0f ||
+        effect.eyeEyebrowLeftTilt < -45.0f || effect.eyeEyebrowLeftTilt > 45.0f ||
+        effect.eyeEyebrowRightTilt < -45.0f || effect.eyeEyebrowRightTilt > 45.0f)
+        return false;
+
 
     const char* eyePaletteKeys[] = {
         "eyeIrisRed", "eyeIrisGreen", "eyeIrisBlue",
@@ -1801,6 +1824,20 @@ static bool AppendEffect(
     output += effect.eyeIrisRotationOppositeEyes ? "true" : "false";
     output += ",\"eyeIrisRotationSpeed\":";
     if (!AppendFloat(output, effect.eyeIrisRotationSpeed)) return false;
+    output += ",\"eyeEyebrowsEnabled\":";
+    output += effect.eyeEyebrowsEnabled ? "true" : "false";
+    output += ",\"eyeEyebrowAutoMotion\":";
+    output += effect.eyeEyebrowAutoMotion ? "true" : "false";
+    output += ",\"eyeEyebrowSpeed\":";
+    if (!AppendFloat(output, effect.eyeEyebrowSpeed)) return false;
+    output += ",\"eyeEyebrowLeftRaise\":";
+    if (!AppendFloat(output, effect.eyeEyebrowLeftRaise)) return false;
+    output += ",\"eyeEyebrowRightRaise\":";
+    if (!AppendFloat(output, effect.eyeEyebrowRightRaise)) return false;
+    output += ",\"eyeEyebrowLeftTilt\":";
+    if (!AppendFloat(output, effect.eyeEyebrowLeftTilt)) return false;
+    output += ",\"eyeEyebrowRightTilt\":";
+    if (!AppendFloat(output, effect.eyeEyebrowRightTilt)) return false;
 
     output += ",\"eyeTexturePlayback\":";
     AppendInt(output, static_cast<int>(effect.eyeTexturePlayback));
