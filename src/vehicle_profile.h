@@ -409,6 +409,8 @@ struct LedEffectConfig {
     // Independent continuous rotation of the iris artwork; pupil remains centered.
     bool eyeIrisRotationEnabled = false;
     bool eyeIrisRotationClockwise = true;
+    // When enabled, the right iris rotates opposite to the left iris.
+    bool eyeIrisRotationOppositeEyes = false;
     float eyeIrisRotationSpeed = 90.0f; // degrees per second
 
 
