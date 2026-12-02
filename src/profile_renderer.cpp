@@ -1201,6 +1201,7 @@ static uint32_t RenderNativeLightsBatched(
 
     bool dedicatedFrontPatchAvailable = false;
     bool dedicatedRearPatchAvailable = false;
+    bool dedicatedInteriorPatchAvailable = false;
     for (const DedicatedRgbNode& node : dedicatedNodes) {
         for (const AtomicMesh& candidate : meshes) {
             if (candidate.atomicIndex != node.atomicIndex ||
@@ -1216,6 +1217,8 @@ static uint32_t RenderNativeLightsBatched(
                 dedicatedFrontPatchAvailable = true;
             else if (node.side == DedicatedRgbNodeSide::Rear)
                 dedicatedRearPatchAvailable = true;
+            else if (node.side == DedicatedRgbNodeSide::Interior)
+                dedicatedInteriorPatchAvailable = true;
             break;
         }
     }
@@ -1370,7 +1373,7 @@ static uint32_t RenderNativeLightsBatched(
         // same atomic a second time.
         if ((isDedicatedFrontAtomic && dedicatedFrontPatchAvailable && !isDedicatedNodePatch) ||
             (isDedicatedRearAtomic && dedicatedRearPatchAvailable && !isDedicatedNodePatch) ||
-            (isDedicatedInteriorAtomic && !isDedicatedNodePatch))
+            (isDedicatedInteriorAtomic && dedicatedInteriorPatchAvailable && !isDedicatedNodePatch))
             continue;
 
         // A valid exact node owns its side exclusively; heuristic candidates
