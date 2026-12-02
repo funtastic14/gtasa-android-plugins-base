@@ -577,23 +577,17 @@ static EyeGpuTexturePair* GetEyeGpuPair(const std::string& pairName) {
             return &pair;
     }
 
-    std::string irisPng;
-    std::string pupilPng;
-    if (!ProfileStorage::LoadEyePairPng(
-            static_cast<uint8_t>(std::strtoul(pairName.c_str() +
-                (pairName.compare(0, 4, "pair") == 0 ? 4 : pairName.size()), nullptr, 10)),
-            false, irisPng)) {
-        return nullptr;
-    }
-    // Validate the internal pair token before using it for the pupil lookup.
     if (pairName.size() < 5 || pairName.compare(0, 4, "pair") != 0)
         return nullptr;
     char* end = nullptr;
     const unsigned long parsed = std::strtoul(pairName.c_str() + 4, &end, 10);
     if (end == pairName.c_str() + 4 || *end != '\\0' || parsed < 1 || parsed > 32)
         return nullptr;
-    if (!ProfileStorage::LoadEyePairPng(
-            static_cast<uint8_t>(parsed), true, pupilPng))
+
+    std::string irisPng;
+    std::string pupilPng;
+    if (!ProfileStorage::LoadEyePairPng(static_cast<uint8_t>(parsed), false, irisPng) ||
+        !ProfileStorage::LoadEyePairPng(static_cast<uint8_t>(parsed), true, pupilPng))
         return nullptr;
 
     int irisWidth = 0, irisHeight = 0, pupilWidth = 0, pupilHeight = 0;
@@ -871,6 +865,15 @@ static bool RenderMatrixEffect(
     // entering the per-pixel hot loop. Texture changes may load here, never
     // during each pixel evaluation.
     MatrixAnimationEngine::PrepareEffect(effect, motionTimeMs);
+    EyeOverlayState eyeOverlayState;
+    EyeGpuTexturePair* eyeGpuPair = nullptr;
+    bool useHighResolutionEyeOverlay = false;
+    if (effect.type == LedEffectType::StroboEyes &&
+        MatrixAnimationEngine::GetEyeOverlayState(
+            effect, motionTimeMs, eyeOverlayState)) {
+        eyeGpuPair = GetEyeGpuPair(eyeOverlayState.textureName);
+        useHighResolutionEyeOverlay = eyeGpuPair != nullptr;
+    }
 
     for (uint32_t row = 0; row < rows; ++row) {
         for (uint32_t column = 0; column < columns; ++column) {
@@ -884,7 +887,8 @@ static bool RenderMatrixEffect(
                     output,
                     GetPlacementMotionPlayback(placement),
                     placement.animationIntervalMs,
-                    &motionFrame
+                    &motionFrame,
+                    useHighResolutionEyeOverlay
                 ))
                 return false;
 
@@ -992,7 +996,15 @@ static bool RenderMatrixEffect(
     // always retains its configured Alpha/Additive blend mode.
     if (!lightVertices.empty() && !lightIndices.empty())
         DrawEffectGeometry(lightVertices, lightIndices, LedLayerBlendMode::Additive);
-    return rendered;
+
+    bool eyeOverlayRendered = false;
+    if (useHighResolutionEyeOverlay && eyeGpuPair != nullptr) {
+        eyeOverlayRendered = RenderHighResolutionEyeOverlay(
+            vehicle, placement, effect, motionTimeMs, eyeOverlayState,
+            *eyeGpuPair, alphaCoverage, transitionMode, transitionDirection,
+            transitionProgress, incomingTransition, transitionSeed);
+    }
+    return rendered || eyeOverlayRendered;
 }
 
 static bool RenderEffect(
