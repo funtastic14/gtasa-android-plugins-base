@@ -4,6 +4,8 @@
 #include "led_motion_engine.h"
 #include "effect_transition_engine.h"
 #include "vehicle_geometry_reader.h"
+#include "profile_storage.h"
+#include <mod/thirdparty/stb/stb_image.h>
 
 #include <algorithm>
 #include <cctype>
@@ -19,6 +21,7 @@
 #include <plugin-sdk/game_sa/base/Timer.h>
 #include <plugin-sdk/gta_base/DrawVertices.h>
 #include <plugin-sdk/renderware/RwRender.h>
+#include <plugin-sdk/renderware/RwRaster.h>
 
 namespace VLS {
 
@@ -34,6 +37,9 @@ public:
         bool preserveTexture = false
     ) {
         Save(rwRENDERSTATETEXTURERASTER, m_texture, m_hasTexture);
+        Save(rwRENDERSTATETEXTUREFILTER, m_textureFilter, m_hasTextureFilter);
+        Save(rwRENDERSTATETEXTUREADDRESSU, m_textureAddressU, m_hasTextureAddressU);
+        Save(rwRENDERSTATETEXTUREADDRESSV, m_textureAddressV, m_hasTextureAddressV);
         Save(rwRENDERSTATEVERTEXALPHAENABLE, m_vertexAlpha, m_hasVertexAlpha);
         Save(rwRENDERSTATESRCBLEND, m_srcBlend, m_hasSrcBlend);
         Save(rwRENDERSTATEDESTBLEND, m_destBlend, m_hasDestBlend);
@@ -60,6 +66,9 @@ public:
 
     ~RenderStateGuard() {
         Restore(rwRENDERSTATETEXTURERASTER, m_texture, m_hasTexture);
+        Restore(rwRENDERSTATETEXTUREFILTER, m_textureFilter, m_hasTextureFilter);
+        Restore(rwRENDERSTATETEXTUREADDRESSU, m_textureAddressU, m_hasTextureAddressU);
+        Restore(rwRENDERSTATETEXTUREADDRESSV, m_textureAddressV, m_hasTextureAddressV);
         Restore(rwRENDERSTATEVERTEXALPHAENABLE, m_vertexAlpha, m_hasVertexAlpha);
         Restore(rwRENDERSTATESRCBLEND, m_srcBlend, m_hasSrcBlend);
         Restore(rwRENDERSTATEDESTBLEND, m_destBlend, m_hasDestBlend);
@@ -86,6 +95,9 @@ private:
     }
 
     void* m_texture = nullptr;
+    void* m_textureFilter = nullptr;
+    void* m_textureAddressU = nullptr;
+    void* m_textureAddressV = nullptr;
     void* m_vertexAlpha = nullptr;
     void* m_srcBlend = nullptr;
     void* m_destBlend = nullptr;
@@ -94,6 +106,9 @@ private:
     void* m_cullMode = nullptr;
 
     bool m_hasTexture = false;
+    bool m_hasTextureFilter = false;
+    bool m_hasTextureAddressU = false;
+    bool m_hasTextureAddressV = false;
     bool m_hasVertexAlpha = false;
     bool m_hasSrcBlend = false;
     bool m_hasDestBlend = false;
@@ -489,6 +504,263 @@ static bool DrawEffectGeometry(
         rwPRIMTYPETRILIST, indices.data(),
         static_cast<RwUInt32>(indices.size()));
     RwIm3DEnd();
+    return rendered;
+}
+
+
+struct EyeGpuTexturePair {
+    std::string name;
+    RwRaster* iris = nullptr;
+    RwRaster* pupil = nullptr;
+    uint16_t width = 0;
+    uint16_t height = 0;
+};
+
+static EyeGpuTexturePair g_eyeGpuPairs[2];
+static uint32_t g_nextEyeGpuPair = 0;
+
+static void DestroyEyeGpuPair(EyeGpuTexturePair& pair) {
+    if (pair.iris != nullptr) RwRasterDestroy(pair.iris);
+    if (pair.pupil != nullptr) RwRasterDestroy(pair.pupil);
+    pair = EyeGpuTexturePair();
+}
+
+static RwRaster* CreateEyeRaster(
+    const std::string& encoded,
+    int& imageWidth,
+    int& imageHeight
+) {
+    imageWidth = imageHeight = 0;
+    if (encoded.empty() || encoded.size() > static_cast<size_t>(0x7fffffff))
+        return nullptr;
+    const stbi_uc* bytes = reinterpret_cast<const stbi_uc*>(encoded.data());
+    const int byteCount = static_cast<int>(encoded.size());
+    if (!stbi_info_from_memory(bytes, byteCount, &imageWidth, &imageHeight, nullptr) ||
+        imageWidth <= 0 || imageHeight <= 0 ||
+        imageWidth > 1024 || imageHeight > 1024)
+        return nullptr;
+    stbi_uc* pixels = stbi_load_from_memory(
+        bytes, byteCount, &imageWidth, &imageHeight, nullptr, STBI_rgb_alpha);
+    if (pixels == nullptr)
+        return nullptr;
+
+    RwRaster* raster = RwRasterCreate(
+        imageWidth, imageHeight, 32,
+        rwRASTERTYPETEXTURE | rwRASTERFORMAT8888);
+    if (raster == nullptr) {
+        stbi_image_free(pixels);
+        return nullptr;
+    }
+    RwUInt8* destination = RwRasterLock(raster, 0, rwRASTERLOCKWRITE);
+    if (destination == nullptr) {
+        RwRasterDestroy(raster);
+        stbi_image_free(pixels);
+        return nullptr;
+    }
+    const size_t sourceStride = static_cast<size_t>(imageWidth) * 4u;
+    const size_t destinationStride = static_cast<size_t>(
+        std::max<RwInt32>(raster->stride, imageWidth * 4));
+    for (int y = 0; y < imageHeight; ++y) {
+        std::memcpy(destination + static_cast<size_t>(y) * destinationStride,
+            pixels + static_cast<size_t>(y) * sourceStride, sourceStride);
+    }
+    RwRasterUnlock(raster);
+    stbi_image_free(pixels);
+    return raster;
+}
+
+static EyeGpuTexturePair* GetEyeGpuPair(const std::string& pairName) {
+    if (pairName.empty())
+        return nullptr;
+    for (EyeGpuTexturePair& pair : g_eyeGpuPairs) {
+        if (pair.name == pairName && pair.iris != nullptr && pair.pupil != nullptr)
+            return &pair;
+    }
+
+    std::string irisPng;
+    std::string pupilPng;
+    if (!ProfileStorage::LoadEyePairPng(
+            static_cast<uint8_t>(std::strtoul(pairName.c_str() +
+                (pairName.compare(0, 4, "pair") == 0 ? 4 : pairName.size()), nullptr, 10)),
+            false, irisPng)) {
+        return nullptr;
+    }
+    // Validate the internal pair token before using it for the pupil lookup.
+    if (pairName.size() < 5 || pairName.compare(0, 4, "pair") != 0)
+        return nullptr;
+    char* end = nullptr;
+    const unsigned long parsed = std::strtoul(pairName.c_str() + 4, &end, 10);
+    if (end == pairName.c_str() + 4 || *end != '\\0' || parsed < 1 || parsed > 32)
+        return nullptr;
+    if (!ProfileStorage::LoadEyePairPng(
+            static_cast<uint8_t>(parsed), true, pupilPng))
+        return nullptr;
+
+    int irisWidth = 0, irisHeight = 0, pupilWidth = 0, pupilHeight = 0;
+    RwRaster* irisRaster = CreateEyeRaster(irisPng, irisWidth, irisHeight);
+    if (irisRaster == nullptr)
+        return nullptr;
+    RwRaster* pupilRaster = CreateEyeRaster(pupilPng, pupilWidth, pupilHeight);
+    if (pupilRaster == nullptr || pupilWidth != irisWidth || pupilHeight != irisHeight) {
+        RwRasterDestroy(irisRaster);
+        if (pupilRaster != nullptr) RwRasterDestroy(pupilRaster);
+        return nullptr;
+    }
+
+    EyeGpuTexturePair& slot = g_eyeGpuPairs[g_nextEyeGpuPair++ % 2u];
+    DestroyEyeGpuPair(slot);
+    slot.name = pairName;
+    slot.iris = irisRaster;
+    slot.pupil = pupilRaster;
+    slot.width = static_cast<uint16_t>(irisWidth);
+    slot.height = static_cast<uint16_t>(irisHeight);
+    return &slot;
+}
+
+static float EyeBlinkEnvelope(float elapsed, float duration) {
+    const float p = std::max(0.0f, std::min(1.0f, elapsed / duration));
+    const float triangle = 1.0f - std::fabs(2.0f * p - 1.0f);
+    return triangle * triangle * (3.0f - 2.0f * triangle);
+}
+
+static bool DrawEyeTextureQuad(
+    RwRaster* raster,
+    const LedTransform& transform,
+    CMatrix* vehicleMatrix,
+    float centerX,
+    float centerZ,
+    float halfWidth,
+    float halfHeight,
+    uint8_t tintRed,
+    uint8_t tintGreen,
+    uint8_t tintBlue,
+    uint8_t alpha,
+    LedLayerBlendMode blendMode
+) {
+    if (raster == nullptr || vehicleMatrix == nullptr ||
+        halfWidth <= 0.0001f || halfHeight <= 0.0001f || alpha == 0u)
+        return false;
+
+    const float y = transform.y + 0.004f;
+    const CVector local[4] = {
+        CVector(centerX - halfWidth, y, centerZ + halfHeight),
+        CVector(centerX + halfWidth, y, centerZ + halfHeight),
+        CVector(centerX + halfWidth, y, centerZ - halfHeight),
+        CVector(centerX - halfWidth, y, centerZ - halfHeight)
+    };
+    const float uv[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f},
+                            {1.0f, 1.0f}, {0.0f, 1.0f}};
+    RwIm3DVertex vertices[4];
+    for (uint32_t i = 0; i < 4; ++i) {
+        SetVertex(vertices[i], TransformPlacementPoint(local[i], transform, vehicleMatrix),
+            tintRed, tintGreen, tintBlue, alpha);
+        vertices[i].u = uv[i][0];
+        vertices[i].v = uv[i][1];
+    }
+    static RwImVertexIndex indices[6] = {0, 1, 2, 0, 2, 3};
+
+    RenderStateGuard stateGuard(blendMode, true);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, raster);
+    RwRenderStateSet(rwRENDERSTATETEXTUREFILTER,
+        reinterpret_cast<void*>(rwFILTERLINEAR));
+    RwRenderStateSet(rwRENDERSTATETEXTUREADDRESSU,
+        reinterpret_cast<void*>(rwTEXTUREADDRESSCLAMP));
+    RwRenderStateSet(rwRENDERSTATETEXTUREADDRESSV,
+        reinterpret_cast<void*>(rwTEXTUREADDRESSCLAMP));
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, reinterpret_cast<void*>(1));
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(1));
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(0));
+    RwRenderStateSet(rwRENDERSTATECULLMODE, reinterpret_cast<void*>(rwCULLMODECULLNONE));
+
+    if (RwIm3DTransform(vertices, 4, nullptr,
+            rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA | rwIM3D_VERTEXUV) == nullptr)
+        return false;
+    const bool rendered = RwIm3DRenderIndexedPrimitive(
+        rwPRIMTYPETRILIST, indices, 6);
+    RwIm3DEnd();
+    return rendered;
+}
+
+static bool RenderHighResolutionEyeOverlay(
+    CVehicle* vehicle,
+    const LedPlacement& placement,
+    const LedEffectConfig& effect,
+    uint32_t timeMs,
+    const EyeOverlayState& state,
+    EyeGpuTexturePair& textures,
+    float alphaCoverage,
+    EffectTransitionMode transitionMode,
+    EffectTransitionDirection transitionDirection,
+    float transitionProgress,
+    bool incomingTransition,
+    uint32_t transitionSeed
+) {
+    if (vehicle == nullptr || textures.iris == nullptr || textures.pupil == nullptr)
+        return false;
+    CMatrix* matrix = vehicle->GetMatrix();
+    if (matrix == nullptr)
+        return false;
+
+    const LedTransform& t = placement.transform;
+    const float width = t.width * t.stretchX;
+    const float height = t.height * t.stretchY;
+    const float eyeHalfWidth = width * 0.22f;
+    const float eyeHalfHeight = height * 0.43f;
+    const float eyeCenterZ = t.z;
+    const float irisMoveX = state.gazeX * eyeHalfWidth * 0.68f * 0.34f;
+    const float irisMoveZ = state.gazeY * eyeHalfHeight * 0.68f * 0.34f;
+    const float pupilMoveX = state.gazeX * eyeHalfWidth * 0.34f;
+    const float pupilMoveZ = state.gazeY * eyeHalfHeight * 0.34f;
+
+    bool rendered = false;
+    for (uint32_t eye = 0; eye < 2; ++eye) {
+        float blink = state.blinkAmount;
+        if (state.motion == EyeMotion::Wink) {
+            const float winkPhase = std::fmod(
+                static_cast<float>(timeMs) * std::max(0.05f, effect.speed), 840.0f);
+            const bool thisEyeCloses = (eye == 0u && winkPhase < 420.0f) ||
+                (eye == 1u && winkPhase >= 420.0f);
+            if (thisEyeCloses) {
+                const float phase = eye == 0u ? winkPhase : winkPhase - 420.0f;
+                blink = std::max(blink, EyeBlinkEnvelope(phase, 420.0f));
+            }
+        }
+        const float blinkScale = std::max(0.035f, 1.0f - blink * 0.96f);
+        const float centerX = t.x + (eye == 0u ? -width * 0.25f : width * 0.25f);
+        float transition = 1.0f;
+        if (transitionProgress < 1.0f) {
+            const float nx = (eye == 0u ? 0.25f : 0.75f);
+            transition = TransitionEngine::EvaluateIncoming(
+                transitionMode, transitionDirection, transitionProgress,
+                nx, 0.5f, static_cast<uint16_t>(eye == 0u ? 0u : effect.matrix.columns / 2u),
+                static_cast<uint16_t>(effect.matrix.rows / 2u),
+                effect.matrix.columns, effect.matrix.rows, transitionSeed);
+            if (!incomingTransition) transition = 1.0f - transition;
+        }
+        const uint8_t alpha = ClampColor(effect.opacity * 255.0f *
+            TransitionEngine::Clamp01(alphaCoverage * transition));
+        const float irisOffsetX = state.irisOffsetX * eyeHalfWidth * 0.25f;
+        const float irisOffsetZ = -state.irisOffsetY * eyeHalfHeight * 0.25f;
+        const float pupilOffsetX = irisOffsetX + state.pupilOffsetX * eyeHalfWidth * 0.25f;
+        const float pupilOffsetZ = irisOffsetZ - state.pupilOffsetY * eyeHalfHeight * 0.25f;
+
+        rendered |= DrawEyeTextureQuad(
+            textures.iris, t, matrix,
+            centerX + irisMoveX + irisOffsetX,
+            eyeCenterZ - irisMoveZ + irisOffsetZ,
+            eyeHalfWidth * state.irisScaleX,
+            eyeHalfHeight * state.irisScaleY * blinkScale,
+            effect.eyeIrisRed, effect.eyeIrisGreen, effect.eyeIrisBlue,
+            alpha, effect.blendMode);
+        rendered |= DrawEyeTextureQuad(
+            textures.pupil, t, matrix,
+            centerX + pupilMoveX + pupilOffsetX,
+            eyeCenterZ - pupilMoveZ + pupilOffsetZ,
+            eyeHalfWidth * state.pupilScaleX,
+            eyeHalfHeight * state.pupilScaleY * blinkScale,
+            effect.eyePupilRed, effect.eyePupilGreen, effect.eyePupilBlue,
+            alpha, effect.blendMode);
+    }
     return rendered;
 }
 
