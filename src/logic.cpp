@@ -632,9 +632,6 @@ static void RenderEditor() {
     nativeLightsChanged |= ImGui::Checkbox("RGB Taillights", &profile->nativeLights.rgbTaillightsEnabled);
     nativeLightsChanged |= ImGui::Checkbox("RGB Interior", &profile->nativeLights.rgbInteriorEnabled);
     if (profile->nativeLights.rgbHeadlightsEnabled || profile->nativeLights.rgbTaillightsEnabled || profile->nativeLights.rgbInteriorEnabled) {
-        nativeLightsChanged |= ImGui::Checkbox(
-            "Vehicle Front Uses +Y Axis", &profile->nativeLights.frontAxisPositive);
-        ImGui::TextWrapped("Frame names containing head/front or tail/rear/back take priority. This axis setting is used only when a model has generic lamp names.");
         static const char* nativeRgbColorNames[] = { "Solid Colour", "Rainbow" };
         static const char* nativeRgbDirectionNames[] = {
             "Left to Right", "Right to Left", "Top to Bottom", "Bottom to Top",
