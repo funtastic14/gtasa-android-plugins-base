@@ -72,17 +72,17 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::OrbitRing,
             LedMotionPattern::MeteorShower, LedMotionPattern::CometChase,
             LedMotionPattern::KnightScanner, LedMotionPattern::Heartbeat,
-            LedMotionPattern::AuroraFlow, LedMotionPattern::Sparkle,
+            LedMotionPattern::AuroraFlow, LedMotionPattern::PrismPulse,
             LedMotionPattern::FlameFlicker, LedMotionPattern::Waterfall,
             LedMotionPattern::Vortex, LedMotionPattern::PoliceFlash,
-            LedMotionPattern::RotatingSquare, LedMotionPattern::CurvedSweep,
+            LedMotionPattern::OrbitingBeacons, LedMotionPattern::CurvedSweep,
             LedMotionPattern::SquareExpand, LedMotionPattern::SquareCollapse,
             LedMotionPattern::CircleExpand, LedMotionPattern::CircleCollapse,
-            LedMotionPattern::TriangleConverge, LedMotionPattern::TriangleOrbit,
+            LedMotionPattern::TriangleConverge, LedMotionPattern::CometOrbit,
             LedMotionPattern::RightToLeft, LedMotionPattern::EdgeToCenter,
             LedMotionPattern::ZoomOut, LedMotionPattern::Flow,
-            LedMotionPattern::MultiLineFlutter, LedMotionPattern::TriangleFanSweep,
-            LedMotionPattern::DiagonalXCross, LedMotionPattern::MultiAxisCenterBurst,
+            LedMotionPattern::MultiLineFlutter, LedMotionPattern::ChevronCascade,
+            LedMotionPattern::LadderSweep, LedMotionPattern::MultiAxisCenterBurst,
             LedMotionPattern::TripleMirrorWave, LedMotionPattern::SegmentedCenterExpand,
             LedMotionPattern::AccumulateLeftToRight, LedMotionPattern::AccumulateRightToLeft,
             LedMotionPattern::AccumulateCenterOut, LedMotionPattern::AccumulateEdgesToCenter,
@@ -469,14 +469,22 @@ inline float EvaluateMotionIntensity(
         return clamp01((0.18f + 0.42f * (0.5f + 0.5f * curtainA)
             + 0.40f * (0.5f + 0.5f * curtainB)) * verticalFade);
     }
-    case LedMotionPattern::Sparkle: {
-        // Deterministic twinkling stars; no random calls or per-frame allocation.
-        const float cellX = std::floor(x * 12.0f);
-        const float cellY = std::floor(y * 6.0f);
-        const float seed = fract(std::sin(cellX * 127.1f + cellY * 311.7f) * 43758.5453f);
-        const float twinkle = 0.5f + 0.5f * std::sin(wavePhase * (1.0f + seed * 3.0f) + seed * PI2);
-        const float gate = seed > 0.58f ? 1.0f : 0.0f;
-        return 0.025f + 0.975f * gate * std::pow(twinkle, 5.0f);
+    case LedMotionPattern::PrismPulse: {
+        // Three crisp diamond/prism frames expand in staggered pulses.
+        // The facets stay readable on compact 21x7-style LED panels.
+        const float prismRadius = (std::fabs(dx) + std::fabs(dy)) * 1.41421356f;
+        float result = 0.0f;
+        for (int layer = 0; layer < 3; ++layer) {
+            const float travel = fract(phase + layer / 3.0f);
+            const float target = 0.10f + travel * 0.88f;
+            const float edge = clamp01(1.0f -
+                std::fabs(prismRadius - target) * 13.0f);
+            const float innerFacet = clamp01(1.0f -
+                std::fabs((std::fabs(dx) * 0.72f + std::fabs(dy) * 1.28f) -
+                    target * 0.70f) * 15.0f);
+            result = std::max(result, std::max(edge, innerFacet * 0.62f));
+        }
+        return 0.018f + 0.982f * result;
     }
     case LedMotionPattern::FlameFlicker: {
         // Fast, irregular-looking flame tongues with a brighter lower edge.
@@ -511,17 +519,29 @@ inline float EvaluateMotionIntensity(
         const float block = (static_cast<int>(std::floor(x * 8.0f)) % 2 == 0) ? 1.0f : 0.58f;
         return activeSide ? pulse * block : 0.025f;
     }
-    case LedMotionPattern::RotatingSquare: {
-        // A rotating square perimeter with a brighter travelling corner highlight.
-        const float c = std::cos(wavePhase);
-        const float s = std::sin(wavePhase);
-        const float rx = (dx * c - dy * s) * 2.0f;
-        const float ry = (dx * s + dy * c) * 2.0f;
-        const float squareRadius = std::max(std::fabs(rx), std::fabs(ry));
-        const float frame = clamp01(1.0f - std::fabs(squareRadius - 0.72f) * 30.0f);
-        const float angle = std::atan2(ry, rx);
-        const float head = clamp01(1.0f - std::fabs(std::sin(angle * 2.0f - wavePhase * 1.4f)) * 5.0f);
-        return 0.025f + 0.975f * frame * (0.35f + 0.65f * head);
+    case LedMotionPattern::OrbitingBeacons: {
+        // Three independent beacon heads orbit the center on a shared ring.
+        // Each leaves a short luminous arc; no square outline is drawn.
+        const float pixelAngle = std::atan2(dy, dx);
+        float result = 0.0f;
+        const float orbitRadius = 0.34f;
+        const float pixelRadius = std::sqrt(dx * dx + dy * dy);
+        for (int beacon = 0; beacon < 3; ++beacon) {
+            const float headAngle = wavePhase + beacon * (PI2 / 3.0f);
+            const float headX = std::cos(headAngle) * orbitRadius;
+            const float headY = std::sin(headAngle) * orbitRadius;
+            const float headDx = dx - headX;
+            const float headDy = dy - headY;
+            const float headDistance = std::sqrt(headDx * headDx + headDy * headDy);
+            const float head = clamp01(1.0f - headDistance * 13.0f);
+            float behind = std::fmod(headAngle - pixelAngle + PI2, PI2);
+            const float arc = behind < 0.72f
+                ? (1.0f - behind / 0.72f) *
+                    clamp01(1.0f - std::fabs(pixelRadius - orbitRadius) * 13.0f)
+                : 0.0f;
+            result = std::max(result, std::max(head, arc * 0.72f));
+        }
+        return 0.018f + 0.982f * result;
     }
     case LedMotionPattern::CurvedSweep: {
         // A travelling curved front; the wave bends differently at each row.
@@ -590,35 +610,25 @@ inline float EvaluateMotionIntensity(
         }
         return 0.025f + 0.975f * result;
     }
-    case LedMotionPattern::TriangleOrbit: {
-        // A rotating equilateral triangle outline with three clean geometric sides.
-        const float angle = wavePhase;
-        const float c = std::cos(angle);
-        const float s = std::sin(angle);
-        const float vx[3] = {0.0f, -0.4330127f, 0.4330127f};
-        const float vy[3] = {-0.50f, 0.25f, 0.25f};
-        float px[3], py[3];
-        for (int i = 0; i < 3; ++i) {
-            px[i] = 0.5f + (vx[i] * c - vy[i] * s) * 0.92f;
-            py[i] = 0.5f + (vx[i] * s + vy[i] * c) * 0.92f;
-        }
-        float nearest = 1.0f;
-        for (int i = 0; i < 3; ++i) {
-            const int j = (i + 1) % 3;
-            const float ex = px[j] - px[i];
-            const float ey = py[j] - py[i];
-            const float wx = x - px[i];
-            const float wy = y - py[i];
-            const float length2 = ex * ex + ey * ey;
-            const float t = clamp01((wx * ex + wy * ey) / length2);
-            const float qx = px[i] + ex * t;
-            const float qy = py[i] + ey * t;
-            const float ddx = x - qx;
-            const float ddy = y - qy;
-            nearest = std::min(nearest, std::sqrt(ddx * ddx + ddy * ddy));
-        }
-        const float outline = clamp01(1.0f - nearest * 34.0f);
-        return 0.025f + 0.975f * outline;
+    case LedMotionPattern::CometOrbit: {
+        // One comet circles the canvas with a curved, fading tail.
+        const float headAngle = wavePhase;
+        const float orbitRadius = 0.36f;
+        const float headX = std::cos(headAngle) * orbitRadius;
+        const float headY = std::sin(headAngle) * orbitRadius * 0.88f;
+        const float headDx = dx - headX;
+        const float headDy = dy - headY;
+        const float headDistance = std::sqrt(headDx * headDx + headDy * headDy);
+        const float head = clamp01(1.0f - headDistance * 12.0f);
+        const float pixelAngle = std::atan2(dy / 0.88f, dx);
+        const float pixelRadius = std::sqrt(dx * dx +
+            (dy / 0.88f) * (dy / 0.88f));
+        const float behind = std::fmod(headAngle - pixelAngle + PI2, PI2);
+        const float tail = behind < 1.35f
+            ? (1.0f - behind / 1.35f) *
+                clamp01(1.0f - std::fabs(pixelRadius - orbitRadius) * 10.0f)
+            : 0.0f;
+        return 0.018f + 0.982f * std::max(head, tail * 0.82f);
     }
     case LedMotionPattern::MultiLineFlutter: {
         // Several staggered horizontal luminous ribbons flutter vertically.
@@ -629,23 +639,52 @@ inline float EvaluateMotionIntensity(
         const float shimmer = 0.72f + 0.28f * std::sin(x * PI2 * 2.0f - wavePhase + rowPhase);
         return 0.025f + 0.975f * ribbon * shimmer;
     }
-    case LedMotionPattern::TriangleFanSweep: {
-        // A triangular fan grows from the top apex toward a broad lower edge.
-        const float sweep = fract(phase);
-        const float halfWidth = 0.04f + y * 0.46f;
-        const float sideDistance = std::fabs(x - 0.5f);
-        const float inside = sideDistance <= halfWidth ? 1.0f : 0.0f;
-        const float front = clamp01(1.0f - std::fabs(y - sweep) * 16.0f);
-        const float edge = clamp01(1.0f - std::fabs(sideDistance - halfWidth) * 22.0f);
-        return 0.025f + 0.975f * std::max(front * inside, edge * (0.35f + 0.65f * front));
+    case LedMotionPattern::ChevronCascade: {
+        // Repeated V-shaped chevrons travel sideways in staggered row lanes.
+        const float lane = std::floor(y * 3.0f);
+        const float u = fract(x * 2.35f - phase * 2.35f + lane * 0.34f);
+        const float v = fract(y * 3.0f);
+        const auto segmentDistance = [](float px, float py,
+            float ax, float ay, float bx, float by) {
+            const float vx = bx - ax, vy = by - ay;
+            const float wx = px - ax, wy = py - ay;
+            const float length2 = vx * vx + vy * vy;
+            const float t = length2 > 0.0001f
+                ? std::max(0.0f, std::min(1.0f,
+                    (wx * vx + wy * vy) / length2)) : 0.0f;
+            const float qx = ax + vx * t, qy = ay + vy * t;
+            const float ex = px - qx, ey = py - qy;
+            return std::sqrt(ex * ex + ey * ey);
+        };
+        const float leftArm = segmentDistance(u, v, 0.08f, 0.18f, 0.50f, 0.82f);
+        const float rightArm = segmentDistance(u, v, 0.50f, 0.82f, 0.92f, 0.18f);
+        const float shape = clamp01(1.0f - std::min(leftArm, rightArm) * 15.0f);
+        const float pulse = 0.72f + 0.28f *
+            std::sin(wavePhase + lane * (PI2 / 3.0f));
+        return 0.018f + 0.982f * shape * pulse;
     }
-    case LedMotionPattern::DiagonalXCross: {
-        // Opposing diagonal fronts cross through the canvas center.
-        const float a = std::fabs((x + y) - (0.35f + phase * 1.3f));
-        const float b = std::fabs((x - y) - (-0.65f + phase * 1.3f));
-        const float frontA = clamp01(1.0f - a * 13.0f);
-        const float frontB = clamp01(1.0f - b * 13.0f);
-        return 0.025f + 0.975f * std::max(frontA, frontB);
+    case LedMotionPattern::LadderSweep: {
+        // Two dim rails frame horizontal rungs; a bright segment sweeps
+        // along each rung, reversing direction on alternating rows.
+        const uint16_t rungCount = std::max<uint16_t>(2u,
+            std::min<uint16_t>(7u, rows));
+        const uint16_t rung = static_cast<uint16_t>(std::min<float>(
+            rungCount - 1u, std::floor(y * rungCount)));
+        const float rungY = (static_cast<float>(rung) + 0.5f) /
+            static_cast<float>(rungCount);
+        const float rungLine = clamp01(1.0f -
+            std::fabs(y - rungY) * static_cast<float>(rungCount) * 2.0f);
+        const float railLeft = clamp01(1.0f - std::fabs(x - 0.12f) *
+            std::max<float>(8.0f, columns * 0.9f));
+        const float railRight = clamp01(1.0f - std::fabs(x - 0.88f) *
+            std::max<float>(8.0f, columns * 0.9f));
+        const float travel = (rung & 1u) ? 1.0f - phase : phase;
+        const float headX = 0.12f + travel * 0.76f;
+        const float head = clamp01(1.0f -
+            std::fabs(x - headX) * std::max<float>(8.0f, columns * 0.95f));
+        const float segment = rungLine * head;
+        const float rails = std::max(railLeft, railRight) * 0.42f;
+        return 0.018f + 0.982f * std::max(rails, segment);
     }
     case LedMotionPattern::MultiAxisCenterBurst: {
         // A square center core emits simultaneous horizontal and vertical rays.
