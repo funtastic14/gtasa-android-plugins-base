@@ -513,6 +513,7 @@ struct EyeGpuTexturePair {
     std::string name;
     RwRaster* iris = nullptr;
     RwRaster* pupil = nullptr;
+    RwRaster* eyebrows = nullptr;
     uint16_t width = 0;
     uint16_t height = 0;
 };
@@ -523,6 +524,7 @@ static uint32_t g_nextEyeGpuPair = 0;
 static void DestroyEyeGpuPair(EyeGpuTexturePair& pair) {
     if (pair.iris != nullptr) RwRasterDestroy(pair.iris);
     if (pair.pupil != nullptr) RwRasterDestroy(pair.pupil);
+    if (pair.eyebrows != nullptr) RwRasterDestroy(pair.eyebrows);
     pair = EyeGpuTexturePair();
 }
 
@@ -607,6 +609,16 @@ static EyeGpuTexturePair* GetEyeGpuPair(const std::string& pairName) {
     slot.name = pairName;
     slot.iris = irisRaster;
     slot.pupil = pupilRaster;
+    std::string eyebrowPng;
+    if (ProfileStorage::LoadEyeBrowsPng(eyebrowPng)) {
+        int eyebrowWidth = 0, eyebrowHeight = 0;
+        slot.eyebrows = CreateEyeRaster(eyebrowPng, eyebrowWidth, eyebrowHeight);
+        if (slot.eyebrows != nullptr &&
+            (eyebrowWidth < 2 || eyebrowHeight < 2 || (eyebrowWidth % 2) != 0)) {
+            RwRasterDestroy(slot.eyebrows);
+            slot.eyebrows = nullptr;
+        }
+    }
     slot.width = static_cast<uint16_t>(irisWidth);
     slot.height = static_cast<uint16_t>(irisHeight);
     return &slot;
@@ -870,6 +882,59 @@ static bool DrawProceduralEyelids(
     return rendered;
 }
 
+static bool DrawEyeBrowTexture(
+    RwRaster* raster,
+    const LedTransform& transform,
+    CMatrix* vehicleMatrix,
+    float centerX,
+    float centerZ,
+    float halfWidth,
+    float halfHeight,
+    float rotationRadians,
+    float uvLeft,
+    float uvRight,
+    uint8_t alpha,
+    LedLayerBlendMode blendMode
+) {
+    if (raster == nullptr || vehicleMatrix == nullptr || alpha == 0u ||
+        halfWidth <= 0.0001f || halfHeight <= 0.0001f)
+        return false;
+    const float cs = std::cos(rotationRadians);
+    const float sn = std::sin(rotationRadians);
+    const float dx[4] = {-halfWidth, halfWidth, halfWidth, -halfWidth};
+    const float dz[4] = { halfHeight, halfHeight, -halfHeight, -halfHeight};
+    const float u[4] = {uvLeft, uvRight, uvRight, uvLeft};
+    const float v[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+    RwIm3DVertex vertices[4];
+    const float y = transform.y + 0.006f;
+    for (uint32_t i = 0; i < 4u; ++i) {
+        const float x = centerX + dx[i] * cs + dz[i] * sn;
+        const float z = centerZ - dx[i] * sn + dz[i] * cs;
+        SetVertex(vertices[i],
+            TransformPlacementPoint(CVector(x, y, z), transform, vehicleMatrix),
+            255, 255, 255, alpha);
+        vertices[i].u = u[i];
+        vertices[i].v = v[i];
+    }
+    const RwImVertexIndex indices[6] = {0, 1, 2, 0, 2, 3};
+    RenderStateGuard stateGuard(blendMode, true);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, raster);
+    RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, reinterpret_cast<void*>(rwFILTERLINEAR));
+    RwRenderStateSet(rwRENDERSTATETEXTUREADDRESSU, reinterpret_cast<void*>(rwTEXTUREADDRESSCLAMP));
+    RwRenderStateSet(rwRENDERSTATETEXTUREADDRESSV, reinterpret_cast<void*>(rwTEXTUREADDRESSCLAMP));
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, reinterpret_cast<void*>(1));
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(1));
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(0));
+    RwRenderStateSet(rwRENDERSTATECULLMODE, reinterpret_cast<void*>(rwCULLMODECULLNONE));
+    if (RwIm3DTransform(vertices, 4u, nullptr,
+            rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA | rwIM3D_VERTEXUV) == nullptr)
+        return false;
+    const bool rendered = RwIm3DRenderIndexedPrimitive(
+        rwPRIMTYPETRILIST, indices, 6u);
+    RwIm3DEnd();
+    return rendered;
+}
+
 static bool RenderHighResolutionEyeOverlay(
     CVehicle* vehicle,
     const LedPlacement& placement,
@@ -964,6 +1029,46 @@ static bool RenderHighResolutionEyeOverlay(
             state.eyeShape, blink,
             effect.eyeClosedRed, effect.eyeClosedGreen, effect.eyeClosedBlue,
             effect.blendMode);
+    }
+
+    // A single side-by-side PNG supplies both brows. Each half is drawn over
+    // its corresponding eye and receives independent raise/tilt animation.
+    if (effect.eyeEyebrowsEnabled && textures.eyebrows != nullptr) {
+        const float eyebrowAlpha = ClampColor(
+            std::min(1.0f, effect.brightness) * effect.opacity *
+            255.0f * TransitionEngine::Clamp01(alphaCoverage));
+        for (uint32_t eye = 0; eye < 2u; ++eye) {
+            const bool leftEye = eye == 0u;
+            float raise = leftEye ? effect.eyeEyebrowLeftRaise
+                                  : effect.eyeEyebrowRightRaise;
+            float tilt = leftEye ? effect.eyeEyebrowLeftTilt
+                                 : effect.eyeEyebrowRightTilt;
+            raise -= state.gazeY * 0.06f;
+            if (effect.eyeEyebrowAutoMotion) {
+                const float phase = static_cast<float>(timeMs) *
+                    std::max(0.05f, effect.eyeEyebrowSpeed) * 0.0015f +
+                    (leftEye ? 0.0f : 3.14159265358979323846f);
+                raise += std::sin(phase) * 0.10f;
+                tilt += std::cos(phase) * 10.0f;
+            }
+            if (state.motion == EyeMotion::Wink) {
+                const float winkPhase = std::fmod(
+                    static_cast<float>(timeMs) *
+                    std::max(0.05f, effect.speed), 840.0f);
+                const bool thisEyeWinks = (leftEye && winkPhase < 420.0f) ||
+                    (!leftEye && winkPhase >= 420.0f);
+                if (thisEyeWinks) raise += 0.08f;
+            }
+            const float browCenterX = t.x +
+                (leftEye ? -width * 0.25f : width * 0.25f);
+            const float browCenterZ = eyeCenterZ + eyeHalfHeight * (1.12f + raise * 0.35f);
+            rendered |= DrawEyeBrowTexture(
+                textures.eyebrows, t, matrix, browCenterX, browCenterZ,
+                eyeHalfWidth * 0.78f, eyeHalfHeight * 0.20f,
+                tilt * 0.01745329251994329577f,
+                leftEye ? 0.0f : 0.5f, leftEye ? 0.5f : 1.0f,
+                eyebrowAlpha, effect.blendMode);
+        }
     }
     return rendered;
 }
