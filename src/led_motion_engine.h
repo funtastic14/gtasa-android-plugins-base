@@ -795,6 +795,11 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::PendulumArc: {
         // One suspended beam swings from a fixed lower pivot; unlike Windmill,
         // it has one arm and reverses at the ends of its arc.
+        if (rows <= 1u) {
+            const float headX = 0.5f + 0.43f * std::sin(wavePhase);
+            const float d = std::fabs(x - headX);
+            return 0.018f + 0.982f * clamp01(1.0f - d * std::max<float>(12.0f, columns * 0.8f));
+        }
         const float swing = std::sin(wavePhase);
         const float angle = swing * 1.02f;
         const float endX = 0.5f + std::sin(angle) * 0.72f;
@@ -812,6 +817,12 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::DnaHelix: {
         // Two interwoven rails with discrete cross-links form a moving DNA ladder.
+        if (rows <= 1u) {
+            const float strandA = 0.5f + 0.5f * std::sin(x * PI2 * 2.0f - wavePhase);
+            const float strandB = 0.5f + 0.5f * std::sin(x * PI2 * 2.0f + wavePhase + PI2 * 0.5f);
+            const float links = 0.5f + 0.5f * std::sin(x * PI2 * 8.0f);
+            return 0.018f + 0.982f * clamp01(std::max(strandA, strandB) * (0.72f + 0.28f * links));
+        }
         const float turns = 2.0f;
         const float angle = x * turns * PI2 - wavePhase;
         const float railA = 0.5f + 0.31f * std::sin(angle);
@@ -829,6 +840,12 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::PerimeterCircuit: {
         // A pulse runs around a rectangular border track, not a circular orbit.
+        if (rows <= 1u) {
+            const float behind = fract(phase - x);
+            const float head = clamp01(1.0f - behind * 15.0f);
+            const float tail = behind < 0.32f ? (1.0f - behind / 0.32f) * 0.62f : 0.0f;
+            return 0.018f + 0.982f * std::max(head, tail);
+        }
         const float top = y;
         const float right = 1.0f - x;
         const float bottom = 1.0f - y;
@@ -894,7 +911,8 @@ inline float EvaluateMotionIntensity(
         // A compact point follows a repeated ballistic arc and flashes on impact.
         const float t = phase < 0.5f ? phase * 2.0f : (1.0f - phase) * 2.0f;
         const float ballX = 0.08f + 0.84f * t;
-        const float ballY = 0.88f - 0.72f * (4.0f * t * (1.0f - t));
+        const float ballY = rows <= 1u ? 0.5f :
+            0.88f - 0.72f * (4.0f * t * (1.0f - t));
         const float ddx = (x - ballX) * aspectScaleX;
         const float ddy = (y - ballY) * aspectScaleY;
         const float distance = std::sqrt(ddx * ddx + ddy * ddy);
