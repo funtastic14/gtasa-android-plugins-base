@@ -1962,6 +1962,12 @@ static uint32_t RenderNativeLightsBatched(
 } // namespace
 
 
+void ProfileRenderer::InvalidateEyeTextureCache() {
+    for (EyeGpuTexturePair& pair : g_eyeGpuPairs)
+        DestroyEyeGpuPair(pair);
+    g_nextEyeGpuPair = 0;
+}
+
 uint32_t ProfileRenderer::RenderNativeLights(
     CVehicle* vehicle,
     const VehicleProfile& profile,
