@@ -666,7 +666,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::LadderSweep: {
         // Two dim rails frame horizontal rungs; a bright segment sweeps
         // along each rung, reversing direction on alternating rows.
-        const uint16_t rungCount = std::max<uint16_t>(2u,
+        const uint16_t rungCount = std::max<uint16_t>(1u,
             std::min<uint16_t>(7u, rows));
         const uint16_t rung = static_cast<uint16_t>(std::min<float>(
             rungCount - 1u, std::floor(y * rungCount)));
