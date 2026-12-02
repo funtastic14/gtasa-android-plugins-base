@@ -2062,7 +2062,8 @@ bool MatrixAnimationEngine::EvaluatePixel(
             ? previousEyeTexture->textureName : effect.textureName;
     // A configured but missing/invalid image must not disable procedural
     // iris, pupil and lid rendering. Once decoded, the custom art takes over.
-    const bool hasCustomEyeTexture = IsCustomTextureReady(activeEyeTextureName, activeEyeTexture != nullptr);
+    const bool hasCustomEyeTexture = highResolutionEyeOverlay ||
+        IsCustomTextureReady(activeEyeTextureName, activeEyeTexture != nullptr);
 
     uint8_t red = pixel->red;
     uint8_t green = pixel->green;
@@ -2168,7 +2169,8 @@ bool MatrixAnimationEngine::EvaluatePixel(
             eyeBlinkAmount = blinkAmount;
 
             if (insideEye) {
-                if (blinkAmount > 0.01f && !hasCustomEyeTexture) {
+                if (blinkAmount > 0.01f &&
+                    (!hasCustomEyeTexture || highResolutionEyeOverlay)) {
                     // Procedural eyelid closes to a narrow slit. Custom art
                     // instead uses vertical UV compression in ApplyCustomTexture.
                     intensity = std::fabs(dy) < (0.025f + 0.08f * (1.0f - blinkAmount))
