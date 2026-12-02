@@ -9,6 +9,7 @@ namespace VLS {
 
 struct EyeOverlayState {
     std::string textureName;
+    EyeShape eyeShape = EyeShape::Original;
     EyeMotion motion = EyeMotion::Idle;
     float gazeX = 0.0f;
     float gazeY = 0.0f;
