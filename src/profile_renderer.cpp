@@ -1159,6 +1159,10 @@ static uint32_t RenderNativeLightsBatched(
     NativeLightRenderStats* stats
 ) {
     const auto& dedicatedNodes = VehicleGeometryReader::GetDedicatedRgbNodes();
+    if (!VehicleGeometryReader::RefreshDedicatedRgbMeshTransforms(vehicle)) {
+        if (stats != nullptr) ++stats->missingVehicleMatrix;
+        return 0;
+    }
     if (stats != nullptr)
         stats->dedicatedNodeCount = static_cast<uint32_t>(dedicatedNodes.size());
     if (vehicle == nullptr || meshes.empty() ||
