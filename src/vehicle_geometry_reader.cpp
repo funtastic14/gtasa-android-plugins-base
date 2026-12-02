@@ -110,6 +110,9 @@ struct ScanContext {
     std::vector<AtomicMesh>* meshes = nullptr;
     uint32_t geometryIndex = 0;
     bool limitExceeded = false;
+    // Dedicated RGB extraction visits only explicitly named atomics, so it
+    // may safely address nodes beyond the general vehicle-scan index ceiling.
+    bool allowAtomicIndexBeyondLimit = false;
 };
 
 struct FrameScanContext {
@@ -385,7 +388,8 @@ static RpAtomic* ScanAtomic(RpAtomic* atomic, void* data) {
     if (context->limitExceeded)
         return nullptr;
 
-    if (stats.atomicCount >= MAX_SCAN_ATOMIC_COUNT) {
+    if (stats.atomicCount >= MAX_SCAN_ATOMIC_COUNT &&
+        !context->allowAtomicIndexBeyondLimit) {
         context->limitExceeded = true;
         return nullptr;
     }
@@ -702,6 +706,10 @@ static RpAtomic* ScanDedicatedRgbMeshAtomic(RpAtomic* atomic, void* data) {
     // Preserve the source DFF atomic index because the renderer joins this
     // small mesh cache against the exact-node metadata collected above.
     context->scan.stats->atomicCount = index;
+    // This is a filtered extraction of an already matched named RGB node,
+    // not a vehicle-wide scan. Do not reject it solely because its source
+    // atomic appears after the generic scanner's first 256 entries.
+    context->scan.allowAtomicIndexBeyondLimit = true;
     const size_t previousMeshCount = context->scan.meshes->size();
     const size_t previousDetailCount = context->scan.details->size();
     ScanAtomic(atomic, &context->scan);
