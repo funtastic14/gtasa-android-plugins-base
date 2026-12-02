@@ -989,6 +989,10 @@ static bool ReadEffect(
     if (!ReadOptionalFloat(value, "eyeEyebrowSpeed", effect.eyeEyebrowSpeed) ||
         !ReadOptionalFloat(value, "eyeEyebrowWidthScale", effect.eyeEyebrowWidthScale) ||
         !ReadOptionalFloat(value, "eyeEyebrowHeightScale", effect.eyeEyebrowHeightScale) ||
+        !ReadOptionalFloat(value, "eyeEyebrowLeftOffsetX", effect.eyeEyebrowLeftOffsetX) ||
+        !ReadOptionalFloat(value, "eyeEyebrowRightOffsetX", effect.eyeEyebrowRightOffsetX) ||
+        !ReadOptionalFloat(value, "eyeEyebrowLeftOffsetZ", effect.eyeEyebrowLeftOffsetZ) ||
+        !ReadOptionalFloat(value, "eyeEyebrowRightOffsetZ", effect.eyeEyebrowRightOffsetZ) ||
         !ReadOptionalFloat(value, "eyeEyebrowLeftRaise", effect.eyeEyebrowLeftRaise) ||
         !ReadOptionalFloat(value, "eyeEyebrowRightRaise", effect.eyeEyebrowRightRaise) ||
         !ReadOptionalFloat(value, "eyeEyebrowLeftTilt", effect.eyeEyebrowLeftTilt) ||
@@ -996,13 +1000,21 @@ static bool ReadEffect(
         !std::isfinite(effect.eyeEyebrowSpeed) ||
         !std::isfinite(effect.eyeEyebrowWidthScale) ||
         !std::isfinite(effect.eyeEyebrowHeightScale) ||
+        !std::isfinite(effect.eyeEyebrowLeftOffsetX) ||
+        !std::isfinite(effect.eyeEyebrowRightOffsetX) ||
+        !std::isfinite(effect.eyeEyebrowLeftOffsetZ) ||
+        !std::isfinite(effect.eyeEyebrowRightOffsetZ) ||
         !std::isfinite(effect.eyeEyebrowLeftRaise) ||
         !std::isfinite(effect.eyeEyebrowRightRaise) ||
         !std::isfinite(effect.eyeEyebrowLeftTilt) ||
         !std::isfinite(effect.eyeEyebrowRightTilt) ||
         effect.eyeEyebrowSpeed < 0.1f || effect.eyeEyebrowSpeed > 4.0f ||
-        effect.eyeEyebrowWidthScale < 0.5f || effect.eyeEyebrowWidthScale > 3.0f ||
-        effect.eyeEyebrowHeightScale < 0.5f || effect.eyeEyebrowHeightScale > 3.0f ||
+        effect.eyeEyebrowWidthScale < 0.25f || effect.eyeEyebrowWidthScale > 4.0f ||
+        effect.eyeEyebrowHeightScale < 0.5f || effect.eyeEyebrowHeightScale > 6.0f ||
+        effect.eyeEyebrowLeftOffsetX < -1.0f || effect.eyeEyebrowLeftOffsetX > 1.0f ||
+        effect.eyeEyebrowRightOffsetX < -1.0f || effect.eyeEyebrowRightOffsetX > 1.0f ||
+        effect.eyeEyebrowLeftOffsetZ < -1.0f || effect.eyeEyebrowLeftOffsetZ > 1.0f ||
+        effect.eyeEyebrowRightOffsetZ < -1.0f || effect.eyeEyebrowRightOffsetZ > 1.0f ||
         effect.eyeEyebrowLeftRaise < -1.0f || effect.eyeEyebrowLeftRaise > 1.0f ||
         effect.eyeEyebrowRightRaise < -1.0f || effect.eyeEyebrowRightRaise > 1.0f ||
         effect.eyeEyebrowLeftTilt < -45.0f || effect.eyeEyebrowLeftTilt > 45.0f ||
@@ -1840,6 +1852,14 @@ static bool AppendEffect(
     if (!AppendFloat(output, effect.eyeEyebrowWidthScale)) return false;
     output += ",\"eyeEyebrowHeightScale\":";
     if (!AppendFloat(output, effect.eyeEyebrowHeightScale)) return false;
+    output += ",\"eyeEyebrowLeftOffsetX\":";
+    if (!AppendFloat(output, effect.eyeEyebrowLeftOffsetX)) return false;
+    output += ",\"eyeEyebrowRightOffsetX\":";
+    if (!AppendFloat(output, effect.eyeEyebrowRightOffsetX)) return false;
+    output += ",\"eyeEyebrowLeftOffsetZ\":";
+    if (!AppendFloat(output, effect.eyeEyebrowLeftOffsetZ)) return false;
+    output += ",\"eyeEyebrowRightOffsetZ\":";
+    if (!AppendFloat(output, effect.eyeEyebrowRightOffsetZ)) return false;
     output += ",\"eyeEyebrowLeftRaise\":";
     if (!AppendFloat(output, effect.eyeEyebrowLeftRaise)) return false;
     output += ",\"eyeEyebrowRightRaise\":";

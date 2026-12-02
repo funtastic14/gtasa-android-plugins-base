@@ -1544,8 +1544,13 @@ static void RenderEditor() {
         }
         if (!eyebrowPngStatus.empty())
             ImGui::TextWrapped("%s", eyebrowPngStatus.c_str());
-        changed |= ImGui::SliderFloat("Eyebrow Width", &effect.eyeEyebrowWidthScale, 0.5f, 3.0f, "%.2fx");
-        changed |= ImGui::SliderFloat("Eyebrow Thickness", &effect.eyeEyebrowHeightScale, 0.5f, 3.0f, "%.2fx");
+        ImGui::TextWrapped("PNG alpha bounds are trimmed separately for each eyebrow. Position X/Z below is independent of eye gaze and uses the LED canvas as its reference.");
+        changed |= ImGui::SliderFloat("Eyebrow Width", &effect.eyeEyebrowWidthScale, 0.25f, 4.0f, "%.2fx");
+        changed |= ImGui::SliderFloat("Eyebrow Thickness", &effect.eyeEyebrowHeightScale, 0.5f, 6.0f, "%.2fx");
+        changed |= ImGui::SliderFloat("Left Eyebrow X Position", &effect.eyeEyebrowLeftOffsetX, -1.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Left Eyebrow Z Position", &effect.eyeEyebrowLeftOffsetZ, -1.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Right Eyebrow X Position", &effect.eyeEyebrowRightOffsetX, -1.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Right Eyebrow Z Position", &effect.eyeEyebrowRightOffsetZ, -1.0f, 1.0f);
         changed |= ImGui::SliderFloat("Left Eyebrow Raise", &effect.eyeEyebrowLeftRaise, -1.0f, 1.0f);
         changed |= ImGui::SliderFloat("Right Eyebrow Raise", &effect.eyeEyebrowRightRaise, -1.0f, 1.0f);
         changed |= ImGui::SliderFloat("Left Eyebrow Tilt", &effect.eyeEyebrowLeftTilt, -45.0f, 45.0f);

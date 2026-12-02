@@ -417,9 +417,14 @@ struct LedEffectConfig {
     bool eyeEyebrowsEnabled = false;
     bool eyeEyebrowAutoMotion = false;
     float eyeEyebrowSpeed = 1.0f;
-    // Independent geometry multipliers; defaults make the brows clearly visible.
+    // Size controls apply to visible alpha-trimmed artwork, not transparent PNG margins.
     float eyeEyebrowWidthScale = 1.15f;
-    float eyeEyebrowHeightScale = 2.0f;
+    float eyeEyebrowHeightScale = 2.5f;
+    // Independent offsets are relative to the parent LED canvas, not eye gaze/eye centers.
+    float eyeEyebrowLeftOffsetX = 0.0f;
+    float eyeEyebrowRightOffsetX = 0.0f;
+    float eyeEyebrowLeftOffsetZ = 0.0f;
+    float eyeEyebrowRightOffsetZ = 0.0f;
     float eyeEyebrowLeftRaise = 0.0f;
     float eyeEyebrowRightRaise = 0.0f;
     float eyeEyebrowLeftTilt = 0.0f;
