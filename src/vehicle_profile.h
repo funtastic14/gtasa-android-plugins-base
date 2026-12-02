@@ -413,6 +413,15 @@ struct LedEffectConfig {
     bool eyeIrisRotationOppositeEyes = false;
     float eyeIrisRotationSpeed = 90.0f; // degrees per second
 
+    // One transparent PNG contains both eyebrows side-by-side.
+    bool eyeEyebrowsEnabled = false;
+    bool eyeEyebrowAutoMotion = false;
+    float eyeEyebrowSpeed = 1.0f;
+    float eyeEyebrowLeftRaise = 0.0f;
+    float eyeEyebrowRightRaise = 0.0f;
+    float eyeEyebrowLeftTilt = 0.0f;
+    float eyeEyebrowRightTilt = 0.0f;
+
 
     // Multiple authored eye artworks. This controller changes designs only;
     // gaze, blink and other eye motion remain on their own timeline.
