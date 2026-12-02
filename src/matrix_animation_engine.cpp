@@ -1450,7 +1450,7 @@ void ApplyCustomTexture(
         const size_t tintIndex = static_cast<size_t>(tintY) * entry->width + tintX;
         const bool tintPupil = !entry->pupilLayerMask.empty() &&
             entry->pupilLayerMask[tintIndex] > 0u;
-        if (!entry->irisPupilPairOnly && entry->irisLayerMask[tintIndex] > 0u) {
+        if (entry->irisLayerMask[tintIndex] > 0u) {
             const uint8_t tr = tintPupil ? effect.eyePupilRed : effect.eyeIrisRed;
             const uint8_t tg = tintPupil ? effect.eyePupilGreen : effect.eyeIrisGreen;
             const uint8_t tb = tintPupil ? effect.eyePupilBlue : effect.eyeIrisBlue;
