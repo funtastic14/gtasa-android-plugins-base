@@ -1070,7 +1070,8 @@ static bool RenderHighResolutionEyeOverlay(
             const float browCenterZ = eyeCenterZ + eyeHalfHeight * (1.12f + raise * 0.35f);
             rendered |= DrawEyeBrowTexture(
                 textures.eyebrows, t, matrix, browCenterX, browCenterZ,
-                eyeHalfWidth * 0.78f, eyeHalfHeight * 0.20f,
+                eyeHalfWidth * 0.90f * std::max(0.5f, std::min(3.0f, effect.eyeEyebrowWidthScale)),
+                eyeHalfHeight * 0.40f * std::max(0.5f, std::min(3.0f, effect.eyeEyebrowHeightScale)),
                 tilt * 0.01745329251994329577f,
                 leftEye ? 0.0f : 0.5f, leftEye ? 0.5f : 1.0f,
                 eyebrowAlpha, effect.blendMode);
