@@ -630,29 +630,83 @@ static bool DrawEyeTextureQuad(
     uint8_t tintGreen,
     uint8_t tintBlue,
     uint8_t alpha,
-    LedLayerBlendMode blendMode
+    LedLayerBlendMode blendMode,
+    EyeShape eyeShape
 ) {
     if (raster == nullptr || vehicleMatrix == nullptr ||
         halfWidth <= 0.0001f || halfHeight <= 0.0001f || alpha == 0u)
         return false;
 
+    // The high-resolution PNG is still mapped over its complete canvas, but
+    // the GPU mesh is alpha-masked to the same silhouette used by the
+    // procedural eye. This prevents iris/pupil artwork escaping sleepy and
+    // half-circle apertures without shrinking or distorting the source PNG.
+    constexpr uint32_t GRID = 64u;
+    constexpr uint32_t SIDE = GRID + 1u;
+    static std::vector<RwIm3DVertex> vertices;
+    static std::vector<RwImVertexIndex> indices;
+    vertices.resize(SIDE * SIDE);
+    indices.clear();
+    indices.reserve(GRID * GRID * 6u);
+
     const float y = transform.y + 0.004f;
-    const CVector local[4] = {
-        CVector(centerX - halfWidth, y, centerZ + halfHeight),
-        CVector(centerX + halfWidth, y, centerZ + halfHeight),
-        CVector(centerX + halfWidth, y, centerZ - halfHeight),
-        CVector(centerX - halfWidth, y, centerZ - halfHeight)
-    };
-    const float uv[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f},
-                            {1.0f, 1.0f}, {0.0f, 1.0f}};
-    RwIm3DVertex vertices[4];
-    for (uint32_t i = 0; i < 4; ++i) {
-        SetVertex(vertices[i], TransformPlacementPoint(local[i], transform, vehicleMatrix),
-            tintRed, tintGreen, tintBlue, alpha);
-        vertices[i].u = uv[i][0];
-        vertices[i].v = uv[i][1];
+    for (uint32_t row = 0; row <= GRID; ++row) {
+        const float v = static_cast<float>(row) / GRID;
+        const float dy = 1.0f - 2.0f * v;
+        for (uint32_t column = 0; column <= GRID; ++column) {
+            const float u = static_cast<float>(column) / GRID;
+            const float dx = 2.0f * u - 1.0f;
+            const float absX = std::fabs(dx);
+            const float radialMargin = 1.0f - std::sqrt(dx * dx + dy * dy);
+            float shapeMargin = radialMargin;
+            switch (eyeShape) {
+            case EyeShape::Sleepy:
+                shapeMargin = std::min(radialMargin,
+                    dy - (-0.18f + 0.30f * absX));
+                break;
+            case EyeShape::HalfCircle:
+                shapeMargin = std::min(radialMargin, dy + 0.02f);
+                break;
+            case EyeShape::Angry:
+                shapeMargin = std::min(radialMargin,
+                    std::min(dy - (-0.88f + 0.48f * absX),
+                             (0.98f - 0.12f * absX) - dy));
+                break;
+            case EyeShape::Original:
+                shapeMargin = std::min(radialMargin,
+                    (1.04f - 0.12f * absX) - std::fabs(dy));
+                break;
+            case EyeShape::Round:
+            default:
+                break;
+            }
+            // A narrow smooth edge avoids a harsh polygon staircase while
+            // keeping the silhouette tightly aligned with the eye aperture.
+            const float edge = std::max(0.0f,
+                std::min(1.0f, 0.5f + shapeMargin * 32.0f));
+            const uint8_t vertexAlpha = ClampColor(alpha * edge);
+            const uint32_t index = row * SIDE + column;
+            SetVertex(vertices[index],
+                TransformPlacementPoint(
+                    CVector(centerX - halfWidth + 2.0f * halfWidth * u,
+                            y,
+                            centerZ + halfHeight - 2.0f * halfHeight * v),
+                    transform, vehicleMatrix),
+                tintRed, tintGreen, tintBlue, vertexAlpha);
+            vertices[index].u = u;
+            vertices[index].v = v;
+        }
     }
-    static RwImVertexIndex indices[6] = {0, 1, 2, 0, 2, 3};
+    for (uint32_t row = 0; row < GRID; ++row) {
+        for (uint32_t column = 0; column < GRID; ++column) {
+            const RwImVertexIndex a = static_cast<RwImVertexIndex>(row * SIDE + column);
+            const RwImVertexIndex b = static_cast<RwImVertexIndex>(a + 1u);
+            const RwImVertexIndex d = static_cast<RwImVertexIndex>((row + 1u) * SIDE + column);
+            const RwImVertexIndex c = static_cast<RwImVertexIndex>(d + 1u);
+            indices.push_back(a); indices.push_back(b); indices.push_back(c);
+            indices.push_back(a); indices.push_back(c); indices.push_back(d);
+        }
+    }
 
     RenderStateGuard stateGuard(blendMode, true);
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, raster);
@@ -667,11 +721,13 @@ static bool DrawEyeTextureQuad(
     RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(0));
     RwRenderStateSet(rwRENDERSTATECULLMODE, reinterpret_cast<void*>(rwCULLMODECULLNONE));
 
-    if (RwIm3DTransform(vertices, 4, nullptr,
+    if (RwIm3DTransform(vertices.data(),
+            static_cast<RwUInt32>(vertices.size()), nullptr,
             rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA | rwIM3D_VERTEXUV) == nullptr)
         return false;
     const bool rendered = RwIm3DRenderIndexedPrimitive(
-        rwPRIMTYPETRILIST, indices, 6);
+        rwPRIMTYPETRILIST, indices.data(),
+        static_cast<RwUInt32>(indices.size()));
     RwIm3DEnd();
     return rendered;
 }
@@ -747,7 +803,7 @@ static bool RenderHighResolutionEyeOverlay(
             eyeHalfWidth * state.irisScaleX,
             eyeHalfHeight * state.irisScaleY * blinkScale,
             effect.eyeIrisRed, effect.eyeIrisGreen, effect.eyeIrisBlue,
-            alpha, effect.blendMode);
+            alpha, effect.blendMode, state.eyeShape);
         rendered |= DrawEyeTextureQuad(
             textures.pupil, t, matrix,
             centerX + pupilMoveX + pupilOffsetX,
@@ -755,7 +811,7 @@ static bool RenderHighResolutionEyeOverlay(
             eyeHalfWidth * state.pupilScaleX,
             eyeHalfHeight * state.pupilScaleY * blinkScale,
             effect.eyePupilRed, effect.eyePupilGreen, effect.eyePupilBlue,
-            alpha, effect.blendMode);
+            alpha, effect.blendMode, state.eyeShape);
     }
     return rendered;
 }
