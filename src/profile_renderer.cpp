@@ -1310,6 +1310,7 @@ static uint32_t RenderNativeLightsBatched(
 
     uint32_t renderedPatches = 0;
     uint32_t batchPatchCount = 0;
+    uint32_t batchDedicatedTriangles = 0;
     // Keep a small contribution from the original GTA lamp texture while
     // prioritizing the saturated RGB hue. Alpha blending avoids the white
     // color buildup caused by additive blending over bright lamp textures.
@@ -1328,7 +1329,11 @@ static uint32_t RenderNativeLightsBatched(
                 nullptr,
                 flags
             ) == nullptr) {
-            if (stats != nullptr) ++stats->transformFailed;
+            if (stats != nullptr) {
+                ++stats->transformFailed;
+                if (batchDedicatedTriangles > 0u)
+                    ++stats->dedicatedTransformFailed;
+            }
         } else {
             const bool ok = RwIm3DRenderIndexedPrimitive(
                 rwPRIMTYPETRILIST,
@@ -1338,13 +1343,18 @@ static uint32_t RenderNativeLightsBatched(
             RwIm3DEnd();
             if (ok) {
                 renderedPatches += batchPatchCount;
+                if (stats != nullptr)
+                    stats->dedicatedTrianglesDrawn += batchDedicatedTriangles;
             } else if (stats != nullptr) {
                 ++stats->drawFailed;
+                if (batchDedicatedTriangles > 0u)
+                    ++stats->dedicatedDrawFailed;
             }
         }
         vertices.clear();
         indices.clear();
         batchPatchCount = 0;
+        batchDedicatedTriangles = 0;
     };
 
     for (const SurfacePatch& patch : renderPatches) {
@@ -1648,6 +1658,8 @@ static uint32_t RenderNativeLightsBatched(
                     static_cast<RwImVertexIndex>(vertices.size());
                 vertices.push_back(vertex);
                 indices.push_back(next);
+                if (isDedicatedNodePatch)
+                    ++batchDedicatedTriangles;
             }
             patchAdded = true;
         }
