@@ -149,6 +149,9 @@ public:
     // Copies only the explicitly named RGB DFF atomics; never scans unrelated vehicle geometry.
     static bool ScanDedicatedRgbMeshes(CVehicle* vehicle, int modelId, GeometryScanStats& stats);
     static const std::vector<DedicatedRgbNode>& GetDedicatedRgbNodes();
+    // Refreshes named RGB mesh transforms from their original DFF frames each render frame.
+    // This preserves animated hood/trunk hierarchy without reparenting suffix nodes.
+    static bool RefreshDedicatedRgbMeshTransforms(CVehicle* vehicle);
 
     // Mengakses mesh kendaraan yang terakhir dipindai.
     static const std::vector<AtomicMesh>& GetMeshes();
