@@ -46,7 +46,7 @@ inline LedMotionPattern ResolveMotionPattern(
         return effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::BouncingBall) + 1u;
+    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::WavefrontSweep) + 1u;
     if (playback == MotionPlaybackMode::Sequential)
         return static_cast<LedMotionPattern>(step % count);
     if (playback == MotionPlaybackMode::Automatic) {
@@ -87,10 +87,10 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::AccumulateLeftToRight, LedMotionPattern::AccumulateRightToLeft,
             LedMotionPattern::AccumulateCenterOut, LedMotionPattern::AccumulateEdgesToCenter,
             LedMotionPattern::SideAnchoredCenterSlider, LedMotionPattern::CenterAnchoredSideSlider,
-            LedMotionPattern::PendulumArc, LedMotionPattern::DnaHelix,
-            LedMotionPattern::PerimeterCircuit, LedMotionPattern::DominoCascade,
-            LedMotionPattern::RadarSweep, LedMotionPattern::EqualizerBars,
-            LedMotionPattern::BouncingBall
+            LedMotionPattern::RasterScan, LedMotionPattern::DnaHelix,
+            LedMotionPattern::DiagonalFan, LedMotionPattern::CrosshatchSweep,
+            LedMotionPattern::SpiralSweep, LedMotionPattern::EqualizerBars,
+            LedMotionPattern::WavefrontSweep
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -792,28 +792,21 @@ inline float EvaluateMotionIntensity(
             ? 1.0f : 0.58f;
         return 0.025f + 0.975f * front * rowGate * segment;
     }
-    case LedMotionPattern::PendulumArc: {
-        // One suspended beam swings from a fixed lower pivot; unlike Windmill,
-        // it has one arm and reverses at the ends of its arc.
-        if (rows <= 1u) {
-            const float headX = 0.5f + 0.43f * std::sin(wavePhase);
-            const float d = std::fabs(x - headX);
-            return 0.018f + 0.982f * clamp01(1.0f - d * std::max<float>(12.0f, columns * 0.8f));
-        }
-        const float swing = std::sin(wavePhase);
-        const float angle = swing * 1.02f;
-        const float endX = 0.5f + std::sin(angle) * 0.72f;
-        const float endY = 0.94f - std::cos(angle) * 0.82f;
-        const float vx = endX - 0.5f, vy = endY - 0.94f;
-        const float wx = x - 0.5f, wy = y - 0.94f;
-        const float length2 = vx * vx + vy * vy;
-        const float t = clamp01((wx * vx + wy * vy) / length2);
-        const float ex = wx - vx * t, ey = wy - vy * t;
-        const float distance = std::sqrt(ex * ex + ey * ey);
-        const float beam = clamp01(1.0f - distance * std::max<float>(12.0f, columns * 0.72f));
-        const float tip = clamp01(1.0f - std::sqrt(
-            (x - endX) * (x - endX) + (y - endY) * (y - endY)) * 18.0f);
-        return 0.018f + 0.982f * std::max(beam * 0.78f, tip);
+    case LedMotionPattern::RasterScan: {
+        // Full-panel serpentine raster: the bright head scans every row,
+        // reversing direction at each edge and leaving a short fading trail.
+        const float safeRows = std::max<float>(1.0f, rows);
+        const float rowIndex = std::min<float>(rows - 1u, std::floor(y * safeRows));
+        const float localY = fract(y * safeRows);
+        const float scanX = (static_cast<uint16_t>(rowIndex) & 1u)
+            ? (1.0f - x) : x;
+        const float path = (rowIndex + scanX) / safeRows;
+        const float behind = fract(phase - path);
+        const float head = clamp01(1.0f - behind * std::max<float>(10.0f, columns * 0.7f));
+        const float tail = behind < 0.22f ? (1.0f - behind / 0.22f) * 0.72f : 0.0f;
+        const float rowEdge = std::min(localY, 1.0f - localY);
+        const float rowGate = clamp01(1.0f - rowEdge * std::max<float>(3.0f, rows * 0.35f));
+        return 0.018f + 0.982f * std::max(head, tail * (0.72f + 0.28f * rowGate));
     }
     case LedMotionPattern::DnaHelix: {
         // Two interwoven rails with discrete cross-links form a moving DNA ladder.
@@ -838,57 +831,46 @@ inline float EvaluateMotionIntensity(
         const float shimmer = 0.82f + 0.18f * std::sin(wavePhase + x * PI2 * 10.0f);
         return 0.018f + 0.982f * std::max(std::max(a, b), rung) * shimmer;
     }
-    case LedMotionPattern::PerimeterCircuit: {
-        // A pulse runs around a rectangular border track, not a circular orbit.
-        if (rows <= 1u) {
-            const float behind = fract(phase - x);
-            const float head = clamp01(1.0f - behind * 15.0f);
-            const float tail = behind < 0.32f ? (1.0f - behind / 0.32f) * 0.62f : 0.0f;
-            return 0.018f + 0.982f * std::max(head, tail);
-        }
-        const float top = y;
-        const float right = 1.0f - x;
-        const float bottom = 1.0f - y;
-        const float left = x;
-        const float edge = std::min(std::min(top, right), std::min(bottom, left));
-        float track = 0.0f;
-        if (edge == top) track = x;
-        else if (edge == right) track = 1.0f + y;
-        else if (edge == bottom) track = 2.0f + (1.0f - x);
-        else track = 3.0f + (1.0f - y);
-        const float path = track * 0.25f;
-        const float behind = fract(phase - path);
-        const float head = clamp01(1.0f - behind * 15.0f);
-        const float tail = behind < 0.30f ? (1.0f - behind / 0.30f) * 0.62f : 0.0f;
-        const float border = clamp01(1.0f - edge * std::max<float>(12.0f, rows * 1.6f));
-        return 0.018f + 0.982f * border * std::max(head, tail);
+    case LedMotionPattern::DiagonalFan: {
+        // Two broad diagonal fronts sweep the full panel in opposing directions.
+        const float diagonalA = (x + (1.0f - y)) * 0.5f;
+        const float diagonalB = (x + y) * 0.5f;
+        const float da = fract(phase - diagonalA);
+        const float db = fract(phase - diagonalB);
+        const float width = 0.24f;
+        const float frontA = da < width ? 1.0f - da / width : 0.0f;
+        const float frontB = db < width ? 1.0f - db / width : 0.0f;
+        const float crossGlow = std::max(frontA, frontB);
+        const float afterA = da < 0.48f ? (1.0f - da / 0.48f) * 0.38f : 0.0f;
+        const float afterB = db < 0.48f ? (1.0f - db / 0.48f) * 0.38f : 0.0f;
+        return 0.018f + 0.982f * std::max(crossGlow, std::max(afterA, afterB));
     }
-    case LedMotionPattern::DominoCascade: {
-        // Discrete cells tip in a diagonal sequence, each briefly glowing before fading.
-        const float gridX = std::max<float>(1.0f, std::min<float>(columns, 12.0f));
-        const float gridY = std::max<float>(1.0f, std::min<float>(rows, 7.0f));
-        const float cellX = std::floor(x * gridX);
-        const float cellY = std::floor(y * gridY);
-        const float stagger = (cellX / gridX + cellY / gridY) * 0.5f;
-        const float local = fract(phase * 1.65f - stagger);
-        const float strike = clamp01(1.0f - std::fabs(local - 0.10f) * 8.0f);
-        const float afterglow = local > 0.10f && local < 0.48f
-            ? 0.58f * (1.0f - (local - 0.10f) / 0.38f) : 0.0f;
-        const float tilePulse = 0.78f + 0.22f * std::sin(
-            wavePhase + (cellX + cellY) * 0.72f);
-        return 0.018f + 0.982f * std::max(strike, afterglow) * tilePulse;
+    case LedMotionPattern::CrosshatchSweep: {
+        // Horizontal and vertical scan fronts cross; their intersection flashes brighter.
+        const float dx = fract(phase - x);
+        const float dy = fract(phase - y);
+        const float wx = std::max<float>(0.055f, 1.35f / std::max<uint16_t>(columns, 1u));
+        const float wy = std::max<float>(0.055f, 1.35f / std::max<uint16_t>(rows, 1u));
+        const float horizontal = clamp01(1.0f - dx / wx);
+        const float vertical = clamp01(1.0f - dy / wy);
+        const float intersection = horizontal * vertical;
+        const float trailingX = dx < 0.30f ? (1.0f - dx / 0.30f) * 0.28f : 0.0f;
+        const float trailingY = dy < 0.30f ? (1.0f - dy / 0.30f) * 0.28f : 0.0f;
+        return 0.018f + 0.982f * std::max(intersection,
+            std::max(horizontal * 0.72f + trailingX, vertical * 0.72f + trailingY));
     }
-    case LedMotionPattern::RadarSweep: {
-        // A single rotating radar beam paints a soft sector behind its bright leading edge.
+    case LedMotionPattern::SpiralSweep: {
+        // One continuous spiral front travels from the center through every corner.
         const float angle = std::atan2(dy, dx);
-        float delta = std::fmod(wavePhase - angle + PI2, PI2);
-        if (delta < 0.0f) delta += PI2;
-        const float radialFade = clamp01(1.0f - radius * 0.58f);
-        const float core = clamp01(1.0f - delta * 22.0f);
-        const float sector = delta < 0.95f ? (1.0f - delta / 0.95f) * 0.48f : 0.0f;
-        const float sweep = std::max(core, sector) * radialFade;
-        const float origin = clamp01(1.0f - radius * 12.0f);
-        return 0.018f + 0.982f * std::max(sweep, origin * 0.72f);
+        const float angle01 = (angle + PI) / PI2;
+        const float radial = clamp01(radius);
+        const float path = fract(radial * 0.78f + angle01 * 0.22f);
+        const float behind = fract(phase - path);
+        const float head = clamp01(1.0f - behind * 19.0f);
+        const float tail = behind < 0.24f ? (1.0f - behind / 0.24f) * 0.58f : 0.0f;
+        const float centerPulse = clamp01(1.0f - radius * 5.0f) *
+            (0.65f + 0.35f * std::sin(wavePhase));
+        return 0.018f + 0.982f * std::max(head, std::max(tail, centerPulse * 0.7f));
     }
     case LedMotionPattern::EqualizerBars: {
         // Independent vertical bar heights create a live equalizer, not falling streams.
@@ -907,21 +889,16 @@ inline float EvaluateMotionIntensity(
         const float widthGate = clamp01(1.0f - std::fabs(gap - 0.5f) * 0.22f);
         return 0.018f + 0.982f * lit * widthGate;
     }
-    case LedMotionPattern::BouncingBall: {
-        // A compact point follows a repeated ballistic arc and flashes on impact.
-        const float t = phase < 0.5f ? phase * 2.0f : (1.0f - phase) * 2.0f;
-        const float ballX = 0.08f + 0.84f * t;
-        const float ballY = rows <= 1u ? 0.5f :
-            0.88f - 0.72f * (4.0f * t * (1.0f - t));
-        const float ddx = (x - ballX) * aspectScaleX;
-        const float ddy = (y - ballY) * aspectScaleY;
-        const float distance = std::sqrt(ddx * ddx + ddy * ddy);
-        const float ball = clamp01(1.0f - distance * std::max<float>(14.0f, columns * 0.9f));
-        const float impact = (phase < 0.035f || (phase > 0.465f && phase < 0.535f) ||
-            phase > 0.965f) ? 0.28f : 0.0f;
-        const float shadow = clamp01(1.0f - std::fabs(y - 0.91f) * 18.0f) *
-            clamp01(1.0f - std::fabs(x - ballX) * 2.8f) * 0.22f;
-        return 0.018f + 0.982f * std::max(ball, std::max(impact * shadow, shadow));
+    case LedMotionPattern::WavefrontSweep: {
+        // A curved, sinusoidal front moves left-to-right across the whole matrix.
+        const float bend = 0.18f * std::sin(y * PI2 * 1.5f - wavePhase * 0.65f);
+        const float coordinate = clamp01((x + bend + 0.18f) / 1.36f);
+        const float behind = fract(phase - coordinate);
+        const float head = clamp01(1.0f - behind * std::max<float>(12.0f, columns * 0.75f));
+        const float tail = behind < 0.34f ? (1.0f - behind / 0.34f) * 0.66f : 0.0f;
+        const float secondary = clamp01(1.0f - std::fabs(
+            fract(phase - coordinate + 0.5f) - 0.0f) * 5.0f) * 0.24f;
+        return 0.018f + 0.982f * std::max(head, std::max(tail, secondary));
     }
     case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowLeft:
