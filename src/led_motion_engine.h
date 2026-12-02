@@ -862,7 +862,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::SpiralSweep: {
         // One continuous spiral front travels from the center through every corner.
         const float angle = std::atan2(dy, dx);
-        const float angle01 = (angle + PI) / PI2;
+        const float angle01 = (angle + 3.14159265358979323846f) / PI2;
         const float radial = clamp01(radius);
         const float path = fract(radial * 0.78f + angle01 * 0.22f);
         const float behind = fract(phase - path);
