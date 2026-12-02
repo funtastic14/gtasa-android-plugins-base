@@ -1544,7 +1544,7 @@ static void RenderEditor() {
         }
         if (!eyebrowPngStatus.empty())
             ImGui::TextWrapped("%s", eyebrowPngStatus.c_str());
-        ImGui::TextWrapped("Atur posisi kedua alis. X = kiri/kanan, Y = naik/turun, Z = kedalaman bidang LED.");
+        ImGui::TextWrapped("Atur posisi alis relatif terhadap kanvas LED. Gunakan kontrol Both untuk menggeser kedua alis bersamaan.");
         ImGui::Separator();
         ImGui::Text("SIZE");
         changed |= ImGui::SliderFloat("Width", &effect.eyeEyebrowWidthScale, 0.25f, 4.0f, "%.2fx");
