@@ -1658,9 +1658,9 @@ static uint32_t RenderNativeLightsBatched(
                     static_cast<RwImVertexIndex>(vertices.size());
                 vertices.push_back(vertex);
                 indices.push_back(next);
-                if (isDedicatedNodePatch)
-                    ++batchDedicatedTriangles;
             }
+            if (isDedicatedNodePatch)
+                ++batchDedicatedTriangles;
             patchAdded = true;
         }
         if (isDedicatedNodePatch) {
