@@ -12,6 +12,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <plugin-sdk/game_sa/base/Matrix.h>
@@ -1175,15 +1176,15 @@ static uint32_t RenderNativeLightsBatched(
         return 0;
     }
 
-    // Atomic indices are bounded by the geometry scanner (0..127). Build a
-    // fixed lookup table once per render call instead of linearly searching
-    // the mesh vector for every lamp patch.
-    const AtomicMesh* meshByAtomic[256] = {};
+    // Dedicated RGB nodes are intentionally allowed beyond the legacy
+    // 256-atomic scan ceiling. Index every extracted mesh so numbered DFF
+    // siblings are still addressable during the final render pass.
+    std::unordered_map<uint32_t, const AtomicMesh*> meshByAtomic;
+    meshByAtomic.reserve(meshes.size());
     float vehicleMinY = std::numeric_limits<float>::max();
     float vehicleMaxY = std::numeric_limits<float>::lowest();
     for (const AtomicMesh& mesh : meshes) {
-        if (mesh.atomicIndex < 256u)
-            meshByAtomic[mesh.atomicIndex] = &mesh;
+        meshByAtomic[mesh.atomicIndex] = &mesh;
         for (const GeometryVertex& vertex : mesh.vehicleSpaceVertices) {
             if (!std::isfinite(vertex.y))
                 continue;
@@ -1364,8 +1365,9 @@ static uint32_t RenderNativeLightsBatched(
         for (const DedicatedRgbNode& node : dedicatedNodes) {
             if (node.atomicIndex != patch.atomicIndex)
                 continue;
-            const AtomicMesh* identityMesh = patch.atomicIndex < 256u
-                ? meshByAtomic[patch.atomicIndex] : nullptr;
+            const auto identityIt = meshByAtomic.find(patch.atomicIndex);
+            const AtomicMesh* identityMesh = identityIt != meshByAtomic.end()
+                ? identityIt->second : nullptr;
             if (identityMesh == nullptr ||
                 identityMesh->atomicIdentity != node.atomicIdentity ||
                 identityMesh->geometryIdentity != node.geometryIdentity ||
@@ -1422,8 +1424,9 @@ static uint32_t RenderNativeLightsBatched(
             continue;
         }
 
-        const AtomicMesh* mesh = patch.atomicIndex < 256u
-            ? meshByAtomic[patch.atomicIndex] : nullptr;
+        const auto meshIt = meshByAtomic.find(patch.atomicIndex);
+        const AtomicMesh* mesh = meshIt != meshByAtomic.end()
+            ? meshIt->second : nullptr;
         if (mesh == nullptr) {
             if (stats != nullptr) ++stats->missingMesh;
             continue;
@@ -1467,8 +1470,9 @@ static uint32_t RenderNativeLightsBatched(
             const float distanceSq = dx*dx + dy*dy + dz*dz;
             if (distanceSq >= bestGlassDistanceSq)
                 continue;
-            const AtomicMesh* candidateMesh = candidate.atomicIndex < 256u
-                ? meshByAtomic[candidate.atomicIndex] : nullptr;
+            const auto candidateMeshIt = meshByAtomic.find(candidate.atomicIndex);
+            const AtomicMesh* candidateMesh = candidateMeshIt != meshByAtomic.end()
+                ? candidateMeshIt->second : nullptr;
             if (candidateMesh == nullptr || candidate.triangleIndices.empty())
                 continue;
             bestGlassDistanceSq = distanceSq;
