@@ -983,9 +983,15 @@ static bool RenderHighResolutionEyeOverlay(
         // envelope as the procedural eyelids. Let the artwork close fully;
         // a minimum 3.5% slit previously left visible iris/pupil pixels.
         const float blinkScale = TransitionEngine::Clamp01(1.0f - blink);
-        if (blinkScale <= 0.015f)
-            continue;
         const float centerX = t.x + (eye == 0u ? -width * 0.25f : width * 0.25f);
+        if (blinkScale <= 0.015f) {
+            rendered |= DrawProceduralEyelids(
+                t, matrix, centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight,
+                state.eyeShape, blink,
+                effect.eyeClosedRed, effect.eyeClosedGreen, effect.eyeClosedBlue,
+                effect.blendMode);
+            continue;
+        }
         float transition = 1.0f;
         if (transitionProgress < 1.0f) {
             const float nx = (eye == 0u ? 0.25f : 0.75f);
