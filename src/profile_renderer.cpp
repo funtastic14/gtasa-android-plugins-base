@@ -1474,6 +1474,15 @@ static uint32_t RenderNativeLightsBatched(
             outward = CVector(0.0f, front ? 1.0f : -1.0f, 0.0f);
         }
 
+        // Explicitly named RGB DFF meshes are authored as overlay geometry.
+        // They must not disappear behind the lamp/body surface they are meant
+        // to illuminate. Flush the ordinary depth-tested batch first, then
+        // draw only this exact named mesh with depth testing disabled.
+        if (isDedicatedNodePatch) {
+            flushBatch();
+            RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(0));
+        }
+
         bool patchAdded = false;
         for (uint32_t triangleIndex : patch.triangleIndices) {
             if (triangleIndex >= mesh->triangles.size())
@@ -1629,6 +1638,10 @@ static uint32_t RenderNativeLightsBatched(
                 indices.push_back(next);
             }
             patchAdded = true;
+        }
+        if (isDedicatedNodePatch) {
+            flushBatch();
+            RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(1));
         }
         if (patchAdded) {
             ++batchPatchCount;
