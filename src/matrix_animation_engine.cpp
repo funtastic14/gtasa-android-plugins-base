@@ -522,8 +522,9 @@ EyeLayerBounds MeasureEyeLayerBounds(
     if (width == 0 || height == 0 ||
         mask.size() != static_cast<size_t>(width) * height)
         return bounds;
-    const uint32_t halfStart = rightEye ? width / 2u : 0u;
-    const uint32_t halfEnd = rightEye ? width : (width + 1u) / 2u;
+    (void)rightEye;
+    const uint32_t halfStart = 0u;
+    const uint32_t halfEnd = width;
     bounds.minX = halfEnd;
     bounds.minY = height;
     for (uint32_t y = 0; y < height; ++y) {
@@ -640,43 +641,36 @@ bool LoadLayeredEyeSet(const std::string& pairName, TextureCacheEntry& entry) {
         irisWidth != pupilWidth || irisHeight != pupilHeight)
         return false;
 
-    // Each source PNG contains ONE centered eye element. Duplicate that
-    // element into the left and right halves of the runtime paired-eye canvas.
-    // Both halves then share the same gaze and blink transforms.
-    const uint16_t width = static_cast<uint16_t>(irisWidth * 2);
+    // Each numbered PNG is ONE eye element. Preserve its native canvas:
+    // the renderer maps this complete image independently onto both eyes.
+    const uint16_t width = static_cast<uint16_t>(irisWidth);
     const uint16_t height = static_cast<uint16_t>(irisHeight);
-    const size_t sourcePixels = static_cast<size_t>(irisWidth) * irisHeight;
-    const size_t pixelCount = sourcePixels * 2u;
+    const size_t pixelCount = static_cast<size_t>(irisWidth) * irisHeight;
     std::vector<uint8_t> composite(pixelCount * 4u, 0u);
     std::vector<uint8_t> eyeMask(pixelCount, 255u);
     std::vector<uint8_t> irisMask(pixelCount, 0u);
     std::vector<uint8_t> pupilMask(pixelCount, 0u);
 
-    for (size_t eye = 0; eye < 2; ++eye) {
-        const size_t dstOffset = eye * sourcePixels;
-        for (size_t i = 0; i < sourcePixels; ++i) {
-            const size_t src = i * 4u;
-            const size_t dst = (dstOffset + i) * 4u;
-            const uint8_t ia = iris[src + 3u];
-            const uint8_t pa = static_cast<uint8_t>(
-                (static_cast<uint16_t>(pupil[src + 3u]) * ia) / 255u);
-            irisMask[dstOffset + i] = ia;
-            pupilMask[dstOffset + i] = pa;
+    for (size_t i = 0; i < pixelCount; ++i) {
+        const size_t src = i * 4u;
+        const uint8_t ia = iris[src + 3u];
+        const uint8_t pa = static_cast<uint8_t>(
+            (static_cast<uint16_t>(pupil[src + 3u]) * ia) / 255u);
+        irisMask[i] = ia;
+        pupilMask[i] = pa;
 
-            // Straight-alpha source-over: pupil is layered over iris and
-            // clipped to the iris alpha. The remaining canvas stays transparent.
-            const float af = ia / 255.0f;
-            const float bf = pa / 255.0f;
-            const float outA = bf + af * (1.0f - bf);
-            if (outA <= 0.0001f) continue;
-            for (size_t c = 0; c < 3; ++c) {
-                const float value = (pupil[src + c] * bf +
-                    iris[src + c] * af * (1.0f - bf)) / outA;
-                composite[dst + c] = static_cast<uint8_t>(
-                    std::max(0.0f, std::min(255.0f, value)) + 0.5f);
-            }
-            composite[dst + 3u] = static_cast<uint8_t>(outA * 255.0f + 0.5f);
+        // Composite the transparent pupil over the transparent iris.
+        const float af = ia / 255.0f;
+        const float bf = pa / 255.0f;
+        const float outA = bf + af * (1.0f - bf);
+        if (outA <= 0.0001f) continue;
+        for (size_t c = 0; c < 3; ++c) {
+            const float value = (pupil[src + c] * bf +
+                iris[src + c] * af * (1.0f - bf)) / outA;
+            composite[src + c] = static_cast<uint8_t>(
+                std::max(0.0f, std::min(255.0f, value)) + 0.5f);
         }
+        composite[src + 3u] = static_cast<uint8_t>(outA * 255.0f + 0.5f);
     }
 
     entry.pixels.swap(composite);
