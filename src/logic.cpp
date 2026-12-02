@@ -1495,6 +1495,29 @@ static void RenderEditor() {
             effect.eyeBlinkIntervalMs = static_cast<uint32_t>(blinkInterval);
             changed = true;
         }
+        ImGui::Separator();
+        ImGui::Text("IRIS ROTATION");
+        changed |= ImGui::Checkbox("Enable Iris Rotation", &effect.eyeIrisRotationEnabled);
+        static const char* irisRotationDirections[] = {
+            "Clockwise", "Counter-Clockwise"
+        };
+        int irisRotationDirection = effect.eyeIrisRotationClockwise ? 0 : 1;
+        if (ImGui::Combo("Iris Rotation Direction", &irisRotationDirection,
+                         irisRotationDirections, IM_ARRAYSIZE(irisRotationDirections))) {
+            effect.eyeIrisRotationClockwise = irisRotationDirection == 0;
+            changed = true;
+        }
+        changed |= ImGui::SliderFloat(
+            "Iris Rotation Speed (deg/sec)", &effect.eyeIrisRotationSpeed,
+            1.0f, 720.0f, "%.0f");
+        if (ImGui::Button("Reset Iris Rotation", ImVec2(220.0f, 36.0f))) {
+            effect.eyeIrisRotationEnabled = false;
+            effect.eyeIrisRotationClockwise = true;
+            effect.eyeIrisRotationSpeed = 90.0f;
+            changed = true;
+        }
+        ImGui::TextWrapped("Rotates only the iris artwork around its own center. Pupil, gaze movement and blink remain independent.");
+
 
         ImGui::Separator();
         ImGui::Text("IRIS / PUPIL SOURCE");
