@@ -165,7 +165,14 @@ enum class LedMotionPattern : uint8_t {
     AccumulateCenterOut,
     AccumulateEdgesToCenter,
     SideAnchoredCenterSlider,
-    CenterAnchoredSideSlider
+    CenterAnchoredSideSlider,
+    PendulumArc,
+    DnaHelix,
+    PerimeterCircuit,
+    DominoCascade,
+    RadarSweep,
+    EqualizerBars,
+    BouncingBall
 };
 
 
