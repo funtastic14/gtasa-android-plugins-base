@@ -965,6 +965,18 @@ static bool ReadEffect(
         !ReadOptionalUInt32(value, "eyeBlinkIntervalMs", effect.eyeBlinkIntervalMs) ||
         effect.eyeBlinkIntervalMs < 500 || effect.eyeBlinkIntervalMs > 8000)
         return false;
+    if (Find(value, "eyeIrisRotationEnabled") &&
+        !ReadBool(value, "eyeIrisRotationEnabled", effect.eyeIrisRotationEnabled))
+        return false;
+    if (Find(value, "eyeIrisRotationClockwise") &&
+        !ReadBool(value, "eyeIrisRotationClockwise", effect.eyeIrisRotationClockwise))
+        return false;
+    if (!ReadOptionalFloat(value, "eyeIrisRotationSpeed", effect.eyeIrisRotationSpeed) ||
+        !std::isfinite(effect.eyeIrisRotationSpeed) ||
+        effect.eyeIrisRotationSpeed < 1.0f ||
+        effect.eyeIrisRotationSpeed > 720.0f)
+        return false;
+
 
     const char* eyePaletteKeys[] = {
         "eyeIrisRed", "eyeIrisGreen", "eyeIrisBlue",
@@ -1778,6 +1790,13 @@ static bool AppendEffect(
     AppendUInt(output, effect.eyeMotionIntervalMs);
     output += ",\"eyeBlinkIntervalMs\":";
     AppendUInt(output, effect.eyeBlinkIntervalMs);
+    output += ",\"eyeIrisRotationEnabled\":";
+    output += effect.eyeIrisRotationEnabled ? "true" : "false";
+    output += ",\"eyeIrisRotationClockwise\":";
+    output += effect.eyeIrisRotationClockwise ? "true" : "false";
+    output += ",\"eyeIrisRotationSpeed\":";
+    if (!AppendFloat(output, effect.eyeIrisRotationSpeed)) return false;
+
     output += ",\"eyeTexturePlayback\":";
     AppendInt(output, static_cast<int>(effect.eyeTexturePlayback));
     output += ",\"customEyeTextureEnabled\":";
