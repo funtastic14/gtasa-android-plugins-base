@@ -1085,9 +1085,9 @@ void ApplyCustomTexture(
         // scaled, mirrored, or shifted to simulate gaze.
         // Matrix halves are two render destinations, not two texture halves.
         // Both eyes sample the complete single-eye PNG canvas.
-        const bool pairedEyes = true;
-        const bool leftEye = column < (matrix.columns / 2u);
         const bool singleEyeAsset = entry->irisPupilPairOnly;
+        const bool pairedEyes = singleEyeAsset && matrix.columns >= 2u;
+        const bool leftEye = !pairedEyes || column < (matrix.columns / 2u);
         layeredEyePaired = pairedEyes;
         layeredEyeLeft = leftEye;
         const float localU = !pairedEyes ? u :
