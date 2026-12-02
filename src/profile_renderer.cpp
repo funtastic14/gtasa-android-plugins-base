@@ -1640,11 +1640,14 @@ static uint32_t RenderNativeLightsBatched(
             patchAdded = true;
         }
         if (isDedicatedNodePatch) {
+            if (patchAdded)
+                ++batchPatchCount;
             flushBatch();
             RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(1));
         }
         if (patchAdded) {
-            ++batchPatchCount;
+            if (!isDedicatedNodePatch)
+                ++batchPatchCount;
         } else if (stats != nullptr) {
             // Count lighting patches that passed material/side filtering but
             // produced no valid triangle output. This keeps the on-device
