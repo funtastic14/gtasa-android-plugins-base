@@ -752,6 +752,124 @@ static bool DrawEyeTextureQuad(
     return rendered;
 }
 
+static float ProceduralEyeShapeMargin(
+    EyeShape shape, float dx, float dy
+) {
+    const float absX = std::fabs(dx);
+    const float radial = 1.0f - std::sqrt(dx * dx + dy * dy);
+    switch (shape) {
+    case EyeShape::Sleepy:
+        return std::min(radial, dy - (-0.18f + 0.30f * absX));
+    case EyeShape::HalfCircle:
+        return std::min(radial, dy + 0.02f);
+    case EyeShape::Angry:
+        return std::min(radial, std::min(
+            dy - (-0.88f + 0.48f * absX),
+            (0.98f - 0.12f * absX) - dy));
+    case EyeShape::Original:
+        return std::min(radial, (1.04f - 0.12f * absX) - std::fabs(dy));
+    case EyeShape::Round:
+    default:
+        return radial;
+    }
+}
+
+// Engine-generated upper/lower eyelids. No eyelid PNG or CPU image buffer is
+// required: two curved masks advance from the eye edges and meet at closure.
+static bool DrawProceduralEyelids(
+    const LedTransform& transform,
+    CMatrix* vehicleMatrix,
+    float centerX,
+    float centerZ,
+    float halfWidth,
+    float halfHeight,
+    EyeShape eyeShape,
+    float closeAmount,
+    uint8_t red,
+    uint8_t green,
+    uint8_t blue,
+    LedLayerBlendMode blendMode
+) {
+    const float close = TransitionEngine::Clamp01(closeAmount);
+    if (vehicleMatrix == nullptr || close <= 0.015f ||
+        halfWidth <= 0.0001f || halfHeight <= 0.0001f)
+        return false;
+
+    constexpr uint32_t GRID_X = 40u;
+    constexpr uint32_t GRID_Y = 24u;
+    static std::vector<RwIm3DVertex> vertices;
+    static std::vector<RwImVertexIndex> indices;
+    vertices.clear();
+    indices.clear();
+    if (vertices.capacity() < GRID_X * GRID_Y * 4u)
+        vertices.reserve(GRID_X * GRID_Y * 4u);
+    if (indices.capacity() < GRID_X * GRID_Y * 6u)
+        indices.reserve(GRID_X * GRID_Y * 6u);
+
+    const float y = transform.y + 0.007f;
+    const uint8_t lidAlpha = ClampColor(255.0f * close);
+    const auto appendCell = [&](float x0, float z0, float x1, float z1) {
+        const uint32_t base = static_cast<uint32_t>(vertices.size());
+        const float px[4] = {x0, x1, x1, x0};
+        const float pz[4] = {z0, z0, z1, z1};
+        for (uint32_t k = 0; k < 4u; ++k) {
+            const float dx = (px[k] - centerX) / halfWidth;
+            const float dy = (centerZ - pz[k]) / halfHeight;
+            const float margin = ProceduralEyeShapeMargin(eyeShape, dx, dy);
+            const uint8_t a = ClampColor(lidAlpha *
+                std::max(0.0f, std::min(1.0f, 0.70f + margin * 12.0f)));
+            SetVertex(vertices.emplace_back(),
+                TransformPlacementPoint(CVector(px[k], y, pz[k]), transform, vehicleMatrix),
+                red, green, blue, a);
+        }
+        indices.push_back(static_cast<RwImVertexIndex>(base));
+        indices.push_back(static_cast<RwImVertexIndex>(base + 1u));
+        indices.push_back(static_cast<RwImVertexIndex>(base + 2u));
+        indices.push_back(static_cast<RwImVertexIndex>(base));
+        indices.push_back(static_cast<RwImVertexIndex>(base + 2u));
+        indices.push_back(static_cast<RwImVertexIndex>(base + 3u));
+    };
+
+    for (uint32_t row = 0; row < GRID_Y; ++row) {
+        const float v0 = static_cast<float>(row) / GRID_Y;
+        const float v1 = static_cast<float>(row + 1u) / GRID_Y;
+        const float zTop = centerZ + halfHeight - 2.0f * halfHeight * v0;
+        const float zBottom = centerZ + halfHeight - 2.0f * halfHeight * v1;
+        const float midV = (v0 + v1) * 0.5f;
+        for (uint32_t column = 0; column < GRID_X; ++column) {
+            const float u0 = static_cast<float>(column) / GRID_X;
+            const float u1 = static_cast<float>(column + 1u) / GRID_X;
+            const float xLeft = centerX - halfWidth + 2.0f * halfWidth * u0;
+            const float xRight = centerX - halfWidth + 2.0f * halfWidth * u1;
+            const float dx = ((u0 + u1) * 0.5f - 0.5f) * 2.0f;
+            const float dy = (midV - 0.5f) * 2.0f;
+            if (ProceduralEyeShapeMargin(eyeShape, dx, dy) <= 0.0f)
+                continue;
+            const float absX = std::fabs(dx);
+            const float upperEdge = -1.0f + close * 1.04f + 0.10f * absX;
+            const float lowerEdge =  1.0f - close * 1.04f - 0.10f * absX;
+            if (dy <= upperEdge || dy >= lowerEdge)
+                appendCell(xLeft, zTop, xRight, zBottom);
+        }
+    }
+
+    if (vertices.empty() || indices.empty())
+        return false;
+    RenderStateGuard stateGuard(blendMode);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, reinterpret_cast<void*>(1));
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(1));
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(0));
+    RwRenderStateSet(rwRENDERSTATECULLMODE, reinterpret_cast<void*>(rwCULLMODECULLNONE));
+    if (RwIm3DTransform(vertices.data(), static_cast<RwUInt32>(vertices.size()),
+            nullptr, rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA) == nullptr)
+        return false;
+    const bool rendered = RwIm3DRenderIndexedPrimitive(
+        rwPRIMTYPETRILIST, indices.data(), static_cast<RwUInt32>(indices.size()));
+    RwIm3DEnd();
+    return rendered;
+}
+
 static bool RenderHighResolutionEyeOverlay(
     CVehicle* vehicle,
     const LedPlacement& placement,
@@ -841,6 +959,11 @@ static bool RenderHighResolutionEyeOverlay(
             centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight * blinkScale,
             effect.eyePupilRed, effect.eyePupilGreen, effect.eyePupilBlue,
             alpha, effect.blendMode, state.eyeShape);
+        rendered |= DrawProceduralEyelids(
+            t, matrix, centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight,
+            state.eyeShape, blink,
+            effect.eyeClosedRed, effect.eyeClosedGreen, effect.eyeClosedBlue,
+            effect.blendMode);
     }
     return rendered;
 }
