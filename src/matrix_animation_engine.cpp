@@ -1939,6 +1939,15 @@ bool MatrixAnimationEngine::GetEyeOverlayState(
     state.irisScaleY = std::max(0.08f, std::min(2.0f, irisRadiusY / 0.30f));
     state.pupilScaleX = std::max(0.08f, std::min(2.5f, pupilRadiusX / 0.10f));
     state.pupilScaleY = std::max(0.08f, std::min(2.5f, pupilRadiusY / 0.14f));
+    if (effect.eyeIrisRotationEnabled &&
+        std::isfinite(effect.eyeIrisRotationSpeed)) {
+        const float direction = effect.eyeIrisRotationClockwise ? 1.0f : -1.0f;
+        const float angle = std::fmod(
+            static_cast<float>(timeMs) * effect.eyeIrisRotationSpeed *
+                direction * 0.001f * 0.01745329251994329577f,
+            6.28318530717958647692f);
+        state.irisRotationRadians = angle;
+    }
     state.irisOffsetX = (irisCenterX - 0.5f) * 2.0f;
     state.irisOffsetY = (irisCenterY - 0.5f) * 2.0f;
     state.pupilOffsetX = (pupilCenterX - 0.5f) * 2.0f * 0.34f;
