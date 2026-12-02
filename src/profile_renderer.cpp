@@ -989,7 +989,7 @@ static bool RenderHighResolutionEyeOverlay(
                 t, matrix, centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight,
                 state.eyeShape, blink,
                 effect.eyeClosedRed, effect.eyeClosedGreen, effect.eyeClosedBlue,
-                effect.blendMode);
+                LedLayerBlendMode::Alpha);
             continue;
         }
         float transition = 1.0f;
@@ -1034,7 +1034,7 @@ static bool RenderHighResolutionEyeOverlay(
             t, matrix, centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight,
             state.eyeShape, blink,
             effect.eyeClosedRed, effect.eyeClosedGreen, effect.eyeClosedBlue,
-            effect.blendMode);
+            LedLayerBlendMode::Alpha);
     }
 
     // A single side-by-side PNG supplies both brows. Each half is drawn over
