@@ -460,6 +460,24 @@ bool LoadEyePairPng(
     return true;
 }
 
+bool LoadEyeBrowsPng(std::string& png) {
+    png.clear();
+    if (!g_initialized || aml == nullptr)
+        return false;
+    const std::string path = g_texturesDirectory + "/strobo_eyes/custom/eyebrows.png";
+    if (!aml->FileExists(path.c_str()))
+        return false;
+    const size_t size = aml->FileSize(path.c_str());
+    if (size == 0 || size > MAX_TEXTURE_SIZE)
+        return false;
+    std::vector<char> buffer(size + 1, 0);
+    const int read = aml->ReadFileToBuffer(path.c_str(), buffer.data(), size + 1);
+    if (read <= 0 || static_cast<size_t>(read) > size)
+        return false;
+    png.assign(buffer.data(), static_cast<size_t>(read));
+    return true;
+}
+
 bool SaveDiagnosticText(
     const std::string& fileName,
     const std::string& text
