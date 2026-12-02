@@ -2356,6 +2356,9 @@ static void OnRenderEffects() {
                         "Dedicated meshes ready: %u\n"
                         "Dedicated node patches: %u\n"
                         "Dedicated triangles submitted: %u\n"
+                        "Dedicated triangles drawn: %u\n"
+                        "Dedicated transform failures: %u\n"
+                        "Dedicated draw failures: %u\n"
                         "Lighting patches: %u\n"
                         "Front patches: %u\n"
                         "Rear patches: %u\n"
@@ -2377,6 +2380,9 @@ static void OnRenderEffects() {
                         static_cast<unsigned int>(nativeStats.dedicatedMeshesReady),
                         static_cast<unsigned int>(nativeStats.dedicatedNodePatches),
                         static_cast<unsigned int>(nativeStats.dedicatedTrianglesSubmitted),
+                        static_cast<unsigned int>(nativeStats.dedicatedTrianglesDrawn),
+                        static_cast<unsigned int>(nativeStats.dedicatedTransformFailed),
+                        static_cast<unsigned int>(nativeStats.dedicatedDrawFailed),
                         static_cast<unsigned int>(lightingPatches),
                         static_cast<unsigned int>(frontPatches),
                         static_cast<unsigned int>(rearPatches),
