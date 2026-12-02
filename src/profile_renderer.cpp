@@ -732,7 +732,8 @@ static bool RenderHighResolutionEyeOverlay(
                 effect.matrix.columns, effect.matrix.rows, transitionSeed);
             if (!incomingTransition) transition = 1.0f - transition;
         }
-        const uint8_t alpha = ClampColor(effect.opacity * 255.0f *
+        const uint8_t alpha = ClampColor(
+            std::min(1.0f, effect.brightness) * effect.opacity * 255.0f *
             TransitionEngine::Clamp01(alphaCoverage * transition));
         const float irisOffsetX = state.irisOffsetX * eyeHalfWidth * 0.25f;
         const float irisOffsetZ = -state.irisOffsetY * eyeHalfHeight * 0.25f;
@@ -865,7 +866,6 @@ static bool RenderMatrixEffect(
     // Resolve and decode the selected eye art once per placement, before
     // entering the per-pixel hot loop. Texture changes may load here, never
     // during each pixel evaluation.
-    MatrixAnimationEngine::PrepareEffect(effect, motionTimeMs);
     EyeOverlayState eyeOverlayState;
     EyeGpuTexturePair* eyeGpuPair = nullptr;
     bool useHighResolutionEyeOverlay = false;
@@ -875,6 +875,11 @@ static bool RenderMatrixEffect(
         eyeGpuPair = GetEyeGpuPair(eyeOverlayState.textureName);
         useHighResolutionEyeOverlay = eyeGpuPair != nullptr;
     }
+    // The direct GPU texture path does not need a CPU-side 64x64 decoded
+    // copy. Keep the legacy sampler only as a safe fallback when GPU upload
+    // is unavailable.
+    if (!useHighResolutionEyeOverlay)
+        MatrixAnimationEngine::PrepareEffect(effect, motionTimeMs);
 
     for (uint32_t row = 0; row < rows; ++row) {
         for (uint32_t column = 0; column < columns; ++column) {
