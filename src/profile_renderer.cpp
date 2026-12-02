@@ -656,14 +656,14 @@ static bool DrawEyeTextureQuad(
     const float y = transform.y + 0.004f;
     for (uint32_t row = 0; row <= GRID; ++row) {
         const float v = static_cast<float>(row) / GRID;
-        const float dy = 1.0f - 2.0f * v;
         for (uint32_t column = 0; column <= GRID; ++column) {
             const float u = static_cast<float>(column) / GRID;
             const float localX = centerX - halfWidth + 2.0f * halfWidth * u;
             const float localZ = centerZ + halfHeight - 2.0f * halfHeight * v;
             const float dx = (localX - silhouetteCenterX) /
                 std::max(0.0001f, silhouetteHalfWidth);
-            const float dy = (localZ - silhouetteCenterZ) /
+            // Matrix rows increase downward. Match the procedural eye's positive-down Y axis.
+            const float dy = (silhouetteCenterZ - localZ) /
                 std::max(0.0001f, silhouetteHalfHeight);
             const float absX = std::fabs(dx);
             const float radialMargin = 1.0f - std::sqrt(dx * dx + dy * dy);
