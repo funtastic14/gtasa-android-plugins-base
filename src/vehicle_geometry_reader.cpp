@@ -1894,6 +1894,55 @@ VehicleGeometryReader::GetDedicatedRgbNodes() {
     return g_dedicatedRgbNodes;
 }
 
+bool VehicleGeometryReader::RefreshDedicatedRgbMeshTransforms(CVehicle* vehicle) {
+    if (g_dedicatedRgbNodes.empty())
+        return true;
+    if (vehicle == nullptr || vehicle != g_dedicatedRgbVehicle ||
+        vehicle->m_pRwClump == nullptr ||
+        vehicle->m_pRwClump != g_dedicatedRgbClump)
+        return false;
+
+    RwFrame* rootFrame = RpClumpGetFrame(g_dedicatedRgbClump);
+    if (rootFrame == nullptr)
+        return false;
+    const VehicleSpaceTransform vehicleTransform =
+        BuildVehicleSpaceTransform(rootFrame->ltm);
+    if (!vehicleTransform.valid)
+        return false;
+
+    // The cached vertices remain in each atomic's original local coordinates.
+    // Re-evaluate the atomic frame LTM every frame so nodes on animated bonnet,
+    // boot, doors, or other moving DFF branches follow their actual parent chain.
+    for (AtomicMesh& mesh : g_cachedMeshes) {
+        const bool isDedicated = std::any_of(
+            g_dedicatedRgbNodes.begin(), g_dedicatedRgbNodes.end(),
+            [&mesh](const DedicatedRgbNode& node) {
+                return node.atomicIndex == mesh.atomicIndex &&
+                    node.atomicIdentity == mesh.atomicIdentity &&
+                    node.geometryIdentity == mesh.geometryIdentity &&
+                    node.frameIdentity == mesh.frameIdentity;
+            });
+        if (!isDedicated)
+            continue;
+        if (mesh.frame == nullptr ||
+            reinterpret_cast<uintptr_t>(mesh.frame) != mesh.frameIdentity)
+            return false;
+
+        mesh.vehicleSpaceVertices.resize(mesh.vertices.size());
+        for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+            RwV3d transformed{};
+            if (!TransformMeshVertexToVehicle(
+                    mesh.frame->ltm, vehicleTransform, mesh.vertices[i], transformed))
+                return false;
+            GeometryVertex& target = mesh.vehicleSpaceVertices[i];
+            target.x = transformed.x;
+            target.y = transformed.y;
+            target.z = transformed.z;
+        }
+    }
+    return true;
+}
+
 bool VehicleGeometryReader::ScanDedicatedRgbMeshes(
     CVehicle* vehicle,
     int modelId,
