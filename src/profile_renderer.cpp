@@ -582,7 +582,7 @@ static EyeGpuTexturePair* GetEyeGpuPair(const std::string& pairName) {
         return nullptr;
     char* end = nullptr;
     const unsigned long parsed = std::strtoul(pairName.c_str() + 4, &end, 10);
-    if (end == pairName.c_str() + 4 || *end != '\\0' || parsed < 1 || parsed > 32)
+    if (end == pairName.c_str() + 4 || *end != '\0' || parsed < 1 || parsed > 32)
         return nullptr;
 
     std::string irisPng;
