@@ -968,11 +968,13 @@ static bool ReadEffect(
 
     const char* eyePaletteKeys[] = {
         "eyeIrisRed", "eyeIrisGreen", "eyeIrisBlue",
-        "eyePupilRed", "eyePupilGreen", "eyePupilBlue"
+        "eyePupilRed", "eyePupilGreen", "eyePupilBlue",
+        "eyeClosedRed", "eyeClosedGreen", "eyeClosedBlue"
     };
     uint8_t* eyePaletteValues[] = {
         &effect.eyeIrisRed, &effect.eyeIrisGreen, &effect.eyeIrisBlue,
-        &effect.eyePupilRed, &effect.eyePupilGreen, &effect.eyePupilBlue
+        &effect.eyePupilRed, &effect.eyePupilGreen, &effect.eyePupilBlue,
+        &effect.eyeClosedRed, &effect.eyeClosedGreen, &effect.eyeClosedBlue
     };
     for (size_t i = 0; i < sizeof(eyePaletteKeys) / sizeof(eyePaletteKeys[0]); ++i) {
         if (Find(value, eyePaletteKeys[i]) &&
@@ -1830,6 +1832,12 @@ static bool AppendEffect(
     AppendUInt(output, effect.eyePupilGreen);
     output += ",\"eyePupilBlue\":";
     AppendUInt(output, effect.eyePupilBlue);
+    output += ",\"eyeClosedRed\":";
+    AppendUInt(output, effect.eyeClosedRed);
+    output += ",\"eyeClosedGreen\":";
+    AppendUInt(output, effect.eyeClosedGreen);
+    output += ",\"eyeClosedBlue\":";
+    AppendUInt(output, effect.eyeClosedBlue);
     output += ",\"eyeTextureIrisCenterX\":";
     if (!AppendFloat(output, effect.eyeTextureIrisCenterX)) return false;
     output += ",\"eyeTextureIrisCenterY\":";
