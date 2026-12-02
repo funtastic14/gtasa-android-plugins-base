@@ -987,16 +987,22 @@ static bool ReadEffect(
         !ReadBool(value, "eyeEyebrowAutoMotion", effect.eyeEyebrowAutoMotion))
         return false;
     if (!ReadOptionalFloat(value, "eyeEyebrowSpeed", effect.eyeEyebrowSpeed) ||
+        !ReadOptionalFloat(value, "eyeEyebrowWidthScale", effect.eyeEyebrowWidthScale) ||
+        !ReadOptionalFloat(value, "eyeEyebrowHeightScale", effect.eyeEyebrowHeightScale) ||
         !ReadOptionalFloat(value, "eyeEyebrowLeftRaise", effect.eyeEyebrowLeftRaise) ||
         !ReadOptionalFloat(value, "eyeEyebrowRightRaise", effect.eyeEyebrowRightRaise) ||
         !ReadOptionalFloat(value, "eyeEyebrowLeftTilt", effect.eyeEyebrowLeftTilt) ||
         !ReadOptionalFloat(value, "eyeEyebrowRightTilt", effect.eyeEyebrowRightTilt) ||
         !std::isfinite(effect.eyeEyebrowSpeed) ||
+        !std::isfinite(effect.eyeEyebrowWidthScale) ||
+        !std::isfinite(effect.eyeEyebrowHeightScale) ||
         !std::isfinite(effect.eyeEyebrowLeftRaise) ||
         !std::isfinite(effect.eyeEyebrowRightRaise) ||
         !std::isfinite(effect.eyeEyebrowLeftTilt) ||
         !std::isfinite(effect.eyeEyebrowRightTilt) ||
         effect.eyeEyebrowSpeed < 0.1f || effect.eyeEyebrowSpeed > 4.0f ||
+        effect.eyeEyebrowWidthScale < 0.5f || effect.eyeEyebrowWidthScale > 3.0f ||
+        effect.eyeEyebrowHeightScale < 0.5f || effect.eyeEyebrowHeightScale > 3.0f ||
         effect.eyeEyebrowLeftRaise < -1.0f || effect.eyeEyebrowLeftRaise > 1.0f ||
         effect.eyeEyebrowRightRaise < -1.0f || effect.eyeEyebrowRightRaise > 1.0f ||
         effect.eyeEyebrowLeftTilt < -45.0f || effect.eyeEyebrowLeftTilt > 45.0f ||
@@ -1830,6 +1836,10 @@ static bool AppendEffect(
     output += effect.eyeEyebrowAutoMotion ? "true" : "false";
     output += ",\"eyeEyebrowSpeed\":";
     if (!AppendFloat(output, effect.eyeEyebrowSpeed)) return false;
+    output += ",\"eyeEyebrowWidthScale\":";
+    if (!AppendFloat(output, effect.eyeEyebrowWidthScale)) return false;
+    output += ",\"eyeEyebrowHeightScale\":";
+    if (!AppendFloat(output, effect.eyeEyebrowHeightScale)) return false;
     output += ",\"eyeEyebrowLeftRaise\":";
     if (!AppendFloat(output, effect.eyeEyebrowLeftRaise)) return false;
     output += ",\"eyeEyebrowRightRaise\":";
