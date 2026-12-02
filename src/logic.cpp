@@ -1004,6 +1004,12 @@ static void RenderEditor() {
         changed = true;
     }
 
+    ImGui::Separator();
+    ImGui::Text("LED Position");
+    ImGui::TextWrapped("Atur posisi LED melalui sumbu X, Y, dan Z pada halaman Position.");
+    if (ImGui::Button("Edit Position (X / Y / Z)", ImVec2(250.0f, 40.0f)))
+        g_editorPage = 1;
+
     }
 
     if (g_editorPage == 1) {
