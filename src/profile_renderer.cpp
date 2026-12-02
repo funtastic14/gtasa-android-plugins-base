@@ -916,7 +916,7 @@ static bool DrawEyeBrowTexture(
         vertices[i].u = u[i];
         vertices[i].v = v[i];
     }
-    const RwImVertexIndex indices[6] = {0, 1, 2, 0, 2, 3};
+    RwImVertexIndex indices[6] = {0, 1, 2, 0, 2, 3};
     RenderStateGuard stateGuard(blendMode, true);
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, raster);
     RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, reinterpret_cast<void*>(rwFILTERLINEAR));
