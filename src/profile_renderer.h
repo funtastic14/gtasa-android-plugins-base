@@ -55,6 +55,8 @@ public:
         uint32_t effectIndex
     );
 
+    static void InvalidateEyeTextureCache();
+
     static uint32_t RenderNativeLights(
         CVehicle* vehicle,
         const VehicleProfile& profile,
