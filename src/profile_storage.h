@@ -22,6 +22,8 @@ bool LoadTexturePpm(const std::string& textureName, std::string& ppm);
 bool LoadTexturePng(const std::string& textureName, std::string& png);
 // Loads one numbered custom iris/pupil PNG from textures/strobo_eyes/custom/.
 bool LoadEyePairPng(uint8_t pairIndex, bool pupil, std::string& png);
+// Loads one transparent PNG containing the left and right eyebrows.
+bool LoadEyeBrowsPng(std::string& png);
 
 bool SaveDiagnosticText(
     const std::string& fileName,
