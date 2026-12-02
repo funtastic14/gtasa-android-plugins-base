@@ -971,6 +971,9 @@ static bool ReadEffect(
     if (Find(value, "eyeIrisRotationClockwise") &&
         !ReadBool(value, "eyeIrisRotationClockwise", effect.eyeIrisRotationClockwise))
         return false;
+    if (Find(value, "eyeIrisRotationOppositeEyes") &&
+        !ReadBool(value, "eyeIrisRotationOppositeEyes", effect.eyeIrisRotationOppositeEyes))
+        return false;
     if (!ReadOptionalFloat(value, "eyeIrisRotationSpeed", effect.eyeIrisRotationSpeed) ||
         !std::isfinite(effect.eyeIrisRotationSpeed) ||
         effect.eyeIrisRotationSpeed < 1.0f ||
@@ -1794,6 +1797,8 @@ static bool AppendEffect(
     output += effect.eyeIrisRotationEnabled ? "true" : "false";
     output += ",\"eyeIrisRotationClockwise\":";
     output += effect.eyeIrisRotationClockwise ? "true" : "false";
+    output += ",\"eyeIrisRotationOppositeEyes\":";
+    output += effect.eyeIrisRotationOppositeEyes ? "true" : "false";
     output += ",\"eyeIrisRotationSpeed\":";
     if (!AppendFloat(output, effect.eyeIrisRotationSpeed)) return false;
 
