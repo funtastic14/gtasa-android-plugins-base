@@ -830,7 +830,8 @@ static bool RenderHighResolutionEyeOverlay(
             centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight * blinkScale,
             effect.eyeIrisRed, effect.eyeIrisGreen, effect.eyeIrisBlue,
             alpha, effect.blendMode, state.eyeShape,
-            state.irisRotationRadians);
+            state.irisRotationRadians *
+                (state.irisRotationOppositeEyes && eye == 1u ? -1.0f : 1.0f));
         rendered |= DrawEyeTextureQuad(
             textures.pupil, t, matrix,
             centerX + pupilMoveX + pupilOffsetX,
