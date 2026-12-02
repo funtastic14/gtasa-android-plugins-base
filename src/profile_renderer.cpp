@@ -626,6 +626,10 @@ static bool DrawEyeTextureQuad(
     float centerZ,
     float halfWidth,
     float halfHeight,
+    float silhouetteCenterX,
+    float silhouetteCenterZ,
+    float silhouetteHalfWidth,
+    float silhouetteHalfHeight,
     uint8_t tintRed,
     uint8_t tintGreen,
     uint8_t tintBlue,
@@ -655,7 +659,12 @@ static bool DrawEyeTextureQuad(
         const float dy = 1.0f - 2.0f * v;
         for (uint32_t column = 0; column <= GRID; ++column) {
             const float u = static_cast<float>(column) / GRID;
-            const float dx = 2.0f * u - 1.0f;
+            const float localX = centerX - halfWidth + 2.0f * halfWidth * u;
+            const float localZ = centerZ + halfHeight - 2.0f * halfHeight * v;
+            const float dx = (localX - silhouetteCenterX) /
+                std::max(0.0001f, silhouetteHalfWidth);
+            const float dy = (localZ - silhouetteCenterZ) /
+                std::max(0.0001f, silhouetteHalfHeight);
             const float absX = std::fabs(dx);
             const float radialMargin = 1.0f - std::sqrt(dx * dx + dy * dy);
             float shapeMargin = radialMargin;
@@ -688,9 +697,7 @@ static bool DrawEyeTextureQuad(
             const uint32_t index = row * SIDE + column;
             SetVertex(vertices[index],
                 TransformPlacementPoint(
-                    CVector(centerX - halfWidth + 2.0f * halfWidth * u,
-                            y,
-                            centerZ + halfHeight - 2.0f * halfHeight * v),
+                    CVector(localX, y, localZ),
                     transform, vehicleMatrix),
                 tintRed, tintGreen, tintBlue, vertexAlpha);
             vertices[index].u = u;
@@ -802,6 +809,7 @@ static bool RenderHighResolutionEyeOverlay(
             eyeCenterZ - irisMoveZ + irisOffsetZ,
             eyeHalfWidth * state.irisScaleX,
             eyeHalfHeight * state.irisScaleY * blinkScale,
+            centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight * blinkScale,
             effect.eyeIrisRed, effect.eyeIrisGreen, effect.eyeIrisBlue,
             alpha, effect.blendMode, state.eyeShape);
         rendered |= DrawEyeTextureQuad(
@@ -810,6 +818,7 @@ static bool RenderHighResolutionEyeOverlay(
             eyeCenterZ - pupilMoveZ + pupilOffsetZ,
             eyeHalfWidth * state.pupilScaleX,
             eyeHalfHeight * state.pupilScaleY * blinkScale,
+            centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight * blinkScale,
             effect.eyePupilRed, effect.eyePupilGreen, effect.eyePupilBlue,
             alpha, effect.blendMode, state.eyeShape);
     }
