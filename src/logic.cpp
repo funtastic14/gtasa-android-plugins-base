@@ -1678,6 +1678,26 @@ static void RenderEditor() {
             effect.eyePupilBlue = static_cast<uint8_t>(pupilColor[2] * 255.0f);
             changed = true;
         }
+        ImGui::Separator();
+        ImGui::Text("CLOSED EYELID");
+        ImGui::TextWrapped("Color fills the complete eye silhouette while blinking or winking. Default is black.");
+        float closedEyeColor[3] = {
+            effect.eyeClosedRed / 255.0f,
+            effect.eyeClosedGreen / 255.0f,
+            effect.eyeClosedBlue / 255.0f
+        };
+        if (ImGui::ColorEdit3("Closed Eye / Eyelid Color", closedEyeColor)) {
+            effect.eyeClosedRed = static_cast<uint8_t>(closedEyeColor[0] * 255.0f);
+            effect.eyeClosedGreen = static_cast<uint8_t>(closedEyeColor[1] * 255.0f);
+            effect.eyeClosedBlue = static_cast<uint8_t>(closedEyeColor[2] * 255.0f);
+            changed = true;
+        }
+        if (ImGui::Button("Reset Closed Eye Color (Black)", ImVec2(260.0f, 38.0f))) {
+            effect.eyeClosedRed = 0;
+            effect.eyeClosedGreen = 0;
+            effect.eyeClosedBlue = 0;
+            changed = true;
+        }
     } else if (effect.type == VLS::LedEffectType::RunningText) {
         ImGui::TextWrapped("Text scrolling, transitions and text patterns use dedicated text controls, separate from general LED motion patterns.");
     }
