@@ -95,6 +95,8 @@ static bool g_geometryScanClumpUnavailable = false;
 static uintptr_t g_geometryScanClumpIdentity = 0;
 static bool g_geometryScanDiagnosticLogged = false;
 static bool g_nativeRgbRenderDiagnosticLogged = false;
+// Detailed diagnostic files are opt-in; routine gameplay should not recreate them.
+static constexpr bool ENABLE_AUTOMATIC_DIAGNOSTIC_FILES = false;
 
 
 // ---------------------------------------------------------
@@ -2494,7 +2496,8 @@ static void OnRenderEffects() {
                         static_cast<unsigned int>(nativeStats.validTriangles),
                         static_cast<unsigned int>(nativeStats.alpha)
                     );
-                    if (diagnosticLength > 0 &&
+                    if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES &&
+                        diagnosticLength > 0 &&
                         static_cast<size_t>(diagnosticLength) < sizeof(diagnostic)) {
                         char diagnosticFile[64];
                         std::snprintf(
@@ -2792,10 +2795,12 @@ static void UpdateVehicleGeometryScan() {
                     diagnosticFile, sizeof(diagnosticFile),
                     "native_rgb_scan_%d.txt", modelId
                 );
-                VLS::ProfileStorage::SaveDiagnosticText(
-                    diagnosticFile,
-                    diagnosticText
-                );
+                if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES) {
+                    VLS::ProfileStorage::SaveDiagnosticText(
+                        diagnosticFile,
+                        diagnosticText
+                    );
+                }
             }
             logger->Info(
                 "VLS native RGB scan: success=%d atomics=%u meshes=%u vertices=%llu triangles=%llu patches=%u lighting=%u skippedNoCpu=%u",
