@@ -17,6 +17,7 @@ struct EyeOverlayState {
     float irisScaleX = 1.0f;
     float irisScaleY = 1.0f;
     float irisRotationRadians = 0.0f;
+    bool irisRotationOppositeEyes = false;
 
     float pupilScaleX = 1.0f;
     float pupilScaleY = 1.0f;
