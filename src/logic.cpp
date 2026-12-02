@@ -1502,6 +1502,7 @@ static void RenderEditor() {
         if (ImGui::Checkbox("Use Custom PNG Iris/Pupil", &useCustomEyePng)) {
             effect.customEyeTextureEnabled = useCustomEyePng;
             VLS::MatrixAnimationEngine::InvalidateCustomTextureCache();
+            VLS::ProfileRenderer::InvalidateEyeTextureCache();
             changed = true;
         }
         ImGui::TextWrapped(effect.customEyeTextureEnabled
@@ -1625,6 +1626,7 @@ static void RenderEditor() {
                 eyePngLoadStatus = "Iris and pupil PNG dimensions do not match.";
             } else {
                 VLS::MatrixAnimationEngine::InvalidateCustomTextureCache();
+                VLS::ProfileRenderer::InvalidateEyeTextureCache();
                 eyePngLoadStatus = std::string("Pair ") + std::to_string(selectedPair) +
                     " files read (" + std::to_string(irisWidth) + "x" +
                     std::to_string(irisHeight) +
