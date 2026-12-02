@@ -1264,11 +1264,11 @@ static void RenderEditor() {
             "Vertical Sweep", "Side Collision", "Corner Burst",
             "Twin Spiral", "Orbit Ring",
             "Meteor Shower", "Comet Chase", "Knight Scanner", "Heartbeat",
-            "Aurora Flow", "Sparkle", "Flame Flicker", "Waterfall",
+            "Aurora Flow", "Prism Pulse", "Flame Flicker", "Waterfall",
             "Vortex", "Police Flash",
-            "Rotating Square", "Curved Sweep", "Square Expand", "Square Collapse",
-            "Circle Expand", "Circle Collapse", "Triangle Converge", "Triangle Orbit",
-            "Multi-Line Flutter", "Triangle Fan Sweep", "Diagonal X Cross",
+            "Orbiting Beacons", "Curved Sweep", "Square Expand", "Square Collapse",
+            "Circle Expand", "Circle Collapse", "Triangle Converge", "Comet Orbit",
+            "Multi-Line Flutter", "Chevron Cascade", "Ladder Sweep",
             "Multi-Axis Center Burst", "Triple Mirror Wave", "Segmented Center Expand",
             "Accumulate Left to Right", "Accumulate Right to Left",
             "Accumulate Center Out", "Accumulate Edges to Center",
@@ -1284,8 +1284,8 @@ static void RenderEditor() {
         }
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
-        ImGui::TextWrapped("Geometry Motion: Rotating Square and Triangle Orbit trace geometric outlines; Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
-        ImGui::TextWrapped("Multi-panel motion: Multi-Line Flutter, Triangle Fan Sweep, Diagonal X Cross, Multi-Axis Center Burst, Triple Mirror Wave and Segmented Center Expand are designed to span a shared canvas across vertically stacked placements.");
+        ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
+        ImGui::TextWrapped("Multi-panel motion: Multi-Line Flutter, Chevron Cascade, Ladder Sweep, Multi-Axis Center Burst, Triple Mirror Wave and Segmented Center Expand are designed to span a shared canvas across vertically stacked placements.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
 
         if (effect.type == VLS::LedEffectType::StroboWave) {
@@ -1384,11 +1384,11 @@ static void RenderEditor() {
                 "Center Split", "Dual Flow", "Mirrored Diagonal", "Double Rebound",
                 "Vertical Sweep", "Side Collision", "Corner Burst", "Twin Spiral",
                 "Orbit Ring", "Meteor Shower", "Comet Chase", "Knight Scanner",
-                "Heartbeat", "Aurora Flow", "Sparkle", "Flame Flicker", "Waterfall",
-                "Vortex", "Police Flash", "Rotating Square", "Curved Sweep",
+                "Heartbeat", "Aurora Flow", "Prism Pulse", "Flame Flicker", "Waterfall",
+                "Vortex", "Police Flash", "Orbiting Beacons", "Curved Sweep",
                 "Square Expand", "Square Collapse", "Circle Expand", "Circle Collapse",
-                "Triangle Converge", "Triangle Orbit", "Multi-Line Flutter",
-                "Triangle Fan Sweep", "Diagonal X Cross", "Multi-Axis Center Burst",
+                "Triangle Converge", "Comet Orbit", "Multi-Line Flutter",
+                "Chevron Cascade", "Ladder Sweep", "Multi-Axis Center Burst",
                 "Triple Mirror Wave", "Segmented Center Expand",
                 "Accumulate Left to Right", "Accumulate Right to Left",
                 "Accumulate Center Out", "Accumulate Edges to Center",
