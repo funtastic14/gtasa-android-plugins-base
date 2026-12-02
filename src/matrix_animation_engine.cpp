@@ -2170,12 +2170,20 @@ bool MatrixAnimationEngine::EvaluatePixel(
             eyeBlinkAmount = blinkAmount;
 
             if (insideEye) {
-                if (blinkAmount > 0.01f &&
-                    (!hasCustomEyeTexture || highResolutionEyeOverlay)) {
-                    // Procedural eyelid closes to a narrow slit. Custom art
-                    // instead uses vertical UV compression in ApplyCustomTexture.
-                    intensity = std::fabs(dy) < (0.025f + 0.08f * (1.0f - blinkAmount))
-                        ? 1.0f : 0.0f;
+                if (blinkAmount > 0.01f) {
+                    // The eyelid is a filled surface, not a white one-pixel slit.
+                    // Blend the complete eye aperture toward the configured lid
+                    // color as it closes; at full blink every eye pixel is the
+                    // selected closed-eye color (black by default).
+                    const float close = Clamp01(blinkAmount);
+                    red = static_cast<uint8_t>(
+                        effect.red * (1.0f - close) + effect.eyeClosedRed * close);
+                    green = static_cast<uint8_t>(
+                        effect.green * (1.0f - close) + effect.eyeClosedGreen * close);
+                    blue = static_cast<uint8_t>(
+                        effect.blue * (1.0f - close) + effect.eyeClosedBlue * close);
+                    preserveEyeDetailColor = true;
+                    intensity = 1.0f;
                 } else if (!hasCustomEyeTexture) {
                     // The same adjustment values used by custom PNGs also
                     // control the procedural/default iris and pupil. Defaults
