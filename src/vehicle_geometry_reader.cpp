@@ -2024,8 +2024,7 @@ bool VehicleGeometryReader::ScanDedicatedRgbMeshes(
         std::snprintf(fileName, sizeof(fileName),
             "dedicated_rgb_meshes_%d.txt", modelId);
         if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES)
-            if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES)
-        ProfileStorage::SaveDiagnosticText(fileName, report.str());
+            ProfileStorage::SaveDiagnosticText(fileName, report.str());
         logger->Info(
             "[VLS] Dedicated RGB mesh extraction failed: nodes=%u copied=%u native=%u missingCpuVertices=%u",
             static_cast<unsigned int>(g_dedicatedRgbNodes.size()),
@@ -2097,7 +2096,8 @@ bool VehicleGeometryReader::ScanDedicatedRgbMeshes(
     char fileName[64];
     std::snprintf(fileName, sizeof(fileName),
         "dedicated_rgb_meshes_%d.txt", modelId);
-    ProfileStorage::SaveDiagnosticText(fileName, report.str());
+    if (ENABLE_AUTOMATIC_DIAGNOSTIC_FILES)
+        ProfileStorage::SaveDiagnosticText(fileName, report.str());
 
     logger->Info(
         "[VLS] Dedicated RGB DFF meshes ready: nodes=%u meshes=%u vertices=%llu triangles=%llu (generic scan bypassed)",
