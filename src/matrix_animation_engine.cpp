@@ -1894,6 +1894,7 @@ bool MatrixAnimationEngine::GetEyeOverlayState(
     if (state.textureName.empty())
         return false;
 
+    state.eyeShape = effect.eyeShape;
     state.motion = ResolveEyeMotion(effect, timeMs);
     ResolveEyeGaze(effect, timeMs, effect.speed, state.motion,
         state.gazeX, state.gazeY);
