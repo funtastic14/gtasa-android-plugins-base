@@ -1879,6 +1879,73 @@ void MatrixAnimationEngine::PrepareEffect(
         GetOrLoadCustomTexture(transition.previous->textureName, timeMs, transition.previous != nullptr);
 }
 
+bool MatrixAnimationEngine::GetEyeOverlayState(
+    const LedEffectConfig& effect,
+    uint32_t timeMs,
+    EyeOverlayState& state
+) {
+    state = EyeOverlayState();
+    if (effect.type != LedEffectType::StroboEyes ||
+        !effect.enabled || !effect.customEyeTextureEnabled)
+        return false;
+
+    const EyeTextureDesign* design = ResolveEyeTextureDesign(effect, timeMs);
+    state.textureName = design != nullptr ? design->textureName : effect.textureName;
+    if (state.textureName.empty())
+        return false;
+
+    state.motion = ResolveEyeMotion(effect, timeMs);
+    ResolveEyeGaze(effect, timeMs, effect.speed, state.motion,
+        state.gazeX, state.gazeY);
+
+    const uint32_t blinkInterval = std::max<uint32_t>(500u,
+        effect.eyeBlinkIntervalMs);
+    const float blinkPhase = std::fmod(
+        static_cast<float>(timeMs) * std::max(0.05f, effect.speed),
+        static_cast<float>(blinkInterval));
+    const auto blinkEnvelope = [](float elapsed, float duration) {
+        const float p = Clamp01(elapsed / duration);
+        const float triangle = 1.0f - std::fabs(2.0f * p - 1.0f);
+        return triangle * triangle * (3.0f - 2.0f * triangle);
+    };
+    if (blinkPhase < 150.0f)
+        state.blinkAmount = blinkEnvelope(blinkPhase, 150.0f);
+    const float secondBlinkStart = static_cast<float>(blinkInterval) * 0.72f;
+    if (blinkPhase >= secondBlinkStart &&
+        blinkPhase < secondBlinkStart + 130.0f) {
+        state.blinkAmount = std::max(state.blinkAmount,
+            blinkEnvelope(blinkPhase - secondBlinkStart, 130.0f));
+    }
+
+    const float irisCenterX = design != nullptr && design->mappingConfigured
+        ? design->irisCenterX : effect.eyeTextureIrisCenterX;
+    const float irisCenterY = design != nullptr && design->mappingConfigured
+        ? design->irisCenterY : effect.eyeTextureIrisCenterY;
+    const float irisRadiusX = design != nullptr && design->mappingConfigured
+        ? design->irisRadiusX : effect.eyeTextureIrisRadiusX;
+    const float irisRadiusY = design != nullptr && design->mappingConfigured
+        ? design->irisRadiusY : effect.eyeTextureIrisRadiusY;
+    const float pupilCenterX = design != nullptr && design->mappingConfigured
+        ? design->pupilCenterX : effect.eyeTexturePupilCenterX;
+    const float pupilCenterY = design != nullptr && design->mappingConfigured
+        ? design->pupilCenterY : effect.eyeTexturePupilCenterY;
+    const float pupilRadiusX = design != nullptr && design->mappingConfigured
+        ? design->pupilRadiusX : effect.eyeTexturePupilRadiusX;
+    const float pupilRadiusY = design != nullptr && design->mappingConfigured
+        ? design->pupilRadiusY : effect.eyeTexturePupilRadiusY;
+
+    state.irisScaleX = std::max(0.08f, std::min(2.0f, irisRadiusX / 0.25f));
+    state.irisScaleY = std::max(0.08f, std::min(2.0f, irisRadiusY / 0.30f));
+    state.pupilScaleX = std::max(0.08f, std::min(2.5f, pupilRadiusX / 0.10f));
+    state.pupilScaleY = std::max(0.08f, std::min(2.5f, pupilRadiusY / 0.14f));
+    state.irisOffsetX = (irisCenterX - 0.5f) * 2.0f;
+    state.irisOffsetY = (irisCenterY - 0.5f) * 2.0f;
+    state.pupilOffsetX = (pupilCenterX - 0.5f) * 2.0f * 0.34f;
+    state.pupilOffsetY = (pupilCenterY - 0.5f) * 2.0f * 0.34f;
+    state.valid = true;
+    return true;
+}
+
 bool MatrixAnimationEngine::EvaluatePixel(
     const LedEffectConfig& effect,
     uint16_t column,
@@ -1887,7 +1954,8 @@ bool MatrixAnimationEngine::EvaluatePixel(
     MatrixPixelOutput& output,
     MotionPlaybackMode playback,
     uint32_t motionIntervalMs,
-    const MotionFrameState* motionFrame
+    const MotionFrameState* motionFrame,
+    bool highResolutionEyeOverlay
 ) {
     output = MatrixPixelOutput{};
 
@@ -2511,9 +2579,11 @@ bool MatrixAnimationEngine::EvaluatePixel(
             currentOutput.alpha > 0;
         output = currentOutput;
     } else {
-        ApplyCustomTexture(effect, activeEyeTextureName, activeEyeTexture,
-                           matrix, column, row, timeMs, speed,
-                           activeEyeMotion, eyeBlinkAmount, output);
+        if (!highResolutionEyeOverlay) {
+            ApplyCustomTexture(effect, activeEyeTextureName, activeEyeTexture,
+                               matrix, column, row, timeMs, speed,
+                               activeEyeMotion, eyeBlinkAmount, output);
+        }
     }
 
     return true;
