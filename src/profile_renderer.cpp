@@ -1195,22 +1195,13 @@ static uint32_t RenderNativeLightsBatched(
     const float vehicleCenterY = vehicleLength > 0.01f
         ? (vehicleMinY + vehicleMaxY) * 0.5f : 0.0f;
 
-    // Exact DFF node names take precedence over heuristic material/position
-    // classification. Only suppress the legacy side fallback when the
-    // dedicated node has a real cached lighting patch to render.
-
+    // Exact DFF node names own their complete atomic mesh. A legacy
+    // material patch on the same atomic must never downgrade the dedicated
+    // node to heuristic material filtering: that can silently omit suffix
+    // meshes whose authored material is not classified as Lighting.
     bool dedicatedFrontPatchAvailable = false;
     bool dedicatedRearPatchAvailable = false;
     bool dedicatedInteriorPatchAvailable = false;
-    const auto hasLegacyLightingPatch = [&patches](uint32_t atomicIndex) {
-        return std::any_of(patches.begin(), patches.end(),
-            [atomicIndex](const SurfacePatch& patch) {
-                return patch.atomicIndex == atomicIndex &&
-                    patch.role == SurfaceRoleCandidate::Lighting &&
-                    patch.materialIndex != -2 &&
-                    !patch.triangleIndices.empty();
-            });
-    };
     for (const DedicatedRgbNode& node : dedicatedNodes) {
         for (const AtomicMesh& candidate : meshes) {
             if (candidate.atomicIndex != node.atomicIndex ||
@@ -1222,14 +1213,12 @@ static uint32_t RenderNativeLightsBatched(
                 candidate.triangles.empty())
                 continue;
             if (stats != nullptr) ++stats->dedicatedMeshesReady;
-            if (!hasLegacyLightingPatch(node.atomicIndex)) {
-                if (node.side == DedicatedRgbNodeSide::Front)
-                    dedicatedFrontPatchAvailable = true;
-                else if (node.side == DedicatedRgbNodeSide::Rear)
-                    dedicatedRearPatchAvailable = true;
-                else if (node.side == DedicatedRgbNodeSide::Interior)
-                    dedicatedInteriorPatchAvailable = true;
-            }
+            if (node.side == DedicatedRgbNodeSide::Front)
+                dedicatedFrontPatchAvailable = true;
+            else if (node.side == DedicatedRgbNodeSide::Rear)
+                dedicatedRearPatchAvailable = true;
+            else if (node.side == DedicatedRgbNodeSide::Interior)
+                dedicatedInteriorPatchAvailable = true;
             break;
         }
     }
@@ -1261,8 +1250,6 @@ static uint32_t RenderNativeLightsBatched(
     // the node itself, not a nearby texture or heuristic, owns the pixels.
     std::vector<SurfacePatch> renderPatches = patches;
     for (const DedicatedRgbNode& node : dedicatedNodes) {
-        if (hasLegacyLightingPatch(node.atomicIndex))
-            continue;
         const AtomicMesh* exactMesh = nullptr;
         for (const AtomicMesh& candidate : meshes) {
             if (candidate.atomicIndex == node.atomicIndex &&
