@@ -2660,6 +2660,53 @@ static void UpdateVehicleGeometryScan() {
 }
 
 
+static void UpdateSequenceRuntime() {
+    if (g_currentProfile == nullptr)
+        return;
+
+    // An enabled profile sequence is authoritative; do not require the
+    // legacy global animation-mode switch (which is not exposed by the editor).
+    const uint32_t nowMs = CTimer::GetTimeMS();
+
+    if (g_sequenceRuntime.IsRunning()) {
+        g_sequenceRuntime.Update(
+            *g_currentProfile,
+            nowMs
+        );
+        return;
+    }
+
+    if (g_sequenceRuntime.IsFinished() ||
+        g_sequenceSelectionAttempted)
+        return;
+
+    g_sequenceSelectionAttempted = true;
+
+    for (uint32_t i = 0;
+         i < g_currentProfile->sequences.size();
+         ++i) {
+
+        const VLS::EffectSequence& sequence =
+            g_currentProfile->sequences[i];
+
+        if (!sequence.enabled)
+            continue;
+
+        if (g_sequenceRuntime.Start(
+                *g_currentProfile,
+                i,
+                nowMs
+            )) {
+            logger->Info(
+                "Vehicle custom sequence started: Index %u",
+                static_cast<unsigned int>(i)
+            );
+            return;
+        }
+    }
+}
+
+
 // ---------------------------------------------------------
 // Game process
 // ---------------------------------------------------------
