@@ -635,7 +635,8 @@ static bool DrawEyeTextureQuad(
     uint8_t tintBlue,
     uint8_t alpha,
     LedLayerBlendMode blendMode,
-    EyeShape eyeShape
+    EyeShape eyeShape,
+    float textureRotationRadians = 0.0f
 ) {
     if (raster == nullptr || vehicleMatrix == nullptr ||
         halfWidth <= 0.0001f || halfHeight <= 0.0001f || alpha == 0u)
@@ -703,8 +704,17 @@ static bool DrawEyeTextureQuad(
                     CVector(localX, y, localZ),
                     transform, vehicleMatrix),
                 tintRed, tintGreen, tintBlue, vertexAlpha);
-            vertices[index].u = u;
-            vertices[index].v = v;
+            if (std::fabs(textureRotationRadians) > 0.0001f) {
+                const float du = u - 0.5f;
+                const float dv = v - 0.5f;
+                const float c = std::cos(textureRotationRadians);
+                const float sn = std::sin(textureRotationRadians);
+                vertices[index].u = 0.5f + c * du - sn * dv;
+                vertices[index].v = 0.5f + sn * du + c * dv;
+            } else {
+                vertices[index].u = u;
+                vertices[index].v = v;
+            }
         }
     }
     for (uint32_t row = 0; row < GRID; ++row) {
@@ -819,7 +829,8 @@ static bool RenderHighResolutionEyeOverlay(
             eyeHalfHeight * state.irisScaleY * blinkScale,
             centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight * blinkScale,
             effect.eyeIrisRed, effect.eyeIrisGreen, effect.eyeIrisBlue,
-            alpha, effect.blendMode, state.eyeShape);
+            alpha, effect.blendMode, state.eyeShape,
+            state.irisRotationRadians);
         rendered |= DrawEyeTextureQuad(
             textures.pupil, t, matrix,
             centerX + pupilMoveX + pupilOffsetX,
