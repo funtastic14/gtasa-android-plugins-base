@@ -63,7 +63,7 @@ void ResolvePanelDensity(
         // Detail-heavy patterns benefit from more samples on larger panels;
         // broad sweeps and line patterns retain breathing room.
         switch (panel.motionPattern) {
-        case LedMotionPattern::Sparkle:
+        case LedMotionPattern::PrismPulse:
         case LedMotionPattern::FlameFlicker:
         case LedMotionPattern::MeteorShower:
         case LedMotionPattern::CometChase:
@@ -76,9 +76,9 @@ void ResolvePanelDensity(
         case LedMotionPattern::Spiral:
         case LedMotionPattern::TwinSpiral:
         case LedMotionPattern::OrbitRing:
-        case LedMotionPattern::TriangleOrbit:
-        case LedMotionPattern::TriangleFanSweep:
-        case LedMotionPattern::DiagonalXCross:
+        case LedMotionPattern::CometOrbit:
+        case LedMotionPattern::ChevronCascade:
+        case LedMotionPattern::LadderSweep:
         case LedMotionPattern::MultiAxisCenterBurst:
         case LedMotionPattern::Starburst:
         case LedMotionPattern::ReflectiveWave:
@@ -127,15 +127,15 @@ bool UsesGlobalRadialGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::TwinSpiral:
     case LedMotionPattern::OrbitRing:
     case LedMotionPattern::Vortex:
-    case LedMotionPattern::RotatingSquare:
+    case LedMotionPattern::OrbitingBeacons:
     case LedMotionPattern::SquareExpand:
     case LedMotionPattern::SquareCollapse:
     case LedMotionPattern::CircleExpand:
     case LedMotionPattern::CircleCollapse:
     case LedMotionPattern::TriangleConverge:
-    case LedMotionPattern::TriangleOrbit:
-    case LedMotionPattern::TriangleFanSweep:
-    case LedMotionPattern::DiagonalXCross:
+    case LedMotionPattern::CometOrbit:
+    case LedMotionPattern::ChevronCascade:
+    case LedMotionPattern::LadderSweep:
     case LedMotionPattern::MultiAxisCenterBurst:
     case LedMotionPattern::SegmentedCenterExpand:
         return true;
