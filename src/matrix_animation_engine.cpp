@@ -1410,33 +1410,52 @@ void ApplyCustomTexture(
         // been composited, so authored lids remain visible while closing.
     }
 
-    // Bilinear filtering prevents visible stepping as the static artwork moves.
+    // Layered iris/pupil PNGs are authored artwork, not a soft photo
+    // texture. Bilinear interpolation made fine lines and pupil edges look
+    // washed out after the 64x64 matrix downsample. Use point sampling for
+    // these layered assets; keep bilinear filtering for legacy flattened art.
     const float fx = Clamp01(u) * static_cast<float>(entry->width - 1u);
     const float fy = Clamp01(v) * static_cast<float>(entry->height - 1u);
-    const uint16_t x0 = static_cast<uint16_t>(fx);
-    const uint16_t y0 = static_cast<uint16_t>(fy);
-    const uint16_t x1 = static_cast<uint16_t>(x0 + (x0 + 1u < entry->width ? 1u : 0u));
-    const uint16_t y1 = static_cast<uint16_t>(y0 + (y0 + 1u < entry->height ? 1u : 0u));
-    const float tx = fx - static_cast<float>(x0);
-    const float ty = fy - static_cast<float>(y0);
-    const size_t i00 = (static_cast<size_t>(y0) * entry->width + x0) * 4u;
-    const size_t i10 = (static_cast<size_t>(y0) * entry->width + x1) * 4u;
-    const size_t i01 = (static_cast<size_t>(y1) * entry->width + x0) * 4u;
-    const size_t i11 = (static_cast<size_t>(y1) * entry->width + x1) * 4u;
     const std::vector<uint8_t>& pixels =
         samplePixels != nullptr && samplePixels->size() == entry->pixels.size()
             ? *samplePixels : entry->pixels;
-    const auto sample = [&](size_t channel) {
-        const float top = pixels[i00 + channel] * (1.0f - tx) +
-            pixels[i10 + channel] * tx;
-        const float bottom = pixels[i01 + channel] * (1.0f - tx) +
-            pixels[i11 + channel] * tx;
-        return ClampColor(top * (1.0f - ty) + bottom * ty);
-    };
-    uint8_t sampledRed = sample(0);
-    uint8_t sampledGreen = sample(1);
-    uint8_t sampledBlue = sample(2);
-    uint8_t sampledAlpha = sample(3);
+    uint8_t sampledRed = 0u;
+    uint8_t sampledGreen = 0u;
+    uint8_t sampledBlue = 0u;
+    uint8_t sampledAlpha = 0u;
+    if (entry->irisPupilPairOnly) {
+        const uint16_t sx = static_cast<uint16_t>(std::min<float>(
+            static_cast<float>(entry->width - 1u), std::floor(fx + 0.5f)));
+        const uint16_t sy = static_cast<uint16_t>(std::min<float>(
+            static_cast<float>(entry->height - 1u), std::floor(fy + 0.5f)));
+        const size_t index = (static_cast<size_t>(sy) * entry->width + sx) * 4u;
+        sampledRed = pixels[index];
+        sampledGreen = pixels[index + 1u];
+        sampledBlue = pixels[index + 2u];
+        sampledAlpha = pixels[index + 3u];
+    } else {
+        const uint16_t x0 = static_cast<uint16_t>(fx);
+        const uint16_t y0 = static_cast<uint16_t>(fy);
+        const uint16_t x1 = static_cast<uint16_t>(x0 + (x0 + 1u < entry->width ? 1u : 0u));
+        const uint16_t y1 = static_cast<uint16_t>(y0 + (y0 + 1u < entry->height ? 1u : 0u));
+        const float tx = fx - static_cast<float>(x0);
+        const float ty = fy - static_cast<float>(y0);
+        const size_t i00 = (static_cast<size_t>(y0) * entry->width + x0) * 4u;
+        const size_t i10 = (static_cast<size_t>(y0) * entry->width + x1) * 4u;
+        const size_t i01 = (static_cast<size_t>(y1) * entry->width + x0) * 4u;
+        const size_t i11 = (static_cast<size_t>(y1) * entry->width + x1) * 4u;
+        const auto sample = [&](size_t channel) {
+            const float top = pixels[i00 + channel] * (1.0f - tx) +
+                pixels[i10 + channel] * tx;
+            const float bottom = pixels[i01 + channel] * (1.0f - tx) +
+                pixels[i11 + channel] * tx;
+            return ClampColor(top * (1.0f - ty) + bottom * ty);
+        };
+        sampledRed = sample(0);
+        sampledGreen = sample(1);
+        sampledBlue = sample(2);
+        sampledAlpha = sample(3);
+    }
     if (forceTransparentSample)
         sampledAlpha = 0u;
     // Apply independent live tint to the authored iris and pupil regions.
