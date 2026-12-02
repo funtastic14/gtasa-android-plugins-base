@@ -417,6 +417,9 @@ struct LedEffectConfig {
     bool eyeEyebrowsEnabled = false;
     bool eyeEyebrowAutoMotion = false;
     float eyeEyebrowSpeed = 1.0f;
+    // Independent geometry multipliers; defaults make the brows clearly visible.
+    float eyeEyebrowWidthScale = 1.15f;
+    float eyeEyebrowHeightScale = 2.0f;
     float eyeEyebrowLeftRaise = 0.0f;
     float eyeEyebrowRightRaise = 0.0f;
     float eyeEyebrowLeftTilt = 0.0f;
