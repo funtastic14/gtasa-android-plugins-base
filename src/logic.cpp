@@ -1526,6 +1526,45 @@ static void RenderEditor() {
         }
         ImGui::TextWrapped("Rotates only the iris artwork around its own center. Pupil, gaze movement and blink remain independent.");
 
+        ImGui::Separator();
+        ImGui::Text("PAIRED EYEBROWS");
+        changed |= ImGui::Checkbox("Enable Eyebrows", &effect.eyeEyebrowsEnabled);
+        ImGui::TextWrapped("Use one transparent PNG containing both eyebrows side-by-side: textures/strobo_eyes/custom/eyebrows.png. Left half = left eyebrow; right half = right eyebrow.");
+        static std::string eyebrowPngStatus;
+        if (ImGui::Button("Load / Reload Paired Eyebrows PNG", ImVec2(300.0f, 42.0f))) {
+            std::string eyebrowPng;
+            if (!VLS::ProfileStorage::LoadEyeBrowsPng(eyebrowPng)) {
+                eyebrowPngStatus = "eyebrows.png not found or could not be read.";
+            } else if (eyebrowPng.size() < 24 ||
+                static_cast<unsigned char>(eyebrowPng[0]) != 137u ||
+                eyebrowPng.compare(1, 3, "PNG") != 0 ||
+                eyebrowPng.compare(12, 4, "IHDR") != 0) {
+                eyebrowPngStatus = "Invalid PNG header.";
+            } else {
+                const unsigned char* p = reinterpret_cast<const unsigned char*>(eyebrowPng.data());
+                const uint32_t w = (static_cast<uint32_t>(p[16]) << 24) |
+                    (static_cast<uint32_t>(p[17]) << 16) |
+                    (static_cast<uint32_t>(p[18]) << 8) | p[19];
+                const uint32_t h = (static_cast<uint32_t>(p[20]) << 24) |
+                    (static_cast<uint32_t>(p[21]) << 16) |
+                    (static_cast<uint32_t>(p[22]) << 8) | p[23];
+                if (w < 2u || h < 2u || w > 1024u || h > 1024u || (w % 2u) != 0u) {
+                    eyebrowPngStatus = "Use an even-width transparent PNG, maximum 1024x1024.";
+                } else {
+                    VLS::ProfileRenderer::InvalidateEyeTextureCache();
+                    eyebrowPngStatus = "Paired eyebrows PNG loaded. GPU texture cache will refresh on the next frame.";
+                }
+            }
+        }
+        if (!eyebrowPngStatus.empty())
+            ImGui::TextWrapped("%s", eyebrowPngStatus.c_str());
+        changed |= ImGui::SliderFloat("Left Eyebrow Raise", &effect.eyeEyebrowLeftRaise, -1.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Right Eyebrow Raise", &effect.eyeEyebrowRightRaise, -1.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Left Eyebrow Tilt", &effect.eyeEyebrowLeftTilt, -45.0f, 45.0f);
+        changed |= ImGui::SliderFloat("Right Eyebrow Tilt", &effect.eyeEyebrowRightTilt, -45.0f, 45.0f);
+        changed |= ImGui::Checkbox("Automatic Independent Eyebrow Motion", &effect.eyeEyebrowAutoMotion);
+        changed |= ImGui::SliderFloat("Eyebrow Motion Speed", &effect.eyeEyebrowSpeed, 0.1f, 4.0f, "%.2f");
+
 
         ImGui::Separator();
         ImGui::Text("IRIS / PUPIL SOURCE");
