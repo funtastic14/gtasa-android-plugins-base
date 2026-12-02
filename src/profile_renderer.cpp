@@ -689,10 +689,13 @@ static bool DrawEyeTextureQuad(
             default:
                 break;
             }
-            // A narrow smooth edge avoids a harsh polygon staircase while
-            // keeping the silhouette tightly aligned with the eye aperture.
-            const float edge = std::max(0.0f,
-                std::min(1.0f, 0.5f + shapeMargin * 32.0f));
+            // Keep every sample outside the actual eye aperture fully
+            // transparent. The previous 0.5 + margin formula left a halo
+            // outside the contour and could make the surrounding PNG canvas
+            // appear beyond the eyeball. Feather only from the inside.
+            const float edge = shapeMargin > 0.0f
+                ? std::max(0.72f, std::min(1.0f, 0.72f + shapeMargin * 8.0f))
+                : 0.0f;
             const uint8_t vertexAlpha = ClampColor(alpha * edge);
             const uint32_t index = row * SIDE + column;
             SetVertex(vertices[index],
@@ -783,7 +786,12 @@ static bool RenderHighResolutionEyeOverlay(
                 blink = std::max(blink, EyeBlinkEnvelope(phase, 420.0f));
             }
         }
-        const float blinkScale = std::max(0.035f, 1.0f - blink * 0.96f);
+        // Drive the high-resolution PNGs from the same per-eye blink
+        // envelope as the procedural eyelids. Let the artwork close fully;
+        // a minimum 3.5% slit previously left visible iris/pupil pixels.
+        const float blinkScale = Clamp01(1.0f - blink);
+        if (blinkScale <= 0.015f)
+            continue;
         const float centerX = t.x + (eye == 0u ? -width * 0.25f : width * 0.25f);
         float transition = 1.0f;
         if (transitionProgress < 1.0f) {
@@ -806,7 +814,7 @@ static bool RenderHighResolutionEyeOverlay(
         rendered |= DrawEyeTextureQuad(
             textures.iris, t, matrix,
             centerX + irisMoveX + irisOffsetX,
-            eyeCenterZ - irisMoveZ + irisOffsetZ,
+            eyeCenterZ + (-irisMoveZ + irisOffsetZ) * blinkScale,
             eyeHalfWidth * state.irisScaleX,
             eyeHalfHeight * state.irisScaleY * blinkScale,
             centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight * blinkScale,
@@ -815,7 +823,7 @@ static bool RenderHighResolutionEyeOverlay(
         rendered |= DrawEyeTextureQuad(
             textures.pupil, t, matrix,
             centerX + pupilMoveX + pupilOffsetX,
-            eyeCenterZ - pupilMoveZ + pupilOffsetZ,
+            eyeCenterZ + (-pupilMoveZ + pupilOffsetZ) * blinkScale,
             eyeHalfWidth * state.pupilScaleX,
             eyeHalfHeight * state.pupilScaleY * blinkScale,
             centerX, eyeCenterZ, eyeHalfWidth, eyeHalfHeight * blinkScale,
