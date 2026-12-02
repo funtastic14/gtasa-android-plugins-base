@@ -1,10 +1,28 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include "vehicle_profile.h"
 
 namespace VLS {
+
+struct EyeOverlayState {
+    std::string textureName;
+    EyeMotion motion = EyeMotion::Idle;
+    float gazeX = 0.0f;
+    float gazeY = 0.0f;
+    float blinkAmount = 0.0f;
+    float irisScaleX = 1.0f;
+    float irisScaleY = 1.0f;
+    float pupilScaleX = 1.0f;
+    float pupilScaleY = 1.0f;
+    float irisOffsetX = 0.0f;
+    float irisOffsetY = 0.0f;
+    float pupilOffsetX = 0.0f;
+    float pupilOffsetY = 0.0f;
+    bool valid = false;
+};
 
 struct MatrixPixelOutput {
     uint8_t red = 255;
@@ -18,6 +36,7 @@ struct MatrixPixelOutput {
 class MatrixAnimationEngine {
 public:
     static void PrepareEffect(const LedEffectConfig& effect, uint32_t timeMs);
+    static bool GetEyeOverlayState(const LedEffectConfig& effect, uint32_t timeMs, EyeOverlayState& state);
     // Forces numbered custom eye PNGs to be decoded again after a user reloads them.
     static void InvalidateCustomTextureCache();
 
