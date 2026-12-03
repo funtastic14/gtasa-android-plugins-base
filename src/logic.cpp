@@ -1355,8 +1355,8 @@ static void RenderEditor() {
             "Accumulate Left to Right", "Accumulate Right to Left",
             "Accumulate Center Out", "Accumulate Edges to Center",
             "Side Anchored - Center Slider", "Center Anchored - Side Sliders",
-            "Tetris Drop", "DNA Helix", "Morse Signal", "Glyph Morph",
-            "Pixel Shuffle", "Equalizer Bars", "Cellular Pulse"
+            "Tetris Drop", "DNA Helix", "Triple Helix", "Glyph Morph",
+            "Serpentine Ribbon", "Equalizer Bars", "Orbital Helix"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
         if (ImGui::Combo("Motion Pattern", &motionIndex, motionNames, IM_ARRAYSIZE(motionNames))) {
