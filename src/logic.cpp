@@ -1356,7 +1356,15 @@ static void RenderEditor() {
             "Accumulate Center Out", "Accumulate Edges to Center",
             "Side Anchored - Center Slider", "Center Anchored - Side Sliders",
             "Tetris Drop", "DNA Helix", "Triple Helix", "Glyph Morph",
-            "Serpentine Ribbon", "Equalizer Bars", "Orbital Helix"
+            "Serpentine Ribbon", "Equalizer Bars", "Orbital Helix",
+            "Flag Wave - Classic", "Flag Wave - Strong Wind",
+            "Flag Wave - Soft Breeze", "Flag Wave - Double Ripple",
+            "Flag Wave - Triple Ripple", "Flag Wave - Sine",
+            "Flag Wave - Sharp", "Flag Wave - Flutter",
+            "Flag Wave - Rolling", "Flag Wave - Reverse",
+            "Flag Wave - Turbulent", "Flag Wave - Diagonal",
+            "Ping-Pong - Vertical", "Ping-Pong - Diagonal",
+            "Ping-Pong - Dual", "Ping-Pong - Elastic"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
         if (ImGui::Combo("Motion Pattern", &motionIndex, motionNames, IM_ARRAYSIZE(motionNames))) {
