@@ -177,7 +177,26 @@ enum class LedMotionPattern : uint8_t {
     GlyphMorph,
     PixelShuffle,
     EqualizerBars,
-    CellularPulse
+    CellularPulse,
+
+    // Per-panel flag-like cloth-wave motions. Appended to preserve legacy enum IDs.
+    FlagWaveClassic,
+    FlagWaveStrongWind,
+    FlagWaveSoftBreeze,
+    FlagWaveDoubleRipple,
+    FlagWaveTripleRipple,
+    FlagWaveSine,
+    FlagWaveSharp,
+    FlagWaveFlutter,
+    FlagWaveRolling,
+    FlagWaveReverse,
+    FlagWaveTurbulent,
+    FlagWaveDiagonal,
+    // Additional independent ping-pong trajectories.
+    PingPongVertical,
+    PingPongDiagonal,
+    PingPongDual,
+    PingPongElastic
 };
 
 
