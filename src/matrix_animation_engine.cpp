@@ -1835,8 +1835,11 @@ bool IsGlyphPixelCovered(
 ) {
     if (glyphStep <= 0.0f)
         return false;
-    if (fontName.size() > 4 && fontName.compare(0, 4, "ttf_") == 0)
+    static const std::string fallbackFontName = "default";
+    const bool isTtfFont = fontName.size() > 4 && fontName.compare(0, 4, "ttf_") == 0;
+    if (isTtfFont && FindTtfFont(fontName) != nullptr)
         return IsTtfGlyphPixelCovered(character, pixelLeft, pixelTop, glyphStep, fontName);
+    const std::string& bitmapFontName = isTtfFont ? fallbackFontName : fontName;
 
     const float pixelRight = pixelLeft + 1.0f;
     const float pixelBottom = pixelTop + 1.0f;
@@ -1863,7 +1866,7 @@ bool IsGlyphPixelCovered(
         if (rowBottom <= pixelTop || rowTop >= pixelBottom)
             continue;
         const uint8_t bits = GetGlyphRow(
-            character, static_cast<uint16_t>(glyphRow), fontName
+            character, static_cast<uint16_t>(glyphRow), bitmapFontName
         );
         for (int glyphColumn = firstColumn; glyphColumn <= lastColumn; ++glyphColumn) {
             const float columnLeft = static_cast<float>(glyphColumn) * glyphStep - strokeBoost;
