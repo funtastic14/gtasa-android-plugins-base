@@ -1626,7 +1626,8 @@ void ApplyCustomTexture(
 
 struct TtfFontCacheEntry {
     std::string name;
-    uint8_t glyphs[95][14][10] = {};
+    // 2x supersampled glyph atlas; layout remains 10x14 logical cells.
+    uint8_t glyphs[95][28][20] = {};
     bool valid = false;
 };
 
@@ -1652,7 +1653,7 @@ const TtfFontCacheEntry* FindTtfFont(const std::string& fontName) {
     const int offset = stbtt_GetFontOffsetForIndex(data, 0);
     if (offset < 0 || !stbtt_InitFont(&font, data, offset))
         return nullptr;
-    const float scale = stbtt_ScaleForPixelHeight(&font, 14.0f);
+    const float scale = stbtt_ScaleForPixelHeight(&font, 28.0f);
     if (!(scale > 0.0f)) return nullptr;
     for (int glyph = 0; glyph < 95; ++glyph) {
         const int codepoint = glyph + 32;
@@ -1660,13 +1661,13 @@ const TtfFontCacheEntry* FindTtfFont(const std::string& fontName) {
         unsigned char* bitmap = stbtt_GetCodepointBitmap(
             &font, scale, scale, codepoint, &width, &height, &xoff, &yoff);
         if (bitmap == nullptr) continue;
-        const int baseline = 11;
+        const int baseline = 22;
         for (int y = 0; y < height; ++y) {
             const int destY = baseline + yoff + y;
-            if (destY < 0 || destY >= 14) continue;
+            if (destY < 0 || destY >= 28) continue;
             for (int x = 0; x < width; ++x) {
-                const int destX = 1 + xoff + x;
-                if (destX < 0 || destX >= 10) continue;
+                const int destX = 2 + xoff + x;
+                if (destX < 0 || destX >= 20) continue;
                 entry.glyphs[glyph][destY][destX] = bitmap[y * width + x];
             }
         }
@@ -1684,18 +1685,24 @@ bool IsTtfGlyphPixelCovered(
     if (font == nullptr || glyphStep <= 0.0f) return false;
     unsigned char code = static_cast<unsigned char>(character);
     if (code < 32 || code > 126) code = '?';
-    const uint8_t (*glyph)[10] = font->glyphs[code - 32];
+    const uint8_t (*glyph)[20] = font->glyphs[code - 32];
     const float pixelRight = pixelLeft + 1.0f;
     const float pixelBottom = pixelTop + 1.0f;
-    int x0 = std::max(0, static_cast<int>(std::floor(pixelLeft / glyphStep)));
-    int x1 = std::min(9, static_cast<int>(std::floor((pixelRight - 0.0001f) / glyphStep)));
-    int y0 = std::max(0, static_cast<int>(std::floor(pixelTop / glyphStep)));
-    int y1 = std::min(13, static_cast<int>(std::floor((pixelBottom - 0.0001f) / glyphStep)));
-    if (x0 > 9 || y0 > 13 || x1 < 0 || y1 < 0) return false;
-    for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x)
-            if (glyph[y][x] > 48) return true;
-    return false;
+    // Each logical glyph cell now contains a 2x2 supersampled coverage field.
+    int x0 = std::max(0, static_cast<int>(std::floor(pixelLeft * 2.0f / glyphStep)));
+    int x1 = std::min(19, static_cast<int>(std::floor((pixelRight * 2.0f - 0.0001f) / glyphStep)));
+    int y0 = std::max(0, static_cast<int>(std::floor(pixelTop * 2.0f / glyphStep)));
+    int y1 = std::min(27, static_cast<int>(std::floor((pixelBottom * 2.0f - 0.0001f) / glyphStep)));
+    if (x0 > 19 || y0 > 27 || x1 < 0 || y1 < 0) return false;
+    uint32_t coverage = 0;
+    uint32_t samples = 0;
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            coverage += glyph[y][x];
+            ++samples;
+        }
+    }
+    return samples != 0 && coverage / samples > 56u;
 }
 
 struct FontCacheEntry {
