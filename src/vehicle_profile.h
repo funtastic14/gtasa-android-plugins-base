@@ -260,6 +260,12 @@ enum class RunningTextMotion : uint8_t {
     Static
 };
 
+enum class RunningTextPlaybackMode : uint8_t {
+    Manual = 0,
+    Automatic = 1,
+    Sequence = 2
+};
+
 enum class LedDirection : uint8_t {
     LeftToRight,
     RightToLeft,
@@ -475,6 +481,10 @@ struct LedEffectConfig {
     float textScale = 1.0f;
     RunningTextMotion textMotion = RunningTextMotion::ScrollLeft;
     std::string fontName = "default";
+    RunningTextPlaybackMode textPlayback = RunningTextPlaybackMode::Manual;
+    uint32_t textSequenceIntervalMs = 4000;
+    uint8_t textPlaylistIndex = 0;
+    std::vector<std::string> textPlaylist;
     std::string textureName;
 
     // Konfigurasi matriks untuk efek ini.

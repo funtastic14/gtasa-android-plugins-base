@@ -2,6 +2,8 @@
 #include "led_motion_engine.h"
 #include "profile_storage.h"
 #include <mod/thirdparty/stb/stb_image.h>
+#define STB_TRUETYPE_IMPLEMENTATION
+#include <mod/thirdparty/stb/stb_truetype.h>
 
 #include <algorithm>
 
@@ -1619,6 +1621,79 @@ void ApplyCustomTexture(
     output.visible = output.visible && output.alpha > 0;
 }
 
+struct TtfFontCacheEntry {
+    std::string name;
+    uint8_t glyphs[95][14][10] = {};
+    bool valid = false;
+};
+
+const TtfFontCacheEntry* FindTtfFont(const std::string& fontName) {
+    static TtfFontCacheEntry cache[4];
+    static uint32_t nextSlot = 0;
+    if (fontName.size() <= 4 || fontName.compare(0, 4, "ttf_") != 0)
+        return nullptr;
+    const std::string shortName = fontName.substr(4);
+    for (size_t i = 0; i < 4; ++i)
+        if (cache[i].name == shortName && cache[i].valid)
+            return &cache[i];
+    TtfFontCacheEntry& entry = cache[nextSlot++ % 4u];
+    entry.name = shortName;
+    entry.valid = false;
+    std::memset(entry.glyphs, 0, sizeof(entry.glyphs));
+    std::string bytes;
+    if (!ProfileStorage::LoadFontTrueType(shortName, bytes))
+        return nullptr;
+    stbtt_fontinfo font;
+    const unsigned char* data = reinterpret_cast<const unsigned char*>(bytes.data());
+    const int offset = stbtt_GetFontOffsetForIndex(data, 0);
+    if (offset < 0 || !stbtt_InitFont(&font, data, offset))
+        return nullptr;
+    const float scale = stbtt_ScaleForPixelHeight(&font, 14.0f);
+    if (!(scale > 0.0f)) return nullptr;
+    for (int glyph = 0; glyph < 95; ++glyph) {
+        const int codepoint = glyph + 32;
+        int width = 0, height = 0, xoff = 0, yoff = 0;
+        unsigned char* bitmap = stbtt_GetCodepointBitmap(
+            &font, scale, scale, codepoint, &width, &height, &xoff, &yoff);
+        if (bitmap == nullptr) continue;
+        const int baseline = 11;
+        for (int y = 0; y < height; ++y) {
+            const int destY = baseline + yoff + y;
+            if (destY < 0 || destY >= 14) continue;
+            for (int x = 0; x < width; ++x) {
+                const int destX = 1 + xoff + x;
+                if (destX < 0 || destX >= 10) continue;
+                entry.glyphs[glyph][destY][destX] = bitmap[y * width + x];
+            }
+        }
+        stbtt_FreeBitmap(bitmap, nullptr);
+    }
+    entry.valid = true;
+    return &entry;
+}
+
+bool IsTtfGlyphPixelCovered(
+    char character, float pixelLeft, float pixelTop, float glyphStep,
+    const std::string& fontName
+) {
+    const TtfFontCacheEntry* font = FindTtfFont(fontName);
+    if (font == nullptr || glyphStep <= 0.0f) return false;
+    unsigned char code = static_cast<unsigned char>(character);
+    if (code < 32 || code > 126) code = '?';
+    const uint8_t (*glyph)[10] = font->glyphs[code - 32];
+    const float pixelRight = pixelLeft + 1.0f;
+    const float pixelBottom = pixelTop + 1.0f;
+    int x0 = std::max(0, static_cast<int>(std::floor(pixelLeft / glyphStep)));
+    int x1 = std::min(9, static_cast<int>(std::floor((pixelRight - 0.0001f) / glyphStep)));
+    int y0 = std::max(0, static_cast<int>(std::floor(pixelTop / glyphStep)));
+    int y1 = std::min(13, static_cast<int>(std::floor((pixelBottom - 0.0001f) / glyphStep)));
+    if (x0 > 9 || y0 > 13 || x1 < 0 || y1 < 0) return false;
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            if (glyph[y][x] > 48) return true;
+    return false;
+}
+
 struct FontCacheEntry {
     std::string name;
     uint8_t glyphs[95][7] = {};
@@ -1759,6 +1834,8 @@ bool IsGlyphPixelCovered(
 ) {
     if (glyphStep <= 0.0f)
         return false;
+    if (fontName.size() > 4 && fontName.compare(0, 4, "ttf_") == 0)
+        return IsTtfGlyphPixelCovered(character, pixelLeft, pixelTop, glyphStep, fontName);
 
     const float pixelRight = pixelLeft + 1.0f;
     const float pixelBottom = pixelTop + 1.0f;
@@ -2278,20 +2355,38 @@ bool MatrixAnimationEngine::EvaluatePixel(
     }
 
     case LedEffectType::RunningText: {
-        if (effect.text.empty())
-            return true;
+        const std::string* displayText = &effect.text;
+        if (!effect.textPlaylist.empty()) {
+            const uint32_t interval = std::max<uint32_t>(500u,
+                effect.textSequenceIntervalMs);
+            const uint32_t step = timeMs / interval;
+            size_t selected = effect.textPlaylistIndex % effect.textPlaylist.size();
+            if (effect.textPlayback == RunningTextPlaybackMode::Sequence) {
+                selected = step % effect.textPlaylist.size();
+            } else if (effect.textPlayback == RunningTextPlaybackMode::Automatic) {
+                uint32_t hash = step ^ 0x9e3779b9u;
+                hash ^= hash >> 16; hash *= 0x7feb352du; hash ^= hash >> 15;
+                selected = hash % effect.textPlaylist.size();
+            }
+            displayText = &effect.textPlaylist[selected];
+        }
+        if (displayText->empty()) return true;
 
         const float spacing = effect.textSpacing < 0.25f ? 0.25f : effect.textSpacing;
         const float textScale = effect.textScale < 0.05f ? 0.05f :
             (effect.textScale > 3.0f ? 3.0f : effect.textScale);
         const float glyphStep = spacing * textScale;
+        const bool trueTypeFont = effect.fontName.size() > 4 &&
+            effect.fontName.compare(0, 4, "ttf_") == 0;
+        const float glyphColumns = trueTypeFont ? 10.0f : 5.0f;
+        const float glyphRows = trueTypeFont ? 14.0f : 7.0f;
         const bool vertical =
             effect.textMotion == RunningTextMotion::ScrollUp ||
             effect.textMotion == RunningTextMotion::ScrollDown ||
             effect.textMotion == RunningTextMotion::BounceVertical;
-        const float charWidth = 6.0f * glyphStep;
-        const float textWidth = charWidth * static_cast<float>(effect.text.size());
-        const float textHeight = 7.0f * glyphStep;
+        const float charWidth = (glyphColumns + 1.0f) * glyphStep;
+        const float textWidth = charWidth * static_cast<float>(displayText->size());
+        const float textHeight = glyphRows * glyphStep;
         if (textWidth <= 0.0f || textHeight <= 0.0f)
             return true;
 
@@ -2344,9 +2439,9 @@ bool MatrixAnimationEngine::EvaluatePixel(
                     static_cast<size_t>(localX / charWidth);
                 const float withinX = localX -
                     static_cast<float>(charIndex) * charWidth;
-                if (charIndex < effect.text.size() && withinX < 5.0f * glyphStep) {
+                if (charIndex < displayText->size() && withinX < glyphColumns * glyphStep) {
                     intensity = IsGlyphPixelCovered(
-                        effect.text[charIndex], withinX, localY,
+                        (*displayText)[charIndex], withinX, localY,
                         glyphStep, effect.fontName
                     ) ? 1.0f : 0.0f;
                 } else {
@@ -2371,9 +2466,9 @@ bool MatrixAnimationEngine::EvaluatePixel(
                     static_cast<size_t>(localX / charWidth);
                 const float withinX =
                     localX - static_cast<float>(charIndex) * charWidth;
-                if (charIndex < effect.text.size() && withinX < 5.0f * glyphStep) {
+                if (charIndex < displayText->size() && withinX < 5.0f * glyphStep) {
                     intensity = IsGlyphPixelCovered(
-                        effect.text[charIndex], withinX, localY,
+                        (*displayText)[charIndex], withinX, localY,
                         glyphStep, effect.fontName
                     ) ? 1.0f : 0.0f;
                 } else {

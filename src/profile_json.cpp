@@ -777,6 +777,35 @@ static bool ReadEffect(
         return false;
     }
 
+    const JsonValue* textPlaylistValue = Find(value, "textPlaylist");
+    if (textPlaylistValue != nullptr) {
+        if (textPlaylistValue->type != JsonValue::Array ||
+            textPlaylistValue->array.size() > 24)
+            return false;
+        effect.textPlaylist.clear();
+        for (const JsonValue& item : textPlaylistValue->array) {
+            if (item.type != JsonValue::String || item.string.size() > 256)
+                return false;
+            effect.textPlaylist.push_back(item.string);
+        }
+    }
+    int textPlayback = static_cast<int>(effect.textPlayback);
+    if (Find(value, "textPlayback")) {
+        if (!ReadInt(value, "textPlayback", textPlayback) ||
+            textPlayback < 0 || textPlayback > static_cast<int>(RunningTextPlaybackMode::Sequence))
+            return false;
+        effect.textPlayback = static_cast<RunningTextPlaybackMode>(textPlayback);
+    }
+    if (Find(value, "textSequenceIntervalMs") &&
+        !ReadUInt32(value, "textSequenceIntervalMs", effect.textSequenceIntervalMs))
+        return false;
+    if (effect.textSequenceIntervalMs < 500 || effect.textSequenceIntervalMs > 30000)
+        return false;
+    if (Find(value, "textPlaylistIndex") &&
+        !ReadUInt8(value, "textPlaylistIndex", effect.textPlaylistIndex))
+        return false;
+    if (effect.textPlaylistIndex > 23) return false;
+
     if (Find(value, "stroboPanelStackEnabled") &&
         !ReadBool(value, "stroboPanelStackEnabled", effect.stroboPanelStackEnabled))
         return false;
@@ -1975,6 +2004,18 @@ static bool AppendEffect(
     if (!AppendJsonString(output, effect.textureName)) return false;
     output += ",\"textMotion\":";
     AppendInt(output, static_cast<int>(effect.textMotion));
+    output += ",\"textPlayback\":";
+    AppendInt(output, static_cast<int>(effect.textPlayback));
+    output += ",\"textSequenceIntervalMs\":";
+    AppendUInt(output, effect.textSequenceIntervalMs);
+    output += ",\"textPlaylistIndex\":";
+    AppendUInt(output, effect.textPlaylistIndex);
+    output += ",\"textPlaylist\":[";
+    for (size_t i = 0; i < effect.textPlaylist.size(); ++i) {
+        if (i) output += ",";
+        if (!AppendJsonString(output, effect.textPlaylist[i])) return false;
+    }
+    output += "]";
 
     output += ",\"matrix\":";
 

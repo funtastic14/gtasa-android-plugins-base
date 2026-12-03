@@ -18,6 +18,7 @@ bool LoadNativeRgbVariantConfig(std::string& config, std::string& diagnostic);
 bool SaveProfileJson(int modelId, const std::string& json);
 bool LoadProfileJson(int modelId, std::string& json);
 bool LoadFontBitmap(const std::string& fontName, std::string& bitmap);
+bool LoadFontTrueType(const std::string& fontName, std::string& fontData);
 bool LoadTexturePpm(const std::string& textureName, std::string& ppm);
 bool LoadTexturePng(const std::string& textureName, std::string& png);
 // Loads one numbered custom iris/pupil PNG from textures/strobo_eyes/custom/.

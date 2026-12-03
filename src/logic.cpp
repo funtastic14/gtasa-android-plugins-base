@@ -1112,6 +1112,41 @@ static void RenderEditor() {
             g_runningTextKeyboardOpen = !g_runningTextKeyboardOpen;
         if (g_runningTextKeyboardOpen)
             DrawTouchKeyboard(g_runningTextBuffer, sizeof(g_runningTextBuffer), effect.text, changed);
+        if (ImGui::Button("Add Current Text to Playlist") &&
+            !effect.text.empty() && effect.textPlaylist.size() < 24) {
+            effect.textPlaylist.push_back(effect.text);
+            effect.textPlaylistIndex = static_cast<uint8_t>(effect.textPlaylist.size() - 1u);
+            changed = true;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Remove Last") && !effect.textPlaylist.empty()) {
+            effect.textPlaylist.pop_back();
+            if (effect.textPlaylistIndex >= effect.textPlaylist.size())
+                effect.textPlaylistIndex = effect.textPlaylist.empty() ? 0 :
+                    static_cast<uint8_t>(effect.textPlaylist.size() - 1u);
+            changed = true;
+        }
+        ImGui::Text("Playlist: %u / 24", static_cast<unsigned>(effect.textPlaylist.size()));
+        static const char* textPlaybackNames[] = {"Manual", "Automatic", "Sequence"};
+        int textPlayback = static_cast<int>(effect.textPlayback);
+        if (ImGui::Combo("Text Playback", &textPlayback, textPlaybackNames,
+                         IM_ARRAYSIZE(textPlaybackNames))) {
+            effect.textPlayback = static_cast<VLS::RunningTextPlaybackMode>(textPlayback);
+            changed = true;
+        }
+        if (!effect.textPlaylist.empty()) {
+            int playlistIndex = effect.textPlaylistIndex;
+            if (ImGui::SliderInt("Manual Playlist Item", &playlistIndex, 0,
+                                 static_cast<int>(effect.textPlaylist.size() - 1u))) {
+                effect.textPlaylistIndex = static_cast<uint8_t>(playlistIndex);
+                changed = true;
+            }
+        }
+        int textInterval = static_cast<int>(effect.textSequenceIntervalMs);
+        if (ImGui::SliderInt("Text Change Interval (ms)", &textInterval, 500, 30000)) {
+            effect.textSequenceIntervalMs = static_cast<uint32_t>(textInterval);
+            changed = true;
+        }
         changed |= ImGui::SliderFloat("Text Spacing", &effect.textSpacing, 0.25f, 3.0f);
         changed |= ImGui::SliderFloat("Font Size", &effect.textScale, 0.35f, 2.0f);
         ImGui::TextWrapped("For clear small text, keep Font Size around 0.65 or higher. Very small glyphs merge because each LED is one physical pixel; increase Matrix Columns for finer detail.");
@@ -1121,14 +1156,21 @@ static void RenderEditor() {
             g_runningFontBufferEffect = &effect;
         }
         static const char* fontChoices[] = {
-            "Default", "Bold", "Italic", "Condensed", "Outline", "Wide", "Custom..."
+            "Default", "Bold", "Italic", "Condensed", "Outline", "Wide",
+            "Custom Bitmap (.vlsfont)", "TrueType (.ttf)"
         };
         static const char* fontIds[] = {
             "default", "bold", "italic", "condensed", "outline", "wide"
         };
         int fontChoice = 6;
-        for (int i = 0; i < 6; ++i) {
-            if (effect.fontName == fontIds[i]) { fontChoice = i; break; }
+        if (effect.fontName.size() > 4 && effect.fontName.compare(0, 4, "ttf_") == 0) {
+            fontChoice = 7;
+            std::strncpy(g_runningFontBuffer, effect.fontName.c_str() + 4,
+                         sizeof(g_runningFontBuffer) - 1);
+        } else {
+            for (int i = 0; i < 6; ++i) {
+                if (effect.fontName == fontIds[i]) { fontChoice = i; break; }
+            }
         }
         if (ImGui::Combo("Bitmap Font", &fontChoice, fontChoices, IM_ARRAYSIZE(fontChoices))) {
             if (fontChoice >= 0 && fontChoice < 6) {
@@ -1137,24 +1179,30 @@ static void RenderEditor() {
                 bool wasBuiltIn = false;
                 for (int i = 0; i < 6; ++i)
                     wasBuiltIn = wasBuiltIn || effect.fontName == fontIds[i];
-                if (wasBuiltIn)
+                if (wasBuiltIn || effect.fontName.compare(0, 4, "ttf_") == 0)
                     effect.fontName.clear();
+            } else if (fontChoice == 7) {
+                effect.fontName = "ttf_custom";
             }
             g_runningFontBufferEffect = nullptr;
             changed = true;
         }
-        if (fontChoice == 6) {
+        if (fontChoice == 6 || fontChoice == 7) {
             if (g_runningFontBufferEffect != &effect) {
                 std::memset(g_runningFontBuffer, 0, sizeof(g_runningFontBuffer));
-                std::strncpy(g_runningFontBuffer, effect.fontName.c_str(), sizeof(g_runningFontBuffer) - 1);
+                if (fontChoice == 7 && effect.fontName.compare(0, 4, "ttf_") == 0)
+                    std::strncpy(g_runningFontBuffer, effect.fontName.c_str() + 4, sizeof(g_runningFontBuffer) - 1);
+                else if (fontChoice == 6)
+                    std::strncpy(g_runningFontBuffer, effect.fontName.c_str(), sizeof(g_runningFontBuffer) - 1);
                 g_runningFontBufferEffect = &effect;
             }
-            if (ImGui::InputText("Custom Font Name", g_runningFontBuffer, sizeof(g_runningFontBuffer))) {
-                effect.fontName = g_runningFontBuffer;
+            const char* fontLabel = fontChoice == 7 ? "TrueType Font Name" : "Custom Bitmap Font Name";
+            if (ImGui::InputText(fontLabel, g_runningFontBuffer, sizeof(g_runningFontBuffer))) {
+                effect.fontName = fontChoice == 7 ? std::string("ttf_") + g_runningFontBuffer : g_runningFontBuffer;
                 changed = true;
             }
         }
-        ImGui::TextWrapped("Built-in bitmap styles: Default, Bold, Italic, Condensed, Outline and Wide. Custom .vlsfont files belong in VehicleLEDSystem/fonts/.");
+        ImGui::TextWrapped("Built-in bitmap styles remain available. Custom .vlsfont files and TrueType .ttf files belong in VehicleLEDSystem/fonts/. For TTF, select TrueType and enter the filename without extension.");
 
         if (g_runningTextureBufferEffect != &effect) {
             std::memset(g_runningTextureBuffer, 0, sizeof(g_runningTextureBuffer));

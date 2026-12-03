@@ -25,6 +25,7 @@ static bool g_initialized = false;
 static const size_t MAX_PROFILE_SIZE = 1024 * 1024;
 static const size_t MAX_DIAGNOSTIC_SIZE = 256 * 1024;
 static const size_t MAX_FONT_SIZE = 4096;
+static const size_t MAX_TTF_FONT_SIZE = 2 * 1024 * 1024;
 // Encoded image ceiling; decoded RGBA is separately bounded to 1024x1024.
 static const size_t MAX_TEXTURE_SIZE = 4 * 1024 * 1024;
 static const size_t MAX_NATIVE_RGB_CONFIG_SIZE = 64 * 1024;
@@ -379,6 +380,31 @@ bool LoadFontBitmap(const std::string& fontName, std::string& bitmap) {
     if (read <= 0 || static_cast<size_t>(read) > size)
         return false;
     bitmap.assign(buffer.data(), static_cast<size_t>(read));
+    return true;
+}
+
+bool LoadFontTrueType(const std::string& fontName, std::string& fontData) {
+    fontData.clear();
+    if (!g_initialized || aml == nullptr || fontName.empty() || fontName.size() > 28)
+        return false;
+    for (char c : fontName) {
+        const bool valid = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                           (c >= '0' && c <= '9') || c == '_' || c == '-';
+        if (!valid) return false;
+    }
+    char path[512];
+    const int length = std::snprintf(path, sizeof(path), "%s/%s.ttf",
+        g_fontsDirectory.c_str(), fontName.c_str());
+    if (length <= 0 || static_cast<size_t>(length) >= sizeof(path) || !aml->FileExists(path))
+        return false;
+    const size_t size = aml->FileSize(path);
+    if (size < 128 || size > MAX_TTF_FONT_SIZE)
+        return false;
+    std::vector<char> buffer(size + 1, 0);
+    const int read = aml->ReadFileToBuffer(path, buffer.data(), size + 1);
+    if (read <= 0 || static_cast<size_t>(read) > size)
+        return false;
+    fontData.assign(buffer.data(), static_cast<size_t>(read));
     return true;
 }
 
