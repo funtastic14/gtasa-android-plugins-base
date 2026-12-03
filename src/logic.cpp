@@ -1977,6 +1977,7 @@ static void RenderEditor() {
     const bool supportsPalette =
         effect.type == VLS::LedEffectType::RunningLED ||
         effect.type == VLS::LedEffectType::RunningText ||
+        effect.type == VLS::LedEffectType::RGB ||
         effect.type == VLS::LedEffectType::StroboWave ||
         effect.type == VLS::LedEffectType::StroboEyes;
     if (supportsPalette) {
@@ -2038,22 +2039,7 @@ static void RenderEditor() {
                 changed = true;
             }
         }
-        ImGui::TextWrapped("Color direction and spread are independent from the LED motion pattern. RGB keeps its own animated spectrum.");
-    } else if (effect.type == VLS::LedEffectType::RGB) {
-        const char* colorDirectionNames[] = {
-            "Left to Right", "Right to Left", "Top to Bottom", "Bottom to Top",
-            "Diagonal Down", "Diagonal Up", "Center Out", "Edges to Center"
-        };
-        int direction = static_cast<int>(effect.colorDirection);
-        if (ImGui::Combo("RGB Color Direction", &direction, colorDirectionNames, 8)) {
-            effect.colorDirection = static_cast<VLS::LedColorDirection>(direction);
-            changed = true;
-        }
-        float spread = effect.colorSpread;
-        if (ImGui::SliderFloat("RGB Color Spread", &spread, 0.25f, 4.0f)) {
-            effect.colorSpread = spread;
-            changed = true;
-        }
+        ImGui::TextWrapped("Color style, direction and spread are independent from the LED motion pattern. RGB uses the same selectable palette as the other effects.");
     }
 
     float brightness = effect.brightness;
