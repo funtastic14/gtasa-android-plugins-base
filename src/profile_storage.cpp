@@ -6,6 +6,9 @@
 #include <cstdio>
 #include <vector>
 #include <string>
+#include <algorithm>
+#include <cctype>
+#include <dirent.h>
 
 extern IAML* aml;
 
@@ -408,33 +411,61 @@ bool LoadFontTrueType(const std::string& fontName, std::string& fontData) {
     return true;
 }
 
-bool ImportFontTrueType(const std::string& sourcePath, const std::string& fontName) {
-    if (!g_initialized || aml == nullptr || sourcePath.empty() ||
-        sourcePath.size() >= 480 || fontName.empty() || fontName.size() > 28)
+
+bool ListFontTrueType(std::vector<std::string>& fontNames) {
+    fontNames.clear();
+    if (!g_initialized || aml == nullptr || g_fontsDirectory.empty())
         return false;
-    for (char c : fontName) {
-        const bool valid = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                           (c >= '0' && c <= '9') || c == '_' || c == '-';
-        if (!valid) return false;
+
+    DIR* directory = opendir(g_fontsDirectory.c_str());
+    if (directory == nullptr)
+        return false;
+
+    struct dirent* entry = nullptr;
+    while ((entry = readdir(directory)) != nullptr) {
+        if (entry->d_type == DT_DIR)
+            continue;
+
+        const std::string fileName(entry->d_name);
+        if (fileName.size() <= 4)
+            continue;
+
+        std::string extension = fileName.substr(fileName.size() - 4);
+        for (char& c : extension)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (extension != ".ttf")
+            continue;
+
+        const std::string fontName = fileName.substr(0, fileName.size() - 4);
+        if (fontName.empty() || fontName.size() > 28)
+            continue;
+
+        bool safeName = true;
+        for (char c : fontName) {
+            const bool valid = (c >= 'a' && c <= 'z') ||
+                (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                c == '_' || c == '-';
+            if (!valid) {
+                safeName = false;
+                break;
+            }
+        }
+        if (!safeName)
+            continue;
+
+        const std::string fullPath = g_fontsDirectory + "/" + fileName;
+        if (!aml->FileExists(fullPath.c_str()))
+            continue;
+        const size_t size = aml->FileSize(fullPath.c_str());
+        if (size < 128 || size > MAX_TTF_FONT_SIZE)
+            continue;
+
+        fontNames.push_back(fontName);
     }
-    const size_t sourceSize = aml->FileSize(sourcePath.c_str());
-    if (!aml->FileExists(sourcePath.c_str()) ||
-        sourceSize < 128 || sourceSize > MAX_TTF_FONT_SIZE)
-        return false;
-    const char* extension = std::strrchr(sourcePath.c_str(), '.');
-    if (extension == nullptr || (std::strcmp(extension, ".ttf") != 0 &&
-        std::strcmp(extension, ".TTF") != 0))
-        return false;
-    char destination[512];
-    const int length = std::snprintf(destination, sizeof(destination), "%s/%s.ttf",
-        g_fontsDirectory.c_str(), fontName.c_str());
-    if (length <= 0 || static_cast<size_t>(length) >= sizeof(destination))
-        return false;
-    if (!aml->CopyFile(sourcePath.c_str(), destination))
-        return false;
-    const size_t copiedSize = aml->FileSize(destination);
-    return aml->FileExists(destination) && copiedSize >= 128 &&
-        copiedSize <= MAX_TTF_FONT_SIZE;
+    closedir(directory);
+
+    std::sort(fontNames.begin(), fontNames.end());
+    return true;
 }
 
 bool LoadTexturePpm(const std::string& textureName, std::string& ppm) {
