@@ -1175,7 +1175,7 @@ static bool ReadEffect(
         }
     }
 
-    if (!ReadInt(value, "motionPattern", motionPattern) || motionPattern < 0 || motionPattern > static_cast<int>(LedMotionPattern::WavefrontSweep)) return false;
+    if (!ReadInt(value, "motionPattern", motionPattern) || motionPattern < 0 || motionPattern > static_cast<int>(LedMotionPattern::CellularPulse)) return false;
     effect.motionPattern = static_cast<LedMotionPattern>(motionPattern);
     // Migrate profiles saved by the earlier modifier-based UI. A legacy
     // modifier becomes a first-class pattern; diagonal combinations retain
@@ -1712,7 +1712,7 @@ static bool AppendEffect(
     for (const StroboWavePanelConfig& panel : effect.stroboPanels) {
         if (static_cast<int>(panel.motionPattern) < 0 ||
             static_cast<int>(panel.motionPattern) >
-                static_cast<int>(LedMotionPattern::WavefrontSweep) ||
+                static_cast<int>(LedMotionPattern::CellularPulse) ||
             static_cast<int>(panel.direction) < 0 ||
             static_cast<int>(panel.direction) >
                 static_cast<int>(LedColorDirection::EdgeToCenter) ||
