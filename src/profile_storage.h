@@ -3,6 +3,7 @@
 
 #include <string>
 #include <cstdint>
+#include <vector>
 
 namespace VLS {
 namespace ProfileStorage {
@@ -19,8 +20,7 @@ bool SaveProfileJson(int modelId, const std::string& json);
 bool LoadProfileJson(int modelId, std::string& json);
 bool LoadFontBitmap(const std::string& fontName, std::string& bitmap);
 bool LoadFontTrueType(const std::string& fontName, std::string& fontData);
-// Copies a user-selected .ttf file into VehicleLEDSystem/fonts/ after size and extension checks.
-bool ImportFontTrueType(const std::string& sourcePath, const std::string& fontName);
+bool ListFontTrueType(std::vector<std::string>& fontNames);
 bool LoadTexturePpm(const std::string& textureName, std::string& ppm);
 bool LoadTexturePng(const std::string& textureName, std::string& png);
 // Loads one numbered custom iris/pupil PNG from textures/strobo_eyes/custom/.
