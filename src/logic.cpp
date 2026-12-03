@@ -49,10 +49,6 @@ static const char* g_adjustmentScaleNames[] = {"Very Fine", "Normal", "Fast", "V
 static const float g_adjustmentScaleValues[] = {0.1f, 1.0f, 5.0f, 20.0f};
 static char g_runningTextBuffer[129] = {};
 static char g_runningFontBuffer[33] = {};
-static char g_runningFontPathBuffer[257] = {};
-static const VLS::LedEffectConfig* g_runningFontPathBufferEffect = nullptr;
-static bool g_runningFontPathKeyboardOpen = false;
-static bool g_fontPathKeyboardUppercase = false;
 static char g_runningTextureBuffer[33] = {};
 static const VLS::LedEffectConfig* g_runningTextBufferEffect = nullptr;
 static const VLS::LedEffectConfig* g_runningFontBufferEffect = nullptr;
@@ -520,41 +516,6 @@ static void DrawTouchKeyboard(
         g_runningTextKeyboardOpen = false;
         g_touchKeyboardUppercase = false;
     }
-}
-static void DrawFontPathKeyboard(char* buffer, size_t capacity, bool& changed) {
-    if (!buffer || capacity == 0) return;
-    ImGui::Separator();
-    ImGui::TextWrapped("Virtual keyboard for the full .ttf source path.");
-    const char* rows[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890"};
-    for (const char* row : rows) {
-        for (const char* key = row; *key; ++key) {
-            char label[2] = {static_cast<char>(g_fontPathKeyboardUppercase && *key >= 'a' && *key <= 'z' ? *key - 'a' + 'A' : *key), '\0'};
-            if (ImGui::Button(label, ImVec2(30.0f, 36.0f))) {
-                const size_t len = std::strlen(buffer);
-                if (len + 1 < capacity) { buffer[len] = label[0]; buffer[len + 1] = '\0'; changed = true; }
-            }
-            if (key[1]) ImGui::SameLine();
-        }
-    }
-    if (ImGui::Button(g_fontPathKeyboardUppercase ? "abc" : "ABC", ImVec2(55.0f, 36.0f)))
-        g_fontPathKeyboardUppercase = !g_fontPathKeyboardUppercase;
-    ImGui::SameLine();
-    const char* symbols[] = {"/", ".", "_", "-", ":", " "};
-    for (const char* symbol : symbols) {
-        if (ImGui::Button(symbol[0] == ' ' ? "SPACE" : symbol, ImVec2(48.0f, 36.0f))) {
-            const size_t len = std::strlen(buffer);
-            if (len + 1 < capacity) { buffer[len] = symbol[0]; buffer[len + 1] = '\0'; changed = true; }
-        }
-        ImGui::SameLine();
-    }
-    if (ImGui::Button("BACKSPACE", ImVec2(105.0f, 36.0f))) {
-        const size_t len = std::strlen(buffer);
-        if (len > 0) { buffer[len - 1] = '\0'; changed = true; }
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("CLEAR", ImVec2(70.0f, 36.0f))) { buffer[0] = '\0'; changed = true; }
-    ImGui::SameLine();
-    if (ImGui::Button("DONE", ImVec2(70.0f, 36.0f))) g_runningFontPathKeyboardOpen = false;
 }
 
 static void RenderEditor() {
@@ -1235,45 +1196,48 @@ static void RenderEditor() {
             g_runningFontBufferEffect = nullptr;
             changed = true;
         }
-        if (fontChoice == 6 || fontChoice == 7) {
+
+        if (fontChoice == 6) {
             if (g_runningFontBufferEffect != &effect) {
                 std::memset(g_runningFontBuffer, 0, sizeof(g_runningFontBuffer));
-                if (fontChoice == 7 && effect.fontName.compare(0, 4, "ttf_") == 0)
-                    std::strncpy(g_runningFontBuffer, effect.fontName.c_str() + 4, sizeof(g_runningFontBuffer) - 1);
-                else if (fontChoice == 6)
-                    std::strncpy(g_runningFontBuffer, effect.fontName.c_str(), sizeof(g_runningFontBuffer) - 1);
+                std::strncpy(g_runningFontBuffer, effect.fontName.c_str(),
+                             sizeof(g_runningFontBuffer) - 1);
                 g_runningFontBufferEffect = &effect;
             }
-            const char* fontLabel = fontChoice == 7 ? "TrueType Font Name" : "Custom Bitmap Font Name";
-            if (ImGui::InputText(fontLabel, g_runningFontBuffer, sizeof(g_runningFontBuffer))) {
-                effect.fontName = fontChoice == 7 ? std::string("ttf_") + g_runningFontBuffer : g_runningFontBuffer;
+            if (ImGui::InputText("Custom Bitmap Font Name", g_runningFontBuffer,
+                                 sizeof(g_runningFontBuffer))) {
+                effect.fontName = g_runningFontBuffer;
                 changed = true;
             }
-            if (fontChoice == 7) {
-                if (g_runningFontPathBufferEffect != &effect) {
-                    std::memset(g_runningFontPathBuffer, 0, sizeof(g_runningFontPathBuffer));
-                    g_runningFontPathBufferEffect = &effect;
-                    g_runningFontPathKeyboardOpen = false;
+        } else if (fontChoice == 7) {
+            std::vector<std::string> availableFonts;
+            if (VLS::ProfileStorage::ListFontTrueType(availableFonts) &&
+                !availableFonts.empty()) {
+                std::vector<const char*> fontItems;
+                fontItems.reserve(availableFonts.size());
+                int selectedFont = 0;
+                const std::string activeName =
+                    effect.fontName.size() > 4 && effect.fontName.compare(0, 4, "ttf_") == 0
+                        ? effect.fontName.substr(4) : std::string();
+                for (size_t i = 0; i < availableFonts.size(); ++i) {
+                    fontItems.push_back(availableFonts[i].c_str());
+                    if (availableFonts[i] == activeName)
+                        selectedFont = static_cast<int>(i);
                 }
-                ImGui::TextWrapped("Import the actual .ttf file from Android storage. Enter its full path, for example /storage/emulated/0/Download/myfont.ttf.");
-                ImGui::InputText("TTF Source File Path", g_runningFontPathBuffer, sizeof(g_runningFontPathBuffer));
-                if (ImGui::Button(g_runningFontPathKeyboardOpen ? "Hide Path Keyboard" : "Open Path Keyboard", ImVec2(210.0f, 40.0f)))
-                    g_runningFontPathKeyboardOpen = !g_runningFontPathKeyboardOpen;
-                if (g_runningFontPathKeyboardOpen)
-                    DrawFontPathKeyboard(g_runningFontPathBuffer, sizeof(g_runningFontPathBuffer), changed);
-                if (ImGui::Button("IMPORT & LOAD TTF", ImVec2(210.0f, 42.0f))) {
-                    const std::string fontId = g_runningFontBuffer;
-                    if (VLS::ProfileStorage::ImportFontTrueType(g_runningFontPathBuffer, fontId)) {
-                        effect.fontName = std::string("ttf_") + fontId;
+                if (ImGui::Combo("Installed TTF Font", &selectedFont,
+                                 fontItems.data(), static_cast<int>(fontItems.size()))) {
+                    if (selectedFont >= 0 &&
+                        static_cast<size_t>(selectedFont) < availableFonts.size()) {
+                        effect.fontName = std::string("ttf_") + availableFonts[selectedFont];
                         changed = true;
-                        logger->Info("[VLS] Imported TrueType font '%s'.", fontId.c_str());
-                    } else {
-                        logger->Info("[VLS] TTF import failed. Check source path, .ttf extension and 128B-2MiB file size.");
                     }
                 }
+                ImGui::TextWrapped("Font files are read directly from VehicleLEDSystem/fonts/. No import or path typing is needed.");
+            } else {
+                ImGui::TextWrapped("No valid .ttf files found. Put your .ttf files directly inside VehicleLEDSystem/fonts/, then reopen this menu.");
             }
         }
-        ImGui::TextWrapped("Built-in bitmap styles remain available. Custom .vlsfont and imported .ttf files are stored in VehicleLEDSystem/fonts/. The TTF import copies the selected source file into that folder.");
+        ImGui::TextWrapped("Built-in bitmap styles, custom .vlsfont and installed .ttf fonts are supported.");
 
         if (g_runningTextureBufferEffect != &effect) {
             std::memset(g_runningTextureBuffer, 0, sizeof(g_runningTextureBuffer));
