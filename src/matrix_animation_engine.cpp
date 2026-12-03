@@ -167,7 +167,10 @@ float EvaluatePanelMotion(
         ? frame.pattern : panel.motionPattern;
     const bool globalRadial = coordinated &&
         UsesGlobalRadialGeometry(selectedPattern);
-    const bool useGlobalCoordinates = unified || globalRadial;
+    const bool wholeCanvasPattern =
+        selectedPattern == LedMotionPattern::TetrisDrop ||
+        selectedPattern == LedMotionPattern::EqualizerBars;
+    const bool useGlobalCoordinates = unified || globalRadial || wholeCanvasPattern;
 
     const uint32_t panelStride = static_cast<uint32_t>(effect.stroboPanelRows) +
         effect.stroboPanelGapRows;
@@ -2513,17 +2516,22 @@ bool MatrixAnimationEngine::EvaluatePixel(
     const uint32_t requiredPanelRows =
         static_cast<uint32_t>(effect.stroboPanelCount) * effect.stroboPanelRows +
         static_cast<uint32_t>(effect.stroboPanelCount - 1u) * effect.stroboPanelGapRows;
+    // Strobo Wave may be split over several physical placements. Resolve its
+    // panel index from the shared-canvas row, not the local row of each piece.
+    const uint32_t panelCanvasRows = matrix.canvasEnabled ? canvasRows : matrix.rows;
+    const uint32_t panelCanvasColumns = matrix.canvasEnabled ? canvasColumns : matrix.columns;
+    const uint32_t panelCanvasRow = matrix.canvasEnabled ? canvasRow : row;
     const bool hasConfiguredPanelStack =
         effect.type == LedEffectType::StroboWave &&
         effect.stroboPanelStackEnabled &&
         effect.stroboPanelCount >= 3 && effect.stroboPanelCount <= 7 &&
-        matrix.columns >= effect.stroboPanelColumns &&
-        matrix.rows >= requiredPanelRows;
+        panelCanvasColumns >= effect.stroboPanelColumns &&
+        panelCanvasRows >= requiredPanelRows;
 
     if (hasConfiguredPanelStack) {
         const uint32_t stride = panelStride;
-        const uint32_t panelIndex = stride == 0 ? 99u : row / stride;
-        const uint32_t localRow = stride == 0 ? 0u : row % stride;
+        const uint32_t panelIndex = stride == 0 ? 99u : panelCanvasRow / stride;
+        const uint32_t localRow = stride == 0 ? 0u : panelCanvasRow % stride;
         if (panelIndex >= effect.stroboPanelCount ||
             panelIndex >= effect.stroboPanels.size() ||
             localRow >= effect.stroboPanelRows ||
