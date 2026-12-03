@@ -1632,30 +1632,10 @@ static bool RenderEffect(
             intensity = 1.0f;
             break;
 
-        case LedEffectType::RGB: {
-            float colorPosition = nx;
-            switch (effect.colorDirection) {
-            case LedColorDirection::RightToLeft:
-            case LedColorDirection::BottomToTop:
-            case LedColorDirection::DiagonalUp:
-                colorPosition = 1.0f - colorPosition;
-                break;
-            case LedColorDirection::CenterOut:
-                colorPosition = std::fabs(colorPosition - 0.5f) * 2.0f;
-                break;
-            case LedColorDirection::EdgeToCenter:
-                colorPosition = 1.0f - std::fabs(colorPosition - 0.5f) * 2.0f;
-                break;
-            default:
-                break;
-            }
-            HSVtoRGB(
-                motionFrame.phase * 360.0f +
-                    colorPosition * effect.colorSpread * 360.0f,
-                red, green, blue
-            );
+        case LedEffectType::RGB:
+            // RGB uses the common palette renderer below.
+            intensity = 1.0f;
             break;
-        }
 
         default:
             return false;
@@ -1674,7 +1654,7 @@ static bool RenderEffect(
             );
         }
 
-        if (effect.type != LedEffectType::RGB) {
+        {
             float position = nx;
             switch (effect.colorDirection) {
             case LedColorDirection::RightToLeft:
