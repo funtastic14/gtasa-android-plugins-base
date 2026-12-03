@@ -2498,12 +2498,14 @@ bool MatrixAnimationEngine::EvaluatePixel(
         break;
     }
 
-    case LedEffectType::RGB:
-        // RGB uses the same selectable palette as the other LED effects.
-        red = effect.red;
-        green = effect.green;
-        blue = effect.blue;
+    case LedEffectType::RGB: {
+        const float hue =
+            colorPhase * 360.0f +
+            colorPosition * effect.colorSpread * 360.0f;
+
+        HSVtoRGB(hue, red, green, blue);
         break;
+    }
 
     default:
         // CustomAnimation requires user-supplied animation frames.
@@ -2613,7 +2615,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
         Clamp01(effect.brightness) *
         Clamp01(pixel->brightness);
 
-    if (!preserveEyeDetailColor) {
+    if (effect.type != LedEffectType::RGB && !preserveEyeDetailColor) {
         const float spread = effect.colorSpread < 0.1f ? 0.1f : effect.colorSpread;
         const float rawPosition = colorPosition * spread;
         const float blend = rawPosition - std::floor(rawPosition);
