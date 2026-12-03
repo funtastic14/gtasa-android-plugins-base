@@ -46,7 +46,7 @@ inline LedMotionPattern ResolveMotionPattern(
         return effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::CellularPulse) + 1u;
+    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::PingPongElastic) + 1u;
     if (playback == MotionPlaybackMode::Sequential)
         return static_cast<LedMotionPattern>(step % count);
     if (playback == MotionPlaybackMode::Automatic) {
@@ -90,7 +90,15 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::TetrisDrop, LedMotionPattern::DnaHelix,
             LedMotionPattern::MorseSignal, LedMotionPattern::GlyphMorph,
             LedMotionPattern::PixelShuffle, LedMotionPattern::EqualizerBars,
-            LedMotionPattern::CellularPulse
+            LedMotionPattern::CellularPulse,
+            LedMotionPattern::FlagWaveClassic, LedMotionPattern::FlagWaveStrongWind,
+            LedMotionPattern::FlagWaveSoftBreeze, LedMotionPattern::FlagWaveDoubleRipple,
+            LedMotionPattern::FlagWaveTripleRipple, LedMotionPattern::FlagWaveSine,
+            LedMotionPattern::FlagWaveSharp, LedMotionPattern::FlagWaveFlutter,
+            LedMotionPattern::FlagWaveRolling, LedMotionPattern::FlagWaveReverse,
+            LedMotionPattern::FlagWaveTurbulent, LedMotionPattern::FlagWaveDiagonal,
+            LedMotionPattern::PingPongVertical, LedMotionPattern::PingPongDiagonal,
+            LedMotionPattern::PingPongDual, LedMotionPattern::PingPongElastic
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -944,6 +952,66 @@ inline float EvaluateMotionIntensity(
         return 0.018f + 0.982f *
             std::max(std::max(armA, armB), std::max(ring * 0.62f,
                 std::max(beacon, core)));
+    }
+
+    case LedMotionPattern::FlagWaveClassic:
+    case LedMotionPattern::FlagWaveStrongWind:
+    case LedMotionPattern::FlagWaveSoftBreeze:
+    case LedMotionPattern::FlagWaveDoubleRipple:
+    case LedMotionPattern::FlagWaveTripleRipple:
+    case LedMotionPattern::FlagWaveSine:
+    case LedMotionPattern::FlagWaveSharp:
+    case LedMotionPattern::FlagWaveFlutter:
+    case LedMotionPattern::FlagWaveRolling:
+    case LedMotionPattern::FlagWaveReverse:
+    case LedMotionPattern::FlagWaveTurbulent:
+    case LedMotionPattern::FlagWaveDiagonal: {
+        // Cloth-like travelling ripples are sampled locally inside each panel.
+        // The row-dependent phase shift creates a visible waving fabric surface.
+        float frequency = 1.65f;
+        float temporalRate = 1.0f;
+        float rowShear = 2.4f;
+        float sharpness = 2.0f;
+        float sign = 1.0f;
+        switch (pattern) {
+        case LedMotionPattern::FlagWaveStrongWind:
+            frequency = 3.0f; temporalRate = 1.8f; rowShear = 4.0f; sharpness = 2.4f; break;
+        case LedMotionPattern::FlagWaveSoftBreeze:
+            frequency = 1.0f; temporalRate = 0.55f; rowShear = 1.5f; sharpness = 1.5f; break;
+        case LedMotionPattern::FlagWaveDoubleRipple:
+            frequency = 2.0f; temporalRate = 1.0f; rowShear = 3.0f; break;
+        case LedMotionPattern::FlagWaveTripleRipple:
+            frequency = 3.0f; temporalRate = 1.15f; rowShear = 3.5f; break;
+        case LedMotionPattern::FlagWaveSine:
+            frequency = 1.35f; temporalRate = 0.85f; rowShear = 5.0f; sharpness = 1.0f; break;
+        case LedMotionPattern::FlagWaveSharp:
+            frequency = 2.2f; temporalRate = 1.35f; rowShear = 3.0f; sharpness = 6.0f; break;
+        case LedMotionPattern::FlagWaveFlutter:
+            frequency = 4.5f; temporalRate = 3.0f; rowShear = 2.0f; sharpness = 2.0f; break;
+        case LedMotionPattern::FlagWaveRolling:
+            frequency = 1.8f; temporalRate = 0.9f; rowShear = 3.8f; sharpness = 2.2f; break;
+        case LedMotionPattern::FlagWaveReverse:
+            frequency = 1.65f; temporalRate = 1.0f; rowShear = 2.4f; sign = -1.0f; break;
+        case LedMotionPattern::FlagWaveTurbulent:
+            frequency = 2.4f; temporalRate = 1.7f; rowShear = 4.8f; sharpness = 1.4f; break;
+        case LedMotionPattern::FlagWaveDiagonal:
+            frequency = 2.0f; temporalRate = 1.0f; rowShear = 2.4f; break;
+        default: break;
+        }
+        float coordinate = x;
+        if (pattern == LedMotionPattern::FlagWaveDiagonal)
+            coordinate = (x + y * 0.85f) / 1.85f;
+        float angle = coordinate * PI2 * frequency -
+            wavePhase * temporalRate * sign + (y - 0.5f) * rowShear;
+        if (pattern == LedMotionPattern::FlagWaveRolling)
+            angle += std::sin(x * PI2 - wavePhase) * 0.65f;
+        if (pattern == LedMotionPattern::FlagWaveTurbulent)
+            angle += 0.48f * std::sin(y * PI2 * 2.0f + wavePhase * 1.7f) +
+                0.22f * std::sin(x * PI2 * 5.0f - wavePhase * 2.3f);
+        float crest = 0.5f + 0.5f * std::sin(angle);
+        if (sharpness > 1.0f)
+            crest = std::pow(clamp01(crest), sharpness);
+        return 0.055f + 0.945f * crest;
     }
     case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowLeft:
