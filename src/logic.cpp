@@ -52,6 +52,7 @@ static char g_runningFontBuffer[33] = {};
 static char g_runningFontPathBuffer[257] = {};
 static const VLS::LedEffectConfig* g_runningFontPathBufferEffect = nullptr;
 static bool g_runningFontPathKeyboardOpen = false;
+static bool g_fontPathKeyboardUppercase = false;
 static char g_runningTextureBuffer[33] = {};
 static const VLS::LedEffectConfig* g_runningTextBufferEffect = nullptr;
 static const VLS::LedEffectConfig* g_runningFontBufferEffect = nullptr;
@@ -527,28 +528,31 @@ static void DrawFontPathKeyboard(char* buffer, size_t capacity, bool& changed) {
     const char* rows[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890"};
     for (const char* row : rows) {
         for (const char* key = row; *key; ++key) {
-            char label[2] = {*key, '\\0'};
+            char label[2] = {static_cast<char>(g_fontPathKeyboardUppercase && *key >= 'a' && *key <= 'z' ? *key - 'a' + 'A' : *key), '\0'};
             if (ImGui::Button(label, ImVec2(30.0f, 36.0f))) {
                 const size_t len = std::strlen(buffer);
-                if (len + 1 < capacity) { buffer[len] = label[0]; buffer[len + 1] = '\\0'; changed = true; }
+                if (len + 1 < capacity) { buffer[len] = label[0]; buffer[len + 1] = '\0'; changed = true; }
             }
             if (key[1]) ImGui::SameLine();
         }
     }
+    if (ImGui::Button(g_fontPathKeyboardUppercase ? "abc" : "ABC", ImVec2(55.0f, 36.0f)))
+        g_fontPathKeyboardUppercase = !g_fontPathKeyboardUppercase;
+    ImGui::SameLine();
     const char* symbols[] = {"/", ".", "_", "-", ":", " "};
     for (const char* symbol : symbols) {
         if (ImGui::Button(symbol[0] == ' ' ? "SPACE" : symbol, ImVec2(48.0f, 36.0f))) {
             const size_t len = std::strlen(buffer);
-            if (len + 1 < capacity) { buffer[len] = symbol[0]; buffer[len + 1] = '\\0'; changed = true; }
+            if (len + 1 < capacity) { buffer[len] = symbol[0]; buffer[len + 1] = '\0'; changed = true; }
         }
         ImGui::SameLine();
     }
     if (ImGui::Button("BACKSPACE", ImVec2(105.0f, 36.0f))) {
         const size_t len = std::strlen(buffer);
-        if (len > 0) { buffer[len - 1] = '\\0'; changed = true; }
+        if (len > 0) { buffer[len - 1] = '\0'; changed = true; }
     }
     ImGui::SameLine();
-    if (ImGui::Button("CLEAR", ImVec2(70.0f, 36.0f))) { buffer[0] = '\\0'; changed = true; }
+    if (ImGui::Button("CLEAR", ImVec2(70.0f, 36.0f))) { buffer[0] = '\0'; changed = true; }
     ImGui::SameLine();
     if (ImGui::Button("DONE", ImVec2(70.0f, 36.0f))) g_runningFontPathKeyboardOpen = false;
 }
