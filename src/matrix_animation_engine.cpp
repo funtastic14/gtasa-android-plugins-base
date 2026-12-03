@@ -1633,9 +1633,10 @@ const TtfFontCacheEntry* FindTtfFont(const std::string& fontName) {
     if (fontName.size() <= 4 || fontName.compare(0, 4, "ttf_") != 0)
         return nullptr;
     const std::string shortName = fontName.substr(4);
-    for (size_t i = 0; i < 4; ++i)
-        if (cache[i].name == shortName && cache[i].valid)
-            return &cache[i];
+    for (size_t i = 0; i < 4; ++i) {
+        if (cache[i].name == shortName)
+            return cache[i].valid ? &cache[i] : nullptr;
+    }
     TtfFontCacheEntry& entry = cache[nextSlot++ % 4u];
     entry.name = shortName;
     entry.valid = false;

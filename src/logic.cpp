@@ -1119,11 +1119,18 @@ static void RenderEditor() {
             changed = true;
         }
         ImGui::SameLine();
-        if (ImGui::Button("Remove Last") && !effect.textPlaylist.empty()) {
-            effect.textPlaylist.pop_back();
+        if (ImGui::Button("Remove Selected") &&
+            !effect.textPlaylist.empty() && effect.textPlaylistIndex < effect.textPlaylist.size()) {
+            effect.textPlaylist.erase(effect.textPlaylist.begin() + effect.textPlaylistIndex);
             if (effect.textPlaylistIndex >= effect.textPlaylist.size())
                 effect.textPlaylistIndex = effect.textPlaylist.empty() ? 0 :
                     static_cast<uint8_t>(effect.textPlaylist.size() - 1u);
+            changed = true;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Clear Playlist") && !effect.textPlaylist.empty()) {
+            effect.textPlaylist.clear();
+            effect.textPlaylistIndex = 0;
             changed = true;
         }
         ImGui::Text("Playlist: %u / 24", static_cast<unsigned>(effect.textPlaylist.size()));
@@ -1147,6 +1154,7 @@ static void RenderEditor() {
             effect.textSequenceIntervalMs = static_cast<uint32_t>(textInterval);
             changed = true;
         }
+        ImGui::TextWrapped("Each Running Text effect layer has its own text, playlist, font, color, speed and matrix. Add another Running Text effect layer to display independent messages together.");
         changed |= ImGui::SliderFloat("Text Spacing", &effect.textSpacing, 0.25f, 3.0f);
         changed |= ImGui::SliderFloat("Font Size", &effect.textScale, 0.35f, 2.0f);
         ImGui::TextWrapped("For clear small text, keep Font Size around 0.65 or higher. Very small glyphs merge because each LED is one physical pixel; increase Matrix Columns for finer detail.");
