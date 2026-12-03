@@ -1219,10 +1219,17 @@ static void RenderEditor() {
                 const std::string activeName =
                     effect.fontName.size() > 4 && effect.fontName.compare(0, 4, "ttf_") == 0
                         ? effect.fontName.substr(4) : std::string();
+                bool activeFontFound = false;
                 for (size_t i = 0; i < availableFonts.size(); ++i) {
                     fontItems.push_back(availableFonts[i].c_str());
-                    if (availableFonts[i] == activeName)
+                    if (availableFonts[i] == activeName) {
                         selectedFont = static_cast<int>(i);
+                        activeFontFound = true;
+                    }
+                }
+                if (!activeFontFound) {
+                    effect.fontName = std::string("ttf_") + availableFonts[0];
+                    changed = true;
                 }
                 if (ImGui::Combo("Installed TTF Font", &selectedFont,
                                  fontItems.data(), static_cast<int>(fontItems.size()))) {
