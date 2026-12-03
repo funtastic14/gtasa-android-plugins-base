@@ -60,6 +60,11 @@ enum class LedLayerBlendMode : uint8_t {
     Additive
 };
 
+// Dedicated eyebrow animation styles; independent from gaze and blink.
+enum class EyebrowMotion : uint8_t {
+    Off = 0, Wiper, Synchronized, Alternating, Opposite, Wave, TiltPulse, Expressive
+};
+
 // Dedicated Strobo Eyes controls. These are intentionally independent
 // from the general-purpose LED motion pattern engine.
 enum class EyeShape : uint8_t {
@@ -166,13 +171,13 @@ enum class LedMotionPattern : uint8_t {
     AccumulateEdgesToCenter,
     SideAnchoredCenterSlider,
     CenterAnchoredSideSlider,
-    RasterScan,
+    TetrisDrop,
     DnaHelix,
-    DiagonalFan,
-    CrosshatchSweep,
-    SpiralSweep,
+    MorseSignal,
+    GlyphMorph,
+    PixelShuffle,
     EqualizerBars,
-    WavefrontSweep
+    CellularPulse
 };
 
 
@@ -415,7 +420,8 @@ struct LedEffectConfig {
 
     // One transparent PNG contains both eyebrows side-by-side.
     bool eyeEyebrowsEnabled = false;
-    bool eyeEyebrowAutoMotion = false;
+    bool eyeEyebrowAutoMotion = false; // Legacy profile compatibility.
+    EyebrowMotion eyeEyebrowMotion = EyebrowMotion::Off;
     float eyeEyebrowSpeed = 1.0f;
     // Size controls apply to visible alpha-trimmed artwork, not transparent PNG margins.
     float eyeEyebrowWidthScale = 1.15f;

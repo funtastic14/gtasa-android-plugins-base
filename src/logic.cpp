@@ -1265,8 +1265,8 @@ static void RenderEditor() {
             "Accumulate Left to Right", "Accumulate Right to Left",
             "Accumulate Center Out", "Accumulate Edges to Center",
             "Side Anchored - Center Slider", "Center Anchored - Side Sliders",
-            "Raster Scan", "DNA Helix", "Diagonal Fan", "Crosshatch Sweep",
-            "Spiral Sweep", "Equalizer Bars", "Wavefront Sweep"
+            "Tetris Drop", "DNA Helix", "Morse Signal", "Glyph Morph",
+            "Pixel Shuffle", "Equalizer Bars", "Cellular Pulse"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
         if (ImGui::Combo("Motion Pattern", &motionIndex, motionNames, IM_ARRAYSIZE(motionNames))) {
@@ -1281,7 +1281,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
         ImGui::TextWrapped("Multi-panel motion: Multi-Line Flutter, Chevron Cascade, Ladder Sweep, Multi-Axis Center Burst, Triple Mirror Wave and Segmented Center Expand are designed to span a shared canvas across vertically stacked placements.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
-        ImGui::TextWrapped("Full-panel coordinate sweeps: Raster Scan traverses every row in a serpentine path; DNA Helix keeps two interwoven moving rails; Diagonal Fan sends opposing diagonal fronts across the panel; Crosshatch Sweep crosses horizontal and vertical scan beams; Spiral Sweep travels through the center and all four corners; Equalizer Bars animate independent bar heights; Wavefront Sweep moves a curved front across the full matrix.");
+        ImGui::TextWrapped("New visual behaviors: Tetris Drop builds and clears falling block stacks; DNA Helix keeps two interwoven rails; Morse Signal flashes a timed dot/dash code; Glyph Morph transforms a large geometric symbol; Pixel Shuffle lights cells in a randomized permutation; Equalizer Bars animate independent bar heights; Cellular Pulse evolves clustered cell patterns.");
 
         if (effect.type == VLS::LedEffectType::StroboWave) {
             ImGui::Separator();
@@ -1586,7 +1586,23 @@ static void RenderEditor() {
         ImGui::Text("MOTION");
         changed |= ImGui::SliderFloat("Tilt - Left", &effect.eyeEyebrowLeftTilt, -45.0f, 45.0f);
         changed |= ImGui::SliderFloat("Tilt - Right", &effect.eyeEyebrowRightTilt, -45.0f, 45.0f);
-        changed |= ImGui::Checkbox("Automatic Motion", &effect.eyeEyebrowAutoMotion);
+        static const char* eyebrowMotionNames[] = {
+            "Off", "Wiper", "Synchronized", "Alternating", "Opposite",
+            "Wave", "Tilt Pulse", "Expressive"
+        };
+        int eyebrowMotion = static_cast<int>(effect.eyeEyebrowMotion);
+        if (effect.eyeEyebrowMotion == VLS::EyebrowMotion::Off &&
+            effect.eyeEyebrowAutoMotion)
+            eyebrowMotion = static_cast<int>(VLS::EyebrowMotion::Wiper);
+        if (ImGui::Combo("Motion Style", &eyebrowMotion, eyebrowMotionNames,
+                         IM_ARRAYSIZE(eyebrowMotionNames))) {
+            if (eyebrowMotion < 0) eyebrowMotion = 0;
+            if (eyebrowMotion >= IM_ARRAYSIZE(eyebrowMotionNames))
+                eyebrowMotion = IM_ARRAYSIZE(eyebrowMotionNames) - 1;
+            effect.eyeEyebrowMotion = static_cast<VLS::EyebrowMotion>(eyebrowMotion);
+            effect.eyeEyebrowAutoMotion = eyebrowMotion != 0;
+            changed = true;
+        }
         changed |= ImGui::SliderFloat("Speed", &effect.eyeEyebrowSpeed, 0.1f, 4.0f, "%.2f");
 
 

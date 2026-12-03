@@ -1138,12 +1138,49 @@ static bool RenderHighResolutionEyeOverlay(
                                           : effect.eyeEyebrowRightOffsetX;
             const float offsetZ = leftEye ? effect.eyeEyebrowLeftOffsetZ
                                           : effect.eyeEyebrowRightOffsetZ;
-            if (effect.eyeEyebrowAutoMotion) {
+            EyebrowMotion browMotion = effect.eyeEyebrowMotion;
+            // Profiles created before the selectable motion controller used a
+            // boolean. Preserve their old wiper-like animation on load.
+            if (browMotion == EyebrowMotion::Off && effect.eyeEyebrowAutoMotion)
+                browMotion = EyebrowMotion::Wiper;
+            if (browMotion != EyebrowMotion::Off) {
                 const float phase = static_cast<float>(timeMs) *
-                    std::max(0.05f, effect.eyeEyebrowSpeed) * 0.0015f +
-                    (leftEye ? 0.0f : 3.14159265358979323846f);
-                raise += std::sin(phase) * 0.10f;
-                tilt += std::cos(phase) * 10.0f;
+                    std::max(0.05f, effect.eyeEyebrowSpeed) * 0.0015f;
+                const float sidePhase = leftEye ? 0.0f : 3.14159265358979323846f;
+                switch (browMotion) {
+                case EyebrowMotion::Wiper:
+                    raise += std::sin(phase + sidePhase) * 0.10f;
+                    tilt += std::cos(phase + sidePhase) * 10.0f;
+                    break;
+                case EyebrowMotion::Synchronized:
+                    raise += std::sin(phase) * 0.11f;
+                    tilt += std::sin(phase - 0.7f) * 5.0f;
+                    break;
+                case EyebrowMotion::Alternating:
+                    raise += std::sin(phase + sidePhase) * 0.12f;
+                    tilt += std::sin(phase - 0.8f) * 7.0f;
+                    break;
+                case EyebrowMotion::Opposite:
+                    raise += std::sin(phase + sidePhase) * 0.12f;
+                    tilt += std::cos(phase + sidePhase) * 13.0f;
+                    break;
+                case EyebrowMotion::Wave:
+                    raise += std::sin(phase + (leftEye ? -0.85f : 0.85f)) * 0.13f;
+                    tilt += std::sin(phase + (leftEye ? 0.0f : 1.7f)) * 9.0f;
+                    break;
+                case EyebrowMotion::TiltPulse:
+                    raise += std::sin(phase * 0.7f) * 0.035f;
+                    tilt += std::sin(phase) * (leftEye ? 18.0f : -18.0f);
+                    break;
+                case EyebrowMotion::Expressive:
+                    raise += std::sin(phase + (leftEye ? 0.0f : 1.15f)) * 0.10f;
+                    tilt += std::cos(phase * 0.8f + (leftEye ? 0.0f : 1.3f)) *
+                        (leftEye ? 15.0f : -15.0f);
+                    break;
+                case EyebrowMotion::Off:
+                default:
+                    break;
+                }
             }
             if (state.motion == EyeMotion::Wink) {
                 const float winkPhase = std::fmod(

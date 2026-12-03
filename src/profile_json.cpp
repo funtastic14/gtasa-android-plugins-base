@@ -835,7 +835,7 @@ static bool ReadEffect(
             if (!ReadBool(item, "enabled", panel.enabled) ||
                 !ReadBool(item, "useCustomMotionPattern", panel.useCustomMotionPattern) ||
                 !ReadInt(item, "motionPattern", pattern) ||
-                pattern < 0 || pattern > static_cast<int>(LedMotionPattern::WavefrontSweep) ||
+                pattern < 0 || pattern > static_cast<int>(LedMotionPattern::CellularPulse) ||
                 !ReadInt(item, "direction", direction) ||
                 direction < 0 || direction > static_cast<int>(LedColorDirection::EdgeToCenter) ||
                 !ReadInt(item, "densityMode", density) ||
@@ -986,6 +986,15 @@ static bool ReadEffect(
     if (Find(value, "eyeEyebrowAutoMotion") &&
         !ReadBool(value, "eyeEyebrowAutoMotion", effect.eyeEyebrowAutoMotion))
         return false;
+    int eyebrowMotion = static_cast<int>(effect.eyeEyebrowMotion);
+    if (Find(value, "eyeEyebrowMotion")) {
+        if (!ReadInt(value, "eyeEyebrowMotion", eyebrowMotion) ||
+            eyebrowMotion < 0 || eyebrowMotion > static_cast<int>(EyebrowMotion::Expressive))
+            return false;
+        effect.eyeEyebrowMotion = static_cast<EyebrowMotion>(eyebrowMotion);
+    } else if (effect.eyeEyebrowAutoMotion) {
+        effect.eyeEyebrowMotion = EyebrowMotion::Wiper;
+    }
     if (!ReadOptionalFloat(value, "eyeEyebrowSpeed", effect.eyeEyebrowSpeed) ||
         !ReadOptionalFloat(value, "eyeEyebrowWidthScale", effect.eyeEyebrowWidthScale) ||
         !ReadOptionalFloat(value, "eyeEyebrowHeightScale", effect.eyeEyebrowHeightScale) ||
@@ -1846,6 +1855,8 @@ static bool AppendEffect(
     output += effect.eyeEyebrowsEnabled ? "true" : "false";
     output += ",\"eyeEyebrowAutoMotion\":";
     output += effect.eyeEyebrowAutoMotion ? "true" : "false";
+    output += ",\"eyeEyebrowMotion\":";
+    AppendInt(output, static_cast<int>(effect.eyeEyebrowMotion));
     output += ",\"eyeEyebrowSpeed\":";
     if (!AppendFloat(output, effect.eyeEyebrowSpeed)) return false;
     output += ",\"eyeEyebrowWidthScale\":";
