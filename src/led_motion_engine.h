@@ -834,16 +834,26 @@ inline float EvaluateMotionIntensity(
         return 0.018f + 0.982f * std::max(std::max(a, b), rung) * shimmer;
     }
     case LedMotionPattern::MorseSignal: {
-        // A repeating short/long signal sequence: the entire panel pulses in
-        // code groups instead of drawing a travelling beam.
-        static const uint8_t code[] = {1,1,1,0,1,0,1,1,1,0,1,1,1,0,1,0};
-        const float unit = std::fmod(phase * 16.0f, 16.0f);
-        const uint32_t slot = static_cast<uint32_t>(unit) & 15u;
-        const float within = unit - std::floor(unit);
-        const float pulse = code[slot] ? (within < 0.82f ? 1.0f : 0.0f) : 0.0f;
-        const float panelMod = 0.72f + 0.28f * (0.5f + 0.5f *
-            std::sin((x * 3.0f + y * 2.0f) * PI2));
-        return 0.018f + 0.982f * pulse * panelMod;
+        // Triple Helix: three intertwined moving rails with bright cross-links.
+        const float angle = x * PI2 * 2.0f - wavePhase;
+        const float railA = 0.5f + 0.34f * std::sin(angle);
+        const float railB = 0.5f + 0.34f * std::sin(angle + PI2 / 3.0f);
+        const float railC = 0.5f + 0.34f * std::sin(angle + 2.0f * PI2 / 3.0f);
+        const float width = std::max<float>(0.035f, 1.45f /
+            std::max<uint16_t>(rows, 7u));
+        const float a = clamp01(1.0f - std::fabs(y - railA) / width);
+        const float b = clamp01(1.0f - std::fabs(y - railB) / width);
+        const float c = clamp01(1.0f - std::fabs(y - railC) / width);
+        const float linkPhase = fract(x * 12.0f);
+        const float linkGate = clamp01(1.0f -
+            std::min(linkPhase, 1.0f - linkPhase) *
+            std::max<float>(8.0f, columns * 0.85f));
+        const float low = std::min(railA, std::min(railB, railC));
+        const float high = std::max(railA, std::max(railB, railC));
+        const float links = linkGate * (y >= low && y <= high ? 0.72f : 0.0f);
+        const float shimmer = 0.78f + 0.22f *
+            (0.5f + 0.5f * std::sin(wavePhase * 1.4f + x * PI2 * 12.0f));
+        return 0.018f + 0.982f * std::max(std::max(a, b), std::max(c, links)) * shimmer;
     }
     case LedMotionPattern::GlyphMorph: {
         // A large symbol morphs between plus, diamond, square and ring.
@@ -868,19 +878,26 @@ inline float EvaluateMotionIntensity(
         return 0.018f + 0.982f * edge * shimmer;
     }
     case LedMotionPattern::PixelShuffle: {
-        // Each cell receives a deterministic shuffled rank; cells illuminate
-        // in that permutation, then briefly hold before the next shuffle.
-        const uint32_t cx = std::min<uint32_t>(columns - 1u,
-            static_cast<uint32_t>(x * std::max<uint16_t>(columns, 1u)));
-        const uint32_t cy = std::min<uint32_t>(rows - 1u,
-            static_cast<uint32_t>(y * std::max<uint16_t>(rows, 1u)));
-        uint32_t hash = (cx + 1u) * 0x9e3779b9u ^ (cy + 7u) * 0x85ebca6bu;
-        hash ^= hash >> 16; hash *= 0x7feb352du; hash ^= hash >> 15;
-        const float rank = static_cast<float>(hash & 65535u) / 65535.0f;
-        const float reveal = fract(phase * 0.72f);
-        const float lit = clamp01((reveal - rank) * 18.0f + 0.5f);
-        const float sparkle = 0.75f + 0.25f * std::sin(wavePhase + rank * PI2);
-        return 0.018f + 0.982f * lit * sparkle;
+        // Serpentine Ribbon: two luminous S-curves travel in opposite phase,
+        // joined by short cross-links that sweep along the whole matrix.
+        const float angle = x * PI2 * 1.65f + wavePhase * 1.15f;
+        const float centerA = 0.5f + 0.30f * std::sin(angle);
+        const float centerB = 0.5f - 0.30f * std::sin(angle + 0.65f);
+        const float thickness = std::max<float>(0.04f, 1.35f /
+            std::max<uint16_t>(rows, 7u));
+        const float ribbonA = clamp01(1.0f - std::fabs(y - centerA) / thickness);
+        const float ribbonB = clamp01(1.0f - std::fabs(y - centerB) / thickness);
+        const float bridgePhase = fract(x * 9.0f - phase * 1.8f);
+        const float bridgeGate = clamp01(1.0f -
+            std::min(bridgePhase, 1.0f - bridgePhase) *
+            std::max<float>(7.0f, columns * 0.72f));
+        const float between = y >= std::min(centerA, centerB) &&
+            y <= std::max(centerA, centerB) ? 0.58f : 0.0f;
+        const float movingKnot = 0.72f + 0.28f *
+            (0.5f + 0.5f * std::sin(wavePhase * 1.7f - x * PI2 * 5.0f));
+        const float bridges = bridgeGate * between;
+        return 0.018f + 0.982f *
+            std::max(std::max(ribbonA, ribbonB), bridges) * movingKnot;
     }
     case LedMotionPattern::EqualizerBars: {
         // Independent vertical bar heights create a live equalizer, not falling streams.
@@ -900,22 +917,33 @@ inline float EvaluateMotionIntensity(
         return 0.018f + 0.982f * lit * widthGate;
     }
     case LedMotionPattern::CellularPulse: {
-        // Organic, non-directional cell clusters: neighboring cells share a
-        // slowly changing phase, producing pulsing islands rather than a wave.
-        const float gx = x * std::max<uint16_t>(columns, 1u);
-        const float gy = y * std::max<uint16_t>(rows, 1u);
-        const uint32_t ix = static_cast<uint32_t>(gx);
-        const uint32_t iy = static_cast<uint32_t>(gy);
-        uint32_t hash = (ix * 0x27d4eb2du) ^ (iy * 0x165667b1u);
-        hash ^= hash >> 15; hash *= 0x2c1b3c6du; hash ^= hash >> 12;
-        const float seed = static_cast<float>(hash & 1023u) / 1023.0f;
-        const float local = std::sin(wavePhase * (0.65f + seed * 0.7f) +
-            seed * PI2 + (gx - ix) * 2.4f + (gy - iy) * 2.1f);
-        const float neighbor = std::sin(wavePhase * 0.43f +
-            static_cast<float>((ix + iy) & 3u) * 1.5707963f);
-        const float cell = clamp01(0.5f + 0.36f * local + 0.14f * neighbor);
-        const float threshold = 0.54f + 0.10f * std::sin(wavePhase * 0.31f);
-        return 0.018f + 0.982f * clamp01((cell - threshold) * 5.0f);
+        // Orbital Helix: paired spiral arms rotate around a shifting core,
+        // with orbiting beacons and a soft expanding ring.
+        const float px = (x - 0.5f) * 1.65f;
+        const float py = (y - 0.5f);
+        const float radius = std::sqrt(px * px + py * py);
+        const float angle = std::atan2(py, px);
+        const float spiralA = std::fabs(radius -
+            (0.08f + 0.42f * fract((angle / PI2) + phase * 1.35f)));
+        const float spiralB = std::fabs(radius -
+            (0.08f + 0.42f * fract((-angle / PI2) + phase * 1.35f)));
+        const float armWidth = std::max<float>(0.045f, 1.4f /
+            std::max<uint16_t>(std::min(columns, rows), 7u));
+        const float armA = clamp01(1.0f - spiralA / armWidth);
+        const float armB = clamp01(1.0f - spiralB / armWidth);
+        const float ringRadius = 0.18f + 0.20f *
+            (0.5f + 0.5f * std::sin(wavePhase * 0.8f));
+        const float ring = clamp01(1.0f -
+            std::fabs(radius - ringRadius) / (armWidth * 1.35f));
+        const float beaconAngle = angle - wavePhase * 1.4f;
+        const float beacon = clamp01(1.0f -
+            std::fabs(radius - 0.38f) / (armWidth * 1.8f)) *
+            clamp01(1.0f - std::fabs(std::sin(beaconAngle * 2.0f)) * 7.0f);
+        const float core = clamp01(1.0f - radius / 0.12f) *
+            (0.65f + 0.35f * std::sin(wavePhase * 2.0f));
+        return 0.018f + 0.982f *
+            std::max(std::max(armA, armB), std::max(ring * 0.62f,
+                std::max(beacon, core)));
     }
     case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowLeft:
