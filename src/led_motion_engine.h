@@ -47,7 +47,7 @@ inline LedMotionPattern ResolveMotionPattern(
             ? LedMotionPattern::LeftToRight : effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::PairedPanelSegmentedFlutterWave) + 1u;
+    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::PairedPanelSegmentedFlutterWaveV4) + 1u;
     if (playback == MotionPlaybackMode::Sequential)
         return static_cast<LedMotionPattern>(step % count);
     if (playback == MotionPlaybackMode::Automatic) {
@@ -107,6 +107,9 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::FiveDragonsTeleport,
             LedMotionPattern::PanelSegmentedFlutterWave,
             LedMotionPattern::PairedPanelSegmentedFlutterWave,
+            LedMotionPattern::PairedPanelSegmentedFlutterWaveV2,
+            LedMotionPattern::PairedPanelSegmentedFlutterWaveV3,
+            LedMotionPattern::PairedPanelSegmentedFlutterWaveV4,
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -396,9 +399,14 @@ inline float EvaluateMotionIntensity(
             (rowThickness + 0.35f)) * 0.35f + blockEdge * 0.65f);
     }
     case LedMotionPattern::PanelSegmentedFlutterWave:
-    case LedMotionPattern::PairedPanelSegmentedFlutterWave: {
-        // One serpentine wave per selected physical panel. The paired variant
-        // mirrors a second wave across the left/right half of every panel.
+    case LedMotionPattern::PairedPanelSegmentedFlutterWave:
+    case LedMotionPattern::PairedPanelSegmentedFlutterWaveV2:
+    case LedMotionPattern::PairedPanelSegmentedFlutterWaveV3:
+    case LedMotionPattern::PairedPanelSegmentedFlutterWaveV4: {
+        // Panel Flutter uses one serpentine wave per panel. Paired variants
+        // mirror their left/right halves; V2/V3 add a deliberate center gap,
+        // V3 animates a circular beacon through that gap, and V4 adds two
+        // vertically separated wave lanes on each half (four per panel).
         const uint16_t panelCount = std::max<uint16_t>(
             1u, std::min<uint16_t>(7u, stroboPanelCount == 0u ? 1u : stroboPanelCount));
         const uint16_t panelHeight = std::max<uint16_t>(
@@ -414,21 +422,67 @@ inline float EvaluateMotionIntensity(
         const float panelLocalRow = logicalRow -
             static_cast<float>(static_cast<uint32_t>(panelIndex) * pitch);
         if (panelLocalRow >= static_cast<float>(panelHeight))
-            return 0.0f; // preserve the physical gap between stacked panels
+            return 0.0f;
 
         const float localY = clamp01(panelLocalRow / static_cast<float>(panelHeight));
-        const bool paired = pattern == LedMotionPattern::PairedPanelSegmentedFlutterWave;
-        const float halfX = paired ? (x < 0.5f ? x * 2.0f : (1.0f - x) * 2.0f) : x;
+        const bool paired = pattern != LedMotionPattern::PanelSegmentedFlutterWave;
+        const bool centerGap = pattern == LedMotionPattern::PairedPanelSegmentedFlutterWaveV2 ||
+            pattern == LedMotionPattern::PairedPanelSegmentedFlutterWaveV3 ||
+            pattern == LedMotionPattern::PairedPanelSegmentedFlutterWaveV4;
+        const bool quadPair = pattern == LedMotionPattern::PairedPanelSegmentedFlutterWaveV4;
+        const float gapHalf = centerGap ? 0.075f : 0.0f;
+        if (centerGap && std::fabs(x - 0.5f) < gapHalf) {
+            if (pattern != LedMotionPattern::PairedPanelSegmentedFlutterWaveV3)
+                return 0.0f;
+
+            // A compact circular LED beacon travels vertically through the
+            // empty center channel, crossing panel seams and physical gaps.
+            const float beaconY = fract(elapsedCycles * 0.20f);
+            const float dx = x - 0.5f;
+            const float dy = y - beaconY;
+            const float radialDistance = std::sqrt(dx * dx + dy * dy);
+            const float ringRadius = 0.043f;
+            const float ringWidth = std::max(
+                0.010f, 1.15f / static_cast<float>(std::max<uint16_t>(1u, columns)));
+            const float ring = clamp01(1.0f -
+                std::fabs(radialDistance - ringRadius) / ringWidth);
+            const float core = clamp01(1.0f - radialDistance /
+                std::max(0.012f, ringRadius * 0.48f)) * 0.72f;
+            return std::max(ring, core);
+        }
+
+        float halfX = x;
+        if (paired) {
+            if (centerGap) {
+                const float halfWidth = 0.5f - gapHalf;
+                halfX = x < 0.5f
+                    ? clamp01(x / halfWidth)
+                    : clamp01((1.0f - x) / halfWidth);
+            } else {
+                halfX = x < 0.5f ? x * 2.0f : (1.0f - x) * 2.0f;
+            }
+        }
+
         const float panelPhase = wavePhase - static_cast<float>(panelIndex) *
             (paired ? 0.24f : 0.16f);
-        // Both halves sample the same phase in mirrored local coordinates.
-        // This creates a balanced left/right reflection rather than two
-        // opposing waves that can look like independent unsynchronized flags.
-        const float wavePosition = 0.5f + 0.43f *
-            std::sin(panelPhase + halfX * PI2);
-        const float distance = std::fabs(localY - wavePosition);
         const float thickness = panelHeight <= 4u ? 0.24f :
             (panelHeight <= 7u ? 0.19f : 0.15f);
+        float distance = 1.0f;
+        if (quadPair) {
+            // Two independent flutter lanes per side: upper and lower.
+            // Mirrored halfX keeps all four tracks synchronized and balanced.
+            for (uint16_t lane = 0; lane < 2u; ++lane) {
+                const float laneCenter = lane == 0u ? 0.28f : 0.72f;
+                const float laneAmplitude = 0.18f;
+                const float wavePosition = laneCenter + laneAmplitude *
+                    std::sin(panelPhase + halfX * PI2);
+                distance = std::min(distance, std::fabs(localY - wavePosition));
+            }
+        } else {
+            const float wavePosition = 0.5f + 0.43f *
+                std::sin(panelPhase + halfX * PI2);
+            distance = std::fabs(localY - wavePosition);
+        }
         if (distance > thickness)
             return 0.0f;
 
@@ -439,8 +493,10 @@ inline float EvaluateMotionIntensity(
                 std::ceil(static_cast<float>(halfColumns) / 5.0f)));
         const uint16_t localColumn = paired
             ? static_cast<uint16_t>(x < 0.5f
-                ? std::min<float>(halfColumns - 1u, x * 2.0f * halfColumns)
-                : std::min<float>(halfColumns - 1u, (1.0f - x) * 2.0f * halfColumns))
+                ? std::min<float>(halfColumns - 1u,
+                    (centerGap ? x / (0.5f - gapHalf) : x * 2.0f) * halfColumns)
+                : std::min<float>(halfColumns - 1u,
+                    (centerGap ? (1.0f - x) / (0.5f - gapHalf) : (1.0f - x) * 2.0f) * halfColumns))
             : column;
         const float within = (static_cast<float>(localColumn % groupWidth) + 0.5f) /
             static_cast<float>(groupWidth);
