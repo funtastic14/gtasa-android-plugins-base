@@ -1366,8 +1366,8 @@ static void RenderEditor() {
             "Mirror Diagonal - Diverge", "Mirror Diagonal - Parallel",
             "Mirror Diagonal - Reverse", "Mirror Diagonal - Double",
             "Mirror Diagonal - Diamond", "Bullet Barrage",
-            "Reactor Helix Storm", "Photon Tempest",
-            "Gatling Gun - Converge & Scatter"
+            "Bus Matrix Sequence", "Multi-Row Color Chase",
+            "Multi-Zone Wave Lattice"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
         if (ImGui::Combo("Motion Pattern", &motionIndex, motionNames, IM_ARRAYSIZE(motionNames))) {
@@ -1408,8 +1408,8 @@ static void RenderEditor() {
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
         ImGui::TextWrapped("All Ladder Sweep and Mirror Diagonal variants use Shared Canvas coordinates. Their motion continues across the complete panel stack; they are not restarted independently in each panel.");
-        ImGui::TextWrapped("Gatling Gun fires independent rapid horizontal bullet streams inside each panel. Gatling Gun - Converge & Scatter sends curved volleys into the center, splits them left/right, then repeats a four-arm chevron burst. Bullet Barrage creates a slower rotating spiral barrage across the full shared-canvas area.");
-        ImGui::TextWrapped("Reactor Helix Storm combines counter-rotating helices, expanding energy rings, a pulsing core and radial sparks. Photon Tempest combines crossing photon volleys, moving heads, fading trails and a central impact flash. Both use one continuous Shared Canvas field.");
+        ImGui::TextWrapped("Gatling Gun remains a per-panel effect. Bullet Barrage is a separate slow rotating spiral across Shared Canvas.");
+        ImGui::TextWrapped("Bus Matrix Sequence changes segmented horizontal LED formations in stages. Multi-Row Color Chase sends staggered pixel trains along alternating rows. Multi-Zone Wave Lattice combines curved sweeps and segmented color-chase lanes. All three use one continuous Shared Canvas field.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
         ImGui::TextWrapped("New visual behaviors: Tetris Drop builds and clears falling block stacks; DNA Helix keeps two interwoven rails; Morse Signal flashes a timed dot/dash code; Glyph Morph transforms a large geometric symbol; Pixel Shuffle lights cells in a randomized permutation; Equalizer Bars animate independent bar heights; Cellular Pulse evolves clustered cell patterns.");
 
