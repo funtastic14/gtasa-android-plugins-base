@@ -62,7 +62,7 @@ void ResolvePanelDensity(
     densityY = 1.0f;
     switch (panel.densityMode) {
     case MotionDensityMode::Adaptive:
-        // Detail-heavy patterns benefit from more samples on larger panels;
+        // Detail-heavy local patterns benefit from more samples on larger panels;
         // broad sweeps and line patterns retain breathing room.
         switch (panel.motionPattern) {
         case LedMotionPattern::PrismPulse:
