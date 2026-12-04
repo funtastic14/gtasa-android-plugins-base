@@ -1369,7 +1369,10 @@ static void RenderEditor() {
             "Dual Counter-Rotating Windmills", "Dual Bar Converge & Return",
             "Double Segmented Flutter Wave", "Triple Segmented Flutter Wave",
             "Five Dragons - Sequential Assault", "Five Dragons - Teleport Return",
-            "Panel Flutter Wave (3 / 5 / 7)", "Paired Panel Flutter (6 / 10 / 14)"
+            "Panel Flutter Wave (3 / 5 / 7)", "Paired Panel Flutter (6 / 10 / 14)",
+            "Paired Flutter V2 - Center Gap",
+            "Paired Flutter V3 - Traveling Center LED",
+            "Paired Flutter V4 - Quad Pair (12 / 20 / 28)"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
         if (motionIndex < 0 || motionIndex >= IM_ARRAYSIZE(motionNames))
@@ -1385,7 +1388,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
         ImGui::TextWrapped("Ladder Sweep, Mirror Diagonal variants and the three new full-canvas patterns use Shared Canvas coordinates. Their motion continues across the complete panel stack instead of restarting in each panel.");
         ImGui::TextWrapped("Gatling Gun remains a per-panel effect. Bullet Barrage is a separate slow rotating spiral across Shared Canvas.");
-        ImGui::TextWrapped("Segmented Flutter Wave v1 is the approved single serpentine sweep. Double and Triple add two or three undulating passes. Panel Flutter Wave creates one coordinated wave per selected panel (3, 5 or 7); Paired Panel Flutter creates two mirrored waves per panel (6, 10 or 14). Both derive their count from Strobo Panel Count and remain synchronized over one Shared Canvas. Five Dragons patterns retain their staggered paired-lane behavior.");
+        ImGui::TextWrapped("Segmented Flutter Wave v1 is the approved single serpentine sweep. Double and Triple add two or three undulating passes. Panel Flutter Wave creates one coordinated wave per selected panel; Paired Panel Flutter mirrors two waves left/right. Paired V2 adds a clear center gap; V3 sends a circular LED beacon vertically through that gap; V4 creates two wave lanes on each side (12 / 20 / 28 total for 3 / 5 / 7 panels). All paired variants follow the selected panel count on Shared Canvas. Five Dragons patterns retain their staggered paired-lane behavior.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
         ImGui::TextWrapped("New visual behaviors: Tetris Drop builds and clears falling block stacks; DNA Helix keeps two interwoven rails; Morse Signal flashes a timed dot/dash code; Glyph Morph transforms a large geometric symbol; Pixel Shuffle lights cells in a randomized permutation; Equalizer Bars animate independent bar heights; Cellular Pulse evolves clustered cell patterns.");
 
