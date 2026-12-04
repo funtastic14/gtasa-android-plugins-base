@@ -47,7 +47,7 @@ inline LedMotionPattern ResolveMotionPattern(
             ? LedMotionPattern::LeftToRight : effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::PairedPanelSegmentedFlutterWaveV4) + 1u;
+    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::BoxSplitBurst) + 1u;
     if (playback == MotionPlaybackMode::Sequential)
         return static_cast<LedMotionPattern>(step % count);
     if (playback == MotionPlaybackMode::Automatic) {
@@ -110,6 +110,7 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::PairedPanelSegmentedFlutterWaveV2,
             LedMotionPattern::PairedPanelSegmentedFlutterWaveV3,
             LedMotionPattern::PairedPanelSegmentedFlutterWaveV4,
+            LedMotionPattern::BoxCrossfire, LedMotionPattern::BoxSplitBurst,
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -800,10 +801,14 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::AlternateColumns:
         return ((column + static_cast<uint16_t>(phase * 4.0f)) % 2u) ? 0.08f : 1.0f;
     case LedMotionPattern::Checkerboard: {
-        // Use larger 3x3 pixel tiles; the matrix renderer adds a wider
-        // physical gap between each illuminated tile.
-        const uint16_t blockColumn = column / 3u;
-        const uint16_t blockRow = row / 3u;
+        // Compact checkerboard centered inside each physical panel.
+        constexpr float panelScale = 0.66f;
+        const float localX = (x - 0.5f) / panelScale + 0.5f;
+        const float localY = (y - 0.5f) / panelScale + 0.5f;
+        if (localX < 0.0f || localX > 1.0f || localY < 0.0f || localY > 1.0f)
+            return 0.025f;
+        const uint16_t blockColumn = static_cast<uint16_t>(localX * columns) / 3u;
+        const uint16_t blockRow = static_cast<uint16_t>(localY * rows) / 3u;
         const uint16_t phaseStep = static_cast<uint16_t>(phase * 4.0f);
         return ((blockColumn + blockRow + phaseStep) % 2u) ? 0.08f : 1.0f;
     }
@@ -1424,6 +1429,54 @@ inline float EvaluateMotionIntensity(
     }
 
 
+    case LedMotionPattern::BoxCrossfire:
+    case LedMotionPattern::BoxSplitBurst: {
+        // Compact rectangular motion, constrained to the center of each panel.
+        constexpr float panelScale = 0.70f;
+        const float px = (x - 0.5f) / panelScale + 0.5f;
+        const float py = (y - 0.5f) / panelScale + 0.5f;
+        if (px < 0.0f || px > 1.0f || py < 0.0f || py > 1.0f)
+            return 0.018f;
+        const auto lineDistance = [&](float qx, float qy, float ax, float ay, float bx, float by) {
+            const float vx = bx - ax, vy = by - ay, wx = qx - ax, wy = qy - ay;
+            const float len2 = vx * vx + vy * vy;
+            const float t = len2 > 0.00001f ? clamp01((wx * vx + wy * vy) / len2) : 0.0f;
+            const float ex = qx - (ax + t * vx), ey = qy - (ay + t * vy);
+            return std::sqrt(ex * ex + ey * ey);
+        };
+        const float travel = fract(phase);
+        float intensity = 0.0f;
+        if (pattern == LedMotionPattern::BoxCrossfire) {
+            for (int side = 0; side < 2; ++side) {
+                const float cx = side == 0 ? travel : 1.0f - travel;
+                const float left = cx - 0.11f, right = cx + 0.11f;
+                const float top = 0.27f, bottom = 0.73f;
+                const float d = std::min(std::min(
+                    lineDistance(px,py,left,top,right,top),
+                    lineDistance(px,py,right,top,right,bottom)),
+                    std::min(lineDistance(px,py,right,bottom,left,bottom),
+                             lineDistance(px,py,left,bottom,left,top)));
+                const float frame = clamp01(1.0f - d * 34.0f);
+                const float tailLength = 0.24f;
+                const float behind = side == 0 ? cx - px : px - cx;
+                const float tail = behind > 0.0f && behind < tailLength
+                    ? 0.42f * (1.0f - behind / tailLength) *
+                      clamp01(1.0f - std::fabs(py - 0.5f) * 3.0f) : 0.0f;
+                intensity = std::max(intensity, std::max(frame, tail));
+            }
+        } else {
+            const float halfWidth = 0.06f + 0.39f * travel;
+            const float left = 0.5f - halfWidth, right = 0.5f + halfWidth;
+            const float top = 0.27f, bottom = 0.73f;
+            const float d = std::min(std::min(
+                lineDistance(px,py,left,top,right,top),
+                lineDistance(px,py,right,top,right,bottom)),
+                std::min(lineDistance(px,py,right,bottom,left,bottom),
+                         lineDistance(px,py,left,bottom,left,top)));
+            intensity = clamp01(1.0f - d * 34.0f);
+        }
+        return 0.018f + 0.982f * intensity;
+    }
     case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowLeft:
     case LedMotionPattern::ArrowUp:
@@ -1452,12 +1505,16 @@ inline float EvaluateMotionIntensity(
             return first < 0.095f || (columns >= 20u && second < 0.075f);
         };
 
-        // Select a compact grid based on the actual matrix resolution.
-        // Clamp counts to keep each arrow large enough to read.
-        const float tileColumns = static_cast<float>(
-            columns < 8u ? 2u : (columns < 16u ? 3u : 4u));
-        const float tileRows = static_cast<float>(
-            rows < 6u ? 1u : (rows < 12u ? 2u : 3u));
+        // A single glyph is centered within each physical panel.
+        constexpr float panelScale = 0.68f;
+        const float panelX = (x - 0.5f) / panelScale + 0.5f;
+        const float panelY = (y - 0.5f) / panelScale + 0.5f;
+        if (panelX < 0.0f || panelX > 1.0f || panelY < 0.0f || panelY > 1.0f)
+            return 0.018f;
+        x = panelX;
+        y = panelY;
+        const float tileColumns = 1.0f;
+        const float tileRows = 1.0f;
         const float zoom = 0.86f + 0.14f * (0.5f + 0.5f *
             std::sin(wavePhase));
         const float rowPhase = std::floor(y * tileRows);
