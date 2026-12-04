@@ -1330,6 +1330,7 @@ static void RenderEditor() {
         }
     }
 
+    bool usesSharedCanvasMotionPattern = false;
     if (effect.type != VLS::LedEffectType::StroboEyes &&
         effect.type != VLS::LedEffectType::RunningText) {
         static const char* motionNames[] = {
@@ -1374,10 +1375,34 @@ static void RenderEditor() {
             effect.motionPattern = static_cast<VLS::LedMotionPattern>(motionIndex);
             changed = true;
         }
+        switch (effect.motionPattern) {
+        case VLS::LedMotionPattern::LadderSweep:
+        case VLS::LedMotionPattern::LadderSweepReverse:
+        case VLS::LedMotionPattern::LadderSweepCenterOut:
+        case VLS::LedMotionPattern::LadderSweepCenterIn:
+        case VLS::LedMotionPattern::LadderSweepDoubleRunner:
+        case VLS::LedMotionPattern::LadderSweepCascade:
+        case VLS::LedMotionPattern::LadderSweepDiagonal:
+        case VLS::LedMotionPattern::LadderSweepVertical:
+        case VLS::LedMotionPattern::LadderSweepAlternating:
+        case VLS::LedMotionPattern::MirroredDiagonal:
+        case VLS::LedMotionPattern::MirrorDiagonalCross:
+        case VLS::LedMotionPattern::MirrorDiagonalConverge:
+        case VLS::LedMotionPattern::MirrorDiagonalDiverge:
+        case VLS::LedMotionPattern::MirrorDiagonalParallel:
+        case VLS::LedMotionPattern::MirrorDiagonalReverse:
+        case VLS::LedMotionPattern::MirrorDiagonalDouble:
+        case VLS::LedMotionPattern::MirrorDiagonalDiamond:
+        case VLS::LedMotionPattern::MirrorDiagonalCascade:
+            usesSharedCanvasMotionPattern = true;
+            break;
+        default:
+            break;
+        }
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
-        ImGui::TextWrapped("Ladder Sweep and Mirror Diagonal variants are evaluated independently inside each panel. Use Unified Geometry only for patterns intended to continue across the full panel stack.");
+        ImGui::TextWrapped("All Ladder Sweep and Mirror Diagonal variants use Shared Canvas coordinates. Their motion continues across the complete panel stack; they are not restarted independently in each panel.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
         ImGui::TextWrapped("New visual behaviors: Tetris Drop builds and clears falling block stacks; DNA Helix keeps two interwoven rails; Morse Signal flashes a timed dot/dash code; Glyph Morph transforms a large geometric symbol; Pixel Shuffle lights cells in a randomized permutation; Equalizer Bars animate independent bar heights; Cellular Pulse evolves clustered cell patterns.");
 
@@ -1442,12 +1467,22 @@ static void RenderEditor() {
             static const char* compositionNames[] = {
                 "Unified Geometry", "Coordinated Motion", "Independent Motion"
             };
-            int compositionMode = static_cast<int>(effect.stroboCompositionMode);
-            if (ImGui::Combo("Panel Motion Composition", &compositionMode,
-                             compositionNames, IM_ARRAYSIZE(compositionNames))) {
-                effect.stroboCompositionMode =
-                    static_cast<VLS::PanelMotionCompositionMode>(compositionMode);
+            if (usesSharedCanvasMotionPattern &&
+                effect.stroboCompositionMode != VLS::PanelMotionCompositionMode::UnifiedGeometry) {
+                effect.stroboCompositionMode = VLS::PanelMotionCompositionMode::UnifiedGeometry;
                 changed = true;
+            }
+            if (usesSharedCanvasMotionPattern) {
+                ImGui::Text("Panel Motion Composition: Unified Geometry (required)");
+                ImGui::TextWrapped("This Ladder Sweep / Mirror Diagonal pattern requires one shared coordinate field across all panels. Per-panel overrides and phase offsets are bypassed.");
+            } else {
+                int compositionMode = static_cast<int>(effect.stroboCompositionMode);
+                if (ImGui::Combo("Panel Motion Composition", &compositionMode,
+                                 compositionNames, IM_ARRAYSIZE(compositionNames))) {
+                    effect.stroboCompositionMode =
+                        static_cast<VLS::PanelMotionCompositionMode>(compositionMode);
+                    changed = true;
+                }
             }
             if (effect.stroboCompositionMode ==
                 VLS::PanelMotionCompositionMode::UnifiedGeometry) {
