@@ -120,9 +120,7 @@ static void EnsureProfileLoaded(int modelId) {
     if (!g_profileLoadAttempted.insert(modelId).second)
         return;
 
-    if (g_profileManager.Find(modelId) != nullptr)
-        return;
-
+    // An editor-created placeholder must not mask a persisted vehicle profile.
     if (g_profileManager.Load(modelId)) {
         logger->Info(
             "Vehicle profile loaded: Model ID %d",
@@ -146,6 +144,9 @@ static void ProcessPendingProfileLoads() {
 static VLS::VehicleProfile* EnsureEditorProfile(int modelId) {
     if (modelId < 0)
         return nullptr;
+
+    // Load disk data before GetOrCreate can manufacture an empty placeholder.
+    EnsureProfileLoaded(modelId);
 
     VLS::VehicleProfile* profile =
         g_profileManager.Find(modelId);
