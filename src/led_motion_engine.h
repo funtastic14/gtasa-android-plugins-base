@@ -47,7 +47,7 @@ inline LedMotionPattern ResolveMotionPattern(
             ? LedMotionPattern::LeftToRight : effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::FiveDragonsTeleport) + 1u;
+    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::PairedPanelSegmentedFlutterWave) + 1u;
     if (playback == MotionPlaybackMode::Sequential)
         return static_cast<LedMotionPattern>(step % count);
     if (playback == MotionPlaybackMode::Automatic) {
