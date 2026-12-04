@@ -1372,17 +1372,40 @@ static void RenderEditor() {
             "Panel Flutter Wave (3 / 5 / 7)", "Paired Panel Flutter (6 / 10 / 14)",
             "Paired Flutter V2 - Center Gap",
             "Paired Flutter V3 - Traveling Center LED",
-            "Paired Flutter V4 - Quad Pair (12 / 20 / 28)"
+            "Paired Flutter V4 - Quad Pair (12 / 20 / 28)",
+            "Box Crossfire", "Box Split Burst"
         };
-        int motionIndex = static_cast<int>(effect.motionPattern);
-        if (motionIndex < 0 || motionIndex >= IM_ARRAYSIZE(motionNames))
-            motionIndex = 0; // retired legacy slot is no longer selectable
-        if (ImGui::Combo("Motion Pattern", &motionIndex, motionNames, IM_ARRAYSIZE(motionNames))) {
-            if (motionIndex < 0 || motionIndex >= IM_ARRAYSIZE(motionNames))
-                motionIndex = 0;
-            effect.motionPattern = static_cast<VLS::LedMotionPattern>(motionIndex);
+        static std::vector<const char*> visibleMotionNames;
+        static std::vector<VLS::LedMotionPattern> visibleMotionPatterns;
+        if (visibleMotionNames.empty()) {
+            for (int i = 0; i < IM_ARRAYSIZE(motionNames); ++i) {
+                const VLS::LedMotionPattern candidate =
+                    static_cast<VLS::LedMotionPattern>(i);
+                if (candidate == VLS::LedMotionPattern::Rolling ||
+                    candidate == VLS::LedMotionPattern::AlternateRows ||
+                    candidate == VLS::LedMotionPattern::AlternateColumns ||
+                    candidate == VLS::LedMotionPattern::TriangleConverge ||
+                    candidate == VLS::LedMotionPattern::MultiAxisCenterBurst)
+                    continue;
+                visibleMotionNames.push_back(motionNames[i]);
+                visibleMotionPatterns.push_back(candidate);
+            }
+        }
+        int motionIndex = 0;
+        for (size_t i = 0; i < visibleMotionPatterns.size(); ++i) {
+            if (visibleMotionPatterns[i] == effect.motionPattern) {
+                motionIndex = static_cast<int>(i);
+                break;
+            }
+        }
+        if (ImGui::Combo("Motion Pattern", &motionIndex, visibleMotionNames.data(),
+                         static_cast<int>(visibleMotionNames.size()))) {
+            motionIndex = std::max(0, std::min(
+                motionIndex, static_cast<int>(visibleMotionPatterns.size()) - 1));
+            effect.motionPattern = visibleMotionPatterns[static_cast<size_t>(motionIndex)];
             changed = true;
         }
+        ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
@@ -1538,10 +1561,40 @@ static void RenderEditor() {
                 }
             }
             if (independentMode || (coordinatedMode && panel.useCustomMotionPattern)) {
-                int panelMotion = static_cast<int>(panel.motionPattern);
+                static std::vector<const char*> panelMotionNames;
+                static std::vector<VLS::LedMotionPattern> panelMotionPatterns;
+                if (panelMotionNames.empty()) {
+                    for (int i = 0; i < IM_ARRAYSIZE(motionNames); ++i) {
+                        const VLS::LedMotionPattern candidate =
+                            static_cast<VLS::LedMotionPattern>(i);
+                        if (candidate == VLS::LedMotionPattern::Rolling ||
+                            candidate == VLS::LedMotionPattern::AlternateRows ||
+                            candidate == VLS::LedMotionPattern::AlternateColumns ||
+                            candidate == VLS::LedMotionPattern::TriangleConverge ||
+                            candidate == VLS::LedMotionPattern::MultiAxisCenterBurst)
+                            continue;
+                        panelMotionNames.push_back(motionNames[i]);
+                        panelMotionPatterns.push_back(candidate);
+                    }
+                    panelMotionNames.push_back("Box Crossfire");
+                    panelMotionPatterns.push_back(VLS::LedMotionPattern::BoxCrossfire);
+                    panelMotionNames.push_back("Box Split Burst");
+                    panelMotionPatterns.push_back(VLS::LedMotionPattern::BoxSplitBurst);
+                }
+                int panelMotion = 0;
+                for (size_t i = 0; i < panelMotionPatterns.size(); ++i) {
+                    if (panelMotionPatterns[i] == panel.motionPattern) {
+                        panelMotion = static_cast<int>(i);
+                        break;
+                    }
+                }
                 if (ImGui::Combo("Panel Motion Pattern", &panelMotion,
-                                 motionNames, IM_ARRAYSIZE(motionNames))) {
-                    panel.motionPattern = static_cast<VLS::LedMotionPattern>(panelMotion);
+                                 panelMotionNames.data(),
+                                 static_cast<int>(panelMotionNames.size()))) {
+                    panelMotion = std::max(0, std::min(
+                        panelMotion, static_cast<int>(panelMotionPatterns.size()) - 1));
+                    panel.motionPattern =
+                        panelMotionPatterns[static_cast<size_t>(panelMotion)];
                     changed = true;
                 }
                 int panelDirection = static_cast<int>(panel.direction);
