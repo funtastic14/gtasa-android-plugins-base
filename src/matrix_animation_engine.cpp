@@ -166,6 +166,7 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     switch (pattern) {
     case LedMotionPattern::TetrisDrop:
     case LedMotionPattern::EqualizerBars:
+    case LedMotionPattern::LadderSweepPulse:
     case LedMotionPattern::LadderSweep:
     case LedMotionPattern::LadderSweepReverse:
     case LedMotionPattern::LadderSweepCenterOut:
