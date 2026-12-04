@@ -46,7 +46,7 @@ inline LedMotionPattern ResolveMotionPattern(
         return effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::PingPongElastic) + 1u;
+    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::MirrorDiagonalCascade) + 1u;
     if (playback == MotionPlaybackMode::Sequential)
         return static_cast<LedMotionPattern>(step % count);
     if (playback == MotionPlaybackMode::Automatic) {
@@ -81,7 +81,7 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::TriangleConverge, LedMotionPattern::CometOrbit,
             LedMotionPattern::RightToLeft, LedMotionPattern::EdgeToCenter,
             LedMotionPattern::ZoomOut, LedMotionPattern::Flow,
-            LedMotionPattern::MultiLineFlutter, LedMotionPattern::ChevronCascade,
+            LedMotionPattern::LadderSweepPulse, LedMotionPattern::ChevronCascade,
             LedMotionPattern::LadderSweep, LedMotionPattern::MultiAxisCenterBurst,
             LedMotionPattern::TripleMirrorWave, LedMotionPattern::SegmentedCenterExpand,
             LedMotionPattern::AccumulateLeftToRight, LedMotionPattern::AccumulateRightToLeft,
@@ -91,14 +91,14 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::MorseSignal, LedMotionPattern::GlyphMorph,
             LedMotionPattern::PixelShuffle, LedMotionPattern::EqualizerBars,
             LedMotionPattern::CellularPulse,
-            LedMotionPattern::FlagWaveClassic, LedMotionPattern::FlagWaveStrongWind,
-            LedMotionPattern::FlagWaveSoftBreeze, LedMotionPattern::FlagWaveDoubleRipple,
-            LedMotionPattern::FlagWaveTripleRipple, LedMotionPattern::FlagWaveSine,
-            LedMotionPattern::FlagWaveSharp, LedMotionPattern::FlagWaveFlutter,
-            LedMotionPattern::FlagWaveRolling, LedMotionPattern::FlagWaveReverse,
-            LedMotionPattern::FlagWaveTurbulent, LedMotionPattern::FlagWaveDiagonal,
-            LedMotionPattern::PingPongVertical, LedMotionPattern::PingPongDiagonal,
-            LedMotionPattern::PingPongDual, LedMotionPattern::PingPongElastic
+            LedMotionPattern::LadderSweepReverse, LedMotionPattern::LadderSweepCenterOut,
+            LedMotionPattern::LadderSweepCenterIn, LedMotionPattern::LadderSweepDoubleRunner,
+            LedMotionPattern::LadderSweepCascade, LedMotionPattern::LadderSweepDiagonal,
+            LedMotionPattern::LadderSweepVertical, LedMotionPattern::LadderSweepAlternating,
+            LedMotionPattern::MirrorDiagonalCross, LedMotionPattern::MirrorDiagonalConverge,
+            LedMotionPattern::MirrorDiagonalDiverge, LedMotionPattern::MirrorDiagonalParallel,
+            LedMotionPattern::MirrorDiagonalReverse, LedMotionPattern::MirrorDiagonalDouble,
+            LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::MirrorDiagonalCascade
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -330,10 +330,53 @@ inline float EvaluateMotionIntensity(
         const float b = right < 0.24f ? 1.0f - right / 0.24f : 0.04f;
         return std::max(a, b);
     }
-    case LedMotionPattern::MirroredDiagonal: {
-        const float axis = x < 0.5f ? (x + y) * 0.5f : ((1.0f - x) + y) * 0.5f;
-        const float d = fract(phase - axis);
-        return d < 0.22f ? 1.0f - d / 0.22f : 0.035f;
+    case LedMotionPattern::MirroredDiagonal:
+    case LedMotionPattern::MirrorDiagonalCross:
+    case LedMotionPattern::MirrorDiagonalConverge:
+    case LedMotionPattern::MirrorDiagonalDiverge:
+    case LedMotionPattern::MirrorDiagonalParallel:
+    case LedMotionPattern::MirrorDiagonalReverse:
+    case LedMotionPattern::MirrorDiagonalDouble:
+    case LedMotionPattern::MirrorDiagonalDiamond:
+    case LedMotionPattern::MirrorDiagonalCascade: {
+        // Symmetric diagonal fronts are evaluated locally on each panel.
+        const float mirroredX = std::fabs(x - 0.5f) * 2.0f;
+        const float diagonalA = (mirroredX + y) * 0.5f;
+        const float diagonalB = (mirroredX + (1.0f - y)) * 0.5f;
+        const float diagonalC = (x + y) * 0.5f;
+        float coordinate = diagonalA;
+        float localPhase = phase;
+        float width = 0.22f;
+        if (pattern == LedMotionPattern::MirrorDiagonalCross) {
+            const float da = fract(phase - diagonalA);
+            const float db = fract(phase - diagonalB);
+            const float wa = da < width ? 1.0f - da / width : 0.0f;
+            const float wb = db < width ? 1.0f - db / width : 0.0f;
+            return 0.025f + 0.975f * std::max(wa, wb);
+        } else if (pattern == LedMotionPattern::MirrorDiagonalConverge) {
+            coordinate = 1.0f - mirroredX;
+        } else if (pattern == LedMotionPattern::MirrorDiagonalDiverge) {
+            coordinate = mirroredX;
+        } else if (pattern == LedMotionPattern::MirrorDiagonalParallel) {
+            coordinate = fract((x + y) * 1.65f);
+            width = 0.18f;
+        } else if (pattern == LedMotionPattern::MirrorDiagonalReverse) {
+            coordinate = diagonalB;
+            localPhase = 1.0f - phase;
+        } else if (pattern == LedMotionPattern::MirrorDiagonalDouble) {
+            const float da = fract(phase - diagonalA * 1.25f);
+            const float db = fract(phase - diagonalB * 1.25f);
+            const float wa = da < 0.18f ? 1.0f - da / 0.18f : 0.0f;
+            const float wb = db < 0.18f ? 1.0f - db / 0.18f : 0.0f;
+            return 0.025f + 0.975f * std::max(wa, wb);
+        } else if (pattern == LedMotionPattern::MirrorDiagonalDiamond) {
+            coordinate = (std::fabs(x - 0.5f) + std::fabs(y - 0.5f)) * 0.92f;
+        } else if (pattern == LedMotionPattern::MirrorDiagonalCascade) {
+            coordinate = diagonalC;
+            localPhase = fract(phase - std::floor(y * 4.0f) * 0.12f);
+        }
+        const float d = fract(localPhase - coordinate);
+        return d < width ? 0.025f + 0.975f * (1.0f - d / width) : 0.025f;
     }
     case LedMotionPattern::DoubleRebound: {
         const float triangle = phase < 0.25f ? phase * 4.0f :
@@ -642,14 +685,19 @@ inline float EvaluateMotionIntensity(
             : 0.0f;
         return 0.018f + 0.982f * std::max(head, tail * 0.82f);
     }
-    case LedMotionPattern::MultiLineFlutter: {
-        // Several staggered horizontal luminous ribbons flutter vertically.
-        const float rowPhase = static_cast<float>(row) * 0.92f;
-        const float crest = 0.5f + 0.34f * std::sin(wavePhase * 1.25f + rowPhase);
-        const float lane = std::fabs(y - crest);
-        const float ribbon = clamp01(1.0f - lane * 18.0f);
-        const float shimmer = 0.72f + 0.28f * std::sin(x * PI2 * 2.0f - wavePhase + rowPhase);
-        return 0.025f + 0.975f * ribbon * shimmer;
+    case LedMotionPattern::LadderSweepPulse: {
+        // Fixed crossbars with a bright pulse travelling along every rung.
+        const float rungCount = static_cast<float>(std::max<uint16_t>(1u,
+            std::min<uint16_t>(7u, rows)));
+        const float rungIndex = std::min(rungCount - 1.0f, std::floor(y * rungCount));
+        const float rungCenter = (rungIndex + 0.5f) / rungCount;
+        const float rungLine = clamp01(1.0f - std::fabs(y - rungCenter) * rungCount * 2.2f);
+        const float head = fract(phase - rungIndex * 0.17f);
+        const float beam = clamp01(1.0f - std::fabs(x - head) * std::max<float>(7.0f, columns * 0.82f));
+        const float rail = std::max(
+            clamp01(1.0f - std::fabs(x - 0.08f) * std::max<float>(8.0f, columns)),
+            clamp01(1.0f - std::fabs(x - 0.92f) * std::max<float>(8.0f, columns)));
+        return 0.025f + 0.975f * std::max(rungLine * (0.22f + 0.78f * beam), rail * 0.32f);
     }
     case LedMotionPattern::ChevronCascade: {
         // Repeated V-shaped chevrons travel sideways in staggered row lanes.
@@ -675,28 +723,59 @@ inline float EvaluateMotionIntensity(
             std::sin(wavePhase + lane * (PI2 / 3.0f));
         return 0.018f + 0.982f * shape * pulse;
     }
-    case LedMotionPattern::LadderSweep: {
-        // Two dim rails frame horizontal rungs; a bright segment sweeps
-        // along each rung, reversing direction on alternating rows.
+    case LedMotionPattern::LadderSweep:
+    case LedMotionPattern::LadderSweepReverse:
+    case LedMotionPattern::LadderSweepCenterOut:
+    case LedMotionPattern::LadderSweepCenterIn:
+    case LedMotionPattern::LadderSweepDoubleRunner:
+    case LedMotionPattern::LadderSweepCascade:
+    case LedMotionPattern::LadderSweepDiagonal:
+    case LedMotionPattern::LadderSweepVertical:
+    case LedMotionPattern::LadderSweepAlternating: {
+        // Local ladder geometry: each panel calculates its own rungs and phase.
+        const bool vertical = pattern == LedMotionPattern::LadderSweepVertical;
         const uint16_t rungCount = std::max<uint16_t>(1u,
-            std::min<uint16_t>(7u, rows));
+            std::min<uint16_t>(7u, vertical ? columns : rows));
+        const float rungCoordinate = vertical ? x : y;
         const uint16_t rung = static_cast<uint16_t>(std::min<float>(
-            rungCount - 1u, std::floor(y * rungCount)));
-        const float rungY = (static_cast<float>(rung) + 0.5f) /
-            static_cast<float>(rungCount);
-        const float rungLine = clamp01(1.0f -
-            std::fabs(y - rungY) * static_cast<float>(rungCount) * 2.0f);
-        const float railLeft = clamp01(1.0f - std::fabs(x - 0.12f) *
-            std::max<float>(8.0f, columns * 0.9f));
-        const float railRight = clamp01(1.0f - std::fabs(x - 0.88f) *
-            std::max<float>(8.0f, columns * 0.9f));
-        const float travel = (rung & 1u) ? 1.0f - phase : phase;
-        const float headX = 0.12f + travel * 0.76f;
-        const float head = clamp01(1.0f -
-            std::fabs(x - headX) * std::max<float>(8.0f, columns * 0.95f));
-        const float segment = rungLine * head;
-        const float rails = std::max(railLeft, railRight) * 0.42f;
-        return 0.018f + 0.982f * std::max(rails, segment);
+            rungCount - 1u, std::floor(rungCoordinate * rungCount)));
+        const float rungCenter = (static_cast<float>(rung) + 0.5f) / static_cast<float>(rungCount);
+        float rungDistance = std::fabs(rungCoordinate - rungCenter);
+        if (pattern == LedMotionPattern::LadderSweepDiagonal && !vertical)
+            rungDistance = std::fabs(y - (rungCenter + (x - 0.5f) * 0.30f));
+        const float rungLine = clamp01(1.0f - rungDistance * static_cast<float>(rungCount) * 2.15f);
+        const float along = vertical ? y : x;
+        float localPhase = phase;
+        if (pattern == LedMotionPattern::LadderSweepReverse)
+            localPhase = 1.0f - phase;
+        if (pattern == LedMotionPattern::LadderSweepCascade)
+            localPhase = fract(phase - static_cast<float>(rung) * 0.13f);
+        if (pattern == LedMotionPattern::LadderSweepAlternating && (rung & 1u))
+            localPhase = 1.0f - phase;
+        float headA = 0.10f + localPhase * 0.80f;
+        float headB = 0.90f - localPhase * 0.80f;
+        if (pattern == LedMotionPattern::LadderSweepCenterOut) {
+            headA = 0.50f + phase * 0.40f;
+            headB = 0.50f - phase * 0.40f;
+        } else if (pattern == LedMotionPattern::LadderSweepCenterIn) {
+            headA = 0.10f + phase * 0.40f;
+            headB = 0.90f - phase * 0.40f;
+        }
+        const float axisScale = std::max<float>(7.0f, (vertical ? rows : columns) * 0.90f);
+        const float beamA = clamp01(1.0f - std::fabs(along - headA) * axisScale);
+        const float beamB = clamp01(1.0f - std::fabs(along - headB) * axisScale);
+        float runner = beamA;
+        if (pattern == LedMotionPattern::LadderSweepCenterOut ||
+            pattern == LedMotionPattern::LadderSweepCenterIn ||
+            pattern == LedMotionPattern::LadderSweepDoubleRunner)
+            runner = std::max(beamA, beamB);
+        const float railA = vertical
+            ? clamp01(1.0f - std::fabs(y - 0.10f) * std::max<float>(8.0f, rows))
+            : clamp01(1.0f - std::fabs(x - 0.10f) * std::max<float>(8.0f, columns));
+        const float railB = vertical
+            ? clamp01(1.0f - std::fabs(y - 0.90f) * std::max<float>(8.0f, rows))
+            : clamp01(1.0f - std::fabs(x - 0.90f) * std::max<float>(8.0f, columns));
+        return 0.02f + 0.98f * std::max(std::max(railA, railB) * 0.28f, rungLine * runner);
     }
     case LedMotionPattern::MultiAxisCenterBurst: {
         // A square center core emits simultaneous horizontal and vertical rays.
@@ -954,18 +1033,18 @@ inline float EvaluateMotionIntensity(
                 std::max(beacon, core)));
     }
 
-    case LedMotionPattern::FlagWaveClassic:
-    case LedMotionPattern::FlagWaveStrongWind:
-    case LedMotionPattern::FlagWaveSoftBreeze:
-    case LedMotionPattern::FlagWaveDoubleRipple:
-    case LedMotionPattern::FlagWaveTripleRipple:
-    case LedMotionPattern::FlagWaveSine:
-    case LedMotionPattern::FlagWaveSharp:
-    case LedMotionPattern::FlagWaveFlutter:
-    case LedMotionPattern::FlagWaveRolling:
-    case LedMotionPattern::FlagWaveReverse:
-    case LedMotionPattern::FlagWaveTurbulent:
-    case LedMotionPattern::FlagWaveDiagonal: {
+    case LedMotionPattern::LadderSweepReverse:
+    case LedMotionPattern::LadderSweepCenterOut:
+    case LedMotionPattern::LadderSweepCenterIn:
+    case LedMotionPattern::LadderSweepDoubleRunner:
+    case LedMotionPattern::LadderSweepCascade:
+    case LedMotionPattern::LadderSweepDiagonal:
+    case LedMotionPattern::LadderSweepVertical:
+    case LedMotionPattern::LadderSweepAlternating:
+    case LedMotionPattern::MirrorDiagonalCross:
+    case LedMotionPattern::MirrorDiagonalConverge:
+    case LedMotionPattern::MirrorDiagonalDiverge:
+    case LedMotionPattern::MirrorDiagonalParallel: {
         // Cloth-like travelling ripples are sampled locally inside each panel.
         // The row-dependent phase shift creates a visible waving fabric surface.
         float frequency = 1.65f;
@@ -974,38 +1053,38 @@ inline float EvaluateMotionIntensity(
         float sharpness = 2.0f;
         float sign = 1.0f;
         switch (pattern) {
-        case LedMotionPattern::FlagWaveStrongWind:
+        case LedMotionPattern::LadderSweepCenterOut:
             frequency = 3.0f; temporalRate = 1.8f; rowShear = 4.0f; sharpness = 2.4f; break;
-        case LedMotionPattern::FlagWaveSoftBreeze:
+        case LedMotionPattern::LadderSweepCenterIn:
             frequency = 1.0f; temporalRate = 0.55f; rowShear = 1.5f; sharpness = 1.5f; break;
-        case LedMotionPattern::FlagWaveDoubleRipple:
+        case LedMotionPattern::LadderSweepDoubleRunner:
             frequency = 2.0f; temporalRate = 1.0f; rowShear = 3.0f; break;
-        case LedMotionPattern::FlagWaveTripleRipple:
+        case LedMotionPattern::LadderSweepCascade:
             frequency = 3.0f; temporalRate = 1.15f; rowShear = 3.5f; break;
-        case LedMotionPattern::FlagWaveSine:
+        case LedMotionPattern::LadderSweepDiagonal:
             frequency = 1.35f; temporalRate = 0.85f; rowShear = 5.0f; sharpness = 1.0f; break;
-        case LedMotionPattern::FlagWaveSharp:
+        case LedMotionPattern::LadderSweepVertical:
             frequency = 2.2f; temporalRate = 1.35f; rowShear = 3.0f; sharpness = 6.0f; break;
-        case LedMotionPattern::FlagWaveFlutter:
+        case LedMotionPattern::LadderSweepAlternating:
             frequency = 4.5f; temporalRate = 3.0f; rowShear = 2.0f; sharpness = 2.0f; break;
-        case LedMotionPattern::FlagWaveRolling:
+        case LedMotionPattern::MirrorDiagonalCross:
             frequency = 1.8f; temporalRate = 0.9f; rowShear = 3.8f; sharpness = 2.2f; break;
-        case LedMotionPattern::FlagWaveReverse:
+        case LedMotionPattern::MirrorDiagonalConverge:
             frequency = 1.65f; temporalRate = 1.0f; rowShear = 2.4f; sign = -1.0f; break;
-        case LedMotionPattern::FlagWaveTurbulent:
+        case LedMotionPattern::MirrorDiagonalDiverge:
             frequency = 2.4f; temporalRate = 1.7f; rowShear = 4.8f; sharpness = 1.4f; break;
-        case LedMotionPattern::FlagWaveDiagonal:
+        case LedMotionPattern::MirrorDiagonalParallel:
             frequency = 2.0f; temporalRate = 1.0f; rowShear = 2.4f; break;
         default: break;
         }
         float coordinate = x;
-        if (pattern == LedMotionPattern::FlagWaveDiagonal)
+        if (pattern == LedMotionPattern::MirrorDiagonalParallel)
             coordinate = (x + y * 0.85f) / 1.85f;
         float angle = coordinate * PI2 * frequency -
             wavePhase * temporalRate * sign + (y - 0.5f) * rowShear;
-        if (pattern == LedMotionPattern::FlagWaveRolling)
+        if (pattern == LedMotionPattern::MirrorDiagonalCross)
             angle += std::sin(x * PI2 - wavePhase) * 0.65f;
-        if (pattern == LedMotionPattern::FlagWaveTurbulent)
+        if (pattern == LedMotionPattern::MirrorDiagonalDiverge)
             angle += 0.48f * std::sin(y * PI2 * 2.0f + wavePhase * 1.7f) +
                 0.22f * std::sin(x * PI2 * 5.0f - wavePhase * 2.3f);
         float crest = 0.5f + 0.5f * std::sin(angle);
