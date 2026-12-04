@@ -801,14 +801,23 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::AlternateColumns:
         return ((column + static_cast<uint16_t>(phase * 4.0f)) % 2u) ? 0.08f : 1.0f;
     case LedMotionPattern::Checkerboard: {
-        // Compact checkerboard centered inside each physical panel.
-        constexpr float panelScale = 0.66f;
+        // A compact, per-panel checker field. Keep it centered and size the
+        // blocks from the actual panel grid so a 21x7 panel reads as 5x3 cells.
+        constexpr float panelScale = 0.56f;
         const float localX = (x - 0.5f) / panelScale + 0.5f;
         const float localY = (y - 0.5f) / panelScale + 0.5f;
         if (localX < 0.0f || localX > 1.0f || localY < 0.0f || localY > 1.0f)
             return 0.025f;
-        const uint16_t blockColumn = static_cast<uint16_t>(localX * columns) / 3u;
-        const uint16_t blockRow = static_cast<uint16_t>(localY * rows) / 3u;
+        const uint16_t safeColumns = std::max<uint16_t>(1u, columns);
+        const uint16_t safeRows = std::max<uint16_t>(1u, rows);
+        const uint16_t blockColumns = std::max<uint16_t>(
+            2u, std::min<uint16_t>(5u, safeColumns / 4u));
+        const uint16_t blockRows = std::max<uint16_t>(
+            2u, std::min<uint16_t>(3u, safeRows / 2u));
+        const uint16_t blockColumn = std::min<uint16_t>(
+            blockColumns - 1u, static_cast<uint16_t>(localX * blockColumns));
+        const uint16_t blockRow = std::min<uint16_t>(
+            blockRows - 1u, static_cast<uint16_t>(localY * blockRows));
         const uint16_t phaseStep = static_cast<uint16_t>(phase * 4.0f);
         return ((blockColumn + blockRow + phaseStep) % 2u) ? 0.08f : 1.0f;
     }
@@ -1432,7 +1441,11 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::BoxCrossfire:
     case LedMotionPattern::BoxSplitBurst: {
         // Compact rectangular motion, constrained to the center of each panel.
-        constexpr float panelScale = 0.70f;
+        // Wider strokes are resolution-aware so the frame remains continuous
+        // on the common 21x7 matrix instead of disappearing between rows.
+        constexpr float panelScale = 0.58f;
+        const float strokeWidth = std::max(
+            0.115f, 0.82f / static_cast<float>(std::max<uint16_t>(1u, rows)));
         const float px = (x - 0.5f) / panelScale + 0.5f;
         const float py = (y - 0.5f) / panelScale + 0.5f;
         if (px < 0.0f || px > 1.0f || py < 0.0f || py > 1.0f)
@@ -1456,7 +1469,7 @@ inline float EvaluateMotionIntensity(
                     lineDistance(px,py,right,top,right,bottom)),
                     std::min(lineDistance(px,py,right,bottom,left,bottom),
                              lineDistance(px,py,left,bottom,left,top)));
-                const float frame = clamp01(1.0f - d * 34.0f);
+                const float frame = clamp01(1.0f - d / strokeWidth);
                 const float tailLength = 0.24f;
                 const float behind = side == 0 ? cx - px : px - cx;
                 const float tail = behind > 0.0f && behind < tailLength
@@ -1478,10 +1491,10 @@ inline float EvaluateMotionIntensity(
             // silhouette while remaining attached to the expanding frame.
             const float leftTip = clamp01(1.0f - std::min(
                 lineDistance(px,py,left,0.5f,left-0.13f,0.37f),
-                lineDistance(px,py,left,0.5f,left-0.13f,0.63f)) * 34.0f);
+                lineDistance(px,py,left,0.5f,left-0.13f,0.63f)) / strokeWidth);
             const float rightTip = clamp01(1.0f - std::min(
                 lineDistance(px,py,right,0.5f,right+0.13f,0.37f),
-                lineDistance(px,py,right,0.5f,right+0.13f,0.63f)) * 34.0f);
+                lineDistance(px,py,right,0.5f,right+0.13f,0.63f)) / strokeWidth);
             intensity = std::max(frame, std::max(leftTip, rightTip));
         }
         return 0.018f + 0.982f * intensity;
@@ -1511,11 +1524,14 @@ inline float EvaluateMotionIntensity(
             const float innerUpper = lineDistance(u, v, 0.38f, 0.12f, 0.94f, 0.50f);
             const float innerLower = lineDistance(u, v, 0.94f, 0.50f, 0.38f, 0.88f);
             const float second = std::min(innerUpper, innerLower);
-            return first < 0.095f || (columns >= 20u && second < 0.075f);
+            const float strokeWidth = std::max(
+                0.145f, 0.90f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+            return first < strokeWidth ||
+                (columns >= 20u && second < strokeWidth * 0.82f);
         };
 
         // A single glyph is centered within each physical panel.
-        constexpr float panelScale = 0.68f;
+        constexpr float panelScale = 0.56f;
         const float panelX = (x - 0.5f) / panelScale + 0.5f;
         const float panelY = (y - 0.5f) / panelScale + 0.5f;
         if (panelX < 0.0f || panelX > 1.0f || panelY < 0.0f || panelY > 1.0f)
