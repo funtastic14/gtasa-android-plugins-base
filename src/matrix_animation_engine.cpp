@@ -291,7 +291,9 @@ float EvaluatePanelMotion(
         effect.speed / 1800.0f;
     const float nextIntensity = EvaluateMotionIntensity(
         selectedPattern, x, y, phase, sampleColumn, sampleRow,
-        sampleColumns, sampleRows, aspectX, aspectY, elapsedCycles
+        sampleColumns, sampleRows, aspectX, aspectY, elapsedCycles,
+        effect.stroboPanelStackEnabled ? effect.stroboPanelCount : 0u,
+        effect.stroboPanelRows, effect.stroboPanelGapRows
     );
 
     if (inheritMainPattern && frame.transitionProgress < 0.9999f) {
@@ -306,7 +308,9 @@ float EvaluatePanelMotion(
                 ? static_cast<float>(safeTotalRows) /
                     static_cast<float>(std::max<uint16_t>(totalColumns, safeTotalRows))
                 : 1.0f,
-            elapsedCycles
+            elapsedCycles,
+            effect.stroboPanelStackEnabled ? effect.stroboPanelCount : 0u,
+            effect.stroboPanelRows, effect.stroboPanelGapRows
         );
         const float transitionCoverage = TransitionEngine::EvaluateIncoming(
             EffectTransitionMode::Wipe,
