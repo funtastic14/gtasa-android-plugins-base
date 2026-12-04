@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <dirent.h>
+#include <unistd.h>
 
 extern IAML* aml;
 
@@ -304,11 +305,41 @@ bool SaveProfileJson(
         return false;
     }
 
-    return aml->WriteBufferToFile(
-        filePath,
-        json.data(),
-        json.size()
+    // Commit via a sibling temporary file so an interrupted write cannot
+    // truncate the last valid profile.
+    char temporaryPath[544];
+    const int temporaryLength = std::snprintf(
+        temporaryPath, sizeof(temporaryPath), "%s.tmp", filePath
     );
+    if (temporaryLength <= 0 ||
+        static_cast<size_t>(temporaryLength) >= sizeof(temporaryPath))
+        return false;
+
+    std::FILE* output = std::fopen(temporaryPath, "wb");
+    if (output == nullptr)
+        return false;
+
+    const size_t bytesWritten = std::fwrite(json.data(), 1, json.size(), output);
+    const bool flushed = std::fflush(output) == 0;
+    const bool synced = flushed && ::fsync(::fileno(output)) == 0;
+    const bool closed = std::fclose(output) == 0;
+
+    if (bytesWritten != json.size() || !flushed || !synced || !closed) {
+        std::remove(temporaryPath);
+        return false;
+    }
+
+    if (std::rename(temporaryPath, filePath) != 0) {
+        std::remove(temporaryPath);
+        return false;
+    }
+
+    // Verify that the final destination contains the exact serialized data.
+    std::string verification;
+    if (!LoadProfileJson(modelId, verification) || verification != json)
+        return false;
+
+    return true;
 }
 
 bool LoadProfileJson(
