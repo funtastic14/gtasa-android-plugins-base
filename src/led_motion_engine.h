@@ -421,9 +421,11 @@ inline float EvaluateMotionIntensity(
         const float halfX = paired ? (x < 0.5f ? x * 2.0f : (1.0f - x) * 2.0f) : x;
         const float panelPhase = wavePhase - static_cast<float>(panelIndex) *
             (paired ? 0.24f : 0.16f);
-        const float sidePhase = paired && x >= 0.5f ? 3.14159265f : 0.0f;
+        // Both halves sample the same phase in mirrored local coordinates.
+        // This creates a balanced left/right reflection rather than two
+        // opposing waves that can look like independent unsynchronized flags.
         const float wavePosition = 0.5f + 0.43f *
-            std::sin(panelPhase + halfX * PI2 + sidePhase);
+            std::sin(panelPhase + halfX * PI2);
         const float distance = std::fabs(localY - wavePosition);
         const float thickness = panelHeight <= 4u ? 0.24f :
             (panelHeight <= 7u ? 0.19f : 0.15f);
@@ -486,9 +488,10 @@ inline float EvaluateMotionIntensity(
         if (!visible)
             return 0.0f;
 
-        const float tailLength = std::max(
-            3.0f / static_cast<float>(std::max<uint16_t>(1u, columns)),
-            (6.0f - static_cast<float>(lane)) * 0.045f);
+        // Keep enough body visible behind each head for its serpentine
+        // silhouette to read clearly, including the fifth staggered dragon.
+        const float tailLength = 0.28f +
+            static_cast<float>(laneCount - 1u - lane) * 0.025f;
         const float sideDistance = std::fabs(x - 0.5f);
         const float along = returning ? sideDistance : (0.5f - sideDistance);
         const float segmentStart = std::max(0.0f, headDistance - tailLength);
@@ -497,13 +500,16 @@ inline float EvaluateMotionIntensity(
         if (along < segmentStart || along > segmentEnd)
             return 0.0f;
 
+        // The five bodies share a bounded lane but visibly undulate along
+        // their travel direction. Using "along" mirrors the left and right
+        // dragons so their curves remain balanced as they converge/return.
         const float wiggleAmplitude = std::min(
-            0.035f, 0.16f / static_cast<float>(safeRows));
+            0.068f, 0.30f / static_cast<float>(laneCount));
         const float snakeCenter = laneCenter + wiggleAmplitude *
-            std::sin(x * PI2 * 2.0f + static_cast<float>(lane) * 0.7f +
+            std::sin(along * PI2 * 2.5f + static_cast<float>(lane) * 0.7f +
                 (returning ? PI2 * 0.25f : 0.0f));
         const float verticalTolerance = std::max(
-            0.5f / static_cast<float>(safeRows), 0.018f);
+            0.72f / static_cast<float>(safeRows), 0.018f);
         const float verticalDistance = std::fabs(y - snakeCenter);
         if (verticalDistance > verticalTolerance)
             return 0.0f;
@@ -602,7 +608,9 @@ inline float EvaluateMotionIntensity(
         // The shared-canvas aspect transform keeps both rotors proportional
         // on wide panels and on tall multi-panel stacks.
         constexpr float TWO_PI = 6.28318530717958647692f;
-        constexpr float ACCEL_CYCLE = 3.0f;
+        // Halve the acceleration cycle to make both counter-rotating
+        // windmills visibly faster while retaining the same smooth ramp.
+        constexpr float ACCEL_CYCLE = 1.5f;
         const float cyclePosition = elapsedCycles / ACCEL_CYCLE;
         const float cycleIndex = std::floor(cyclePosition);
         const float t = cyclePosition - cycleIndex;
