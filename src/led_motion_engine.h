@@ -105,6 +105,8 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::TripleSegmentedFlutterWave,
             LedMotionPattern::FiveDragonsSequential,
             LedMotionPattern::FiveDragonsTeleport,
+            LedMotionPattern::PanelSegmentedFlutterWave,
+            LedMotionPattern::PairedPanelSegmentedFlutterWave,
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -171,7 +173,10 @@ inline float EvaluateMotionIntensity(
     uint16_t rows,
     float aspectScaleX = 1.0f,
     float aspectScaleY = 1.0f,
-    float elapsedCycles = 0.0f
+    float elapsedCycles = 0.0f,
+    uint8_t stroboPanelCount = 0u,
+    uint16_t stroboPanelRows = 0u,
+    uint8_t stroboPanelGapRows = 0u
 ) {
     constexpr float PI2 = 6.28318530717958647692f;
     const float wavePhase = PI2 * phase;
@@ -389,6 +394,57 @@ inline float EvaluateMotionIntensity(
             std::sin(within * 3.14159265f);
         return clamp01(blockEdge * (1.0f - rowDistance /
             (rowThickness + 0.35f)) * 0.35f + blockEdge * 0.65f);
+    }
+    case LedMotionPattern::PanelSegmentedFlutterWave:
+    case LedMotionPattern::PairedPanelSegmentedFlutterWave: {
+        // One serpentine wave per selected physical panel. The paired variant
+        // mirrors a second wave across the left/right half of every panel.
+        const uint16_t panelCount = std::max<uint16_t>(
+            1u, std::min<uint16_t>(7u, stroboPanelCount == 0u ? 1u : stroboPanelCount));
+        const uint16_t panelHeight = std::max<uint16_t>(
+            1u, stroboPanelRows == 0u ? rows : stroboPanelRows);
+        const uint16_t panelGap = stroboPanelGapRows;
+        const uint32_t pitch = static_cast<uint32_t>(panelHeight) + panelGap;
+        const uint32_t totalHeight = static_cast<uint32_t>(panelCount) * panelHeight +
+            static_cast<uint32_t>(panelCount - 1u) * panelGap;
+        const float logicalRow = clamp01(y) * static_cast<float>(std::max<uint32_t>(1u, totalHeight));
+        const uint16_t panelIndex = std::min<uint16_t>(
+            static_cast<uint16_t>(logicalRow / static_cast<float>(std::max<uint32_t>(1u, pitch))),
+            static_cast<uint16_t>(panelCount - 1u));
+        const float panelLocalRow = logicalRow -
+            static_cast<float>(static_cast<uint32_t>(panelIndex) * pitch);
+        if (panelLocalRow >= static_cast<float>(panelHeight))
+            return 0.0f; // preserve the physical gap between stacked panels
+
+        const float localY = clamp01(panelLocalRow / static_cast<float>(panelHeight));
+        const bool paired = pattern == LedMotionPattern::PairedPanelSegmentedFlutterWave;
+        const float halfX = paired ? (x < 0.5f ? x * 2.0f : (1.0f - x) * 2.0f) : x;
+        const float panelPhase = wavePhase - static_cast<float>(panelIndex) *
+            (paired ? 0.24f : 0.16f);
+        const float sidePhase = paired && x >= 0.5f ? 3.14159265f : 0.0f;
+        const float wavePosition = 0.5f + 0.43f *
+            std::sin(panelPhase + halfX * PI2 + sidePhase);
+        const float distance = std::fabs(localY - wavePosition);
+        const float thickness = panelHeight <= 4u ? 0.24f :
+            (panelHeight <= 7u ? 0.19f : 0.15f);
+        if (distance > thickness)
+            return 0.0f;
+
+        const uint16_t halfColumns = paired
+            ? std::max<uint16_t>(1u, columns / 2u) : std::max<uint16_t>(1u, columns);
+        const uint16_t groupWidth = halfColumns >= 15u ? 3u :
+            static_cast<uint16_t>(std::max<float>(1.0f,
+                std::ceil(static_cast<float>(halfColumns) / 5.0f)));
+        const uint16_t localColumn = paired
+            ? static_cast<uint16_t>(x < 0.5f
+                ? std::min<float>(halfColumns - 1u, x * 2.0f * halfColumns)
+                : std::min<float>(halfColumns - 1u, (1.0f - x) * 2.0f * halfColumns))
+            : column;
+        const float within = (static_cast<float>(localColumn % groupWidth) + 0.5f) /
+            static_cast<float>(groupWidth);
+        const float blockEdge = 0.88f + 0.12f * std::sin(within * 3.14159265f);
+        return clamp01(blockEdge * (0.45f + 0.55f *
+            (1.0f - distance / std::max(0.001f, thickness))));
     }
     case LedMotionPattern::FiveDragonsSequential:
     case LedMotionPattern::FiveDragonsTeleport: {
