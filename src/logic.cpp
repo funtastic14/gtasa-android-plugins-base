@@ -1366,7 +1366,9 @@ static void RenderEditor() {
             "Mirror Diagonal - Diverge", "Segmented Flutter Wave",
             "Mirror Diagonal - Reverse", "Mirror Diagonal - Double",
             "Mirror Diagonal - Diamond", "Bullet Barrage",
-            "Dual Counter-Rotating Windmills", "Dual Bar Converge & Return"
+            "Dual Counter-Rotating Windmills", "Dual Bar Converge & Return",
+            "Double Segmented Flutter Wave", "Triple Segmented Flutter Wave",
+            "Five Dragons - Sequential Assault", "Five Dragons - Teleport Return"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
         if (motionIndex < 0 || motionIndex >= IM_ARRAYSIZE(motionNames))
@@ -1398,6 +1400,10 @@ static void RenderEditor() {
         case VLS::LedMotionPattern::BulletBarrage:
         case VLS::LedMotionPattern::DualCounterRotatingWindmills:
         case VLS::LedMotionPattern::CenterClashDispersion:
+        case VLS::LedMotionPattern::DoubleSegmentedFlutterWave:
+        case VLS::LedMotionPattern::TripleSegmentedFlutterWave:
+        case VLS::LedMotionPattern::FiveDragonsSequential:
+        case VLS::LedMotionPattern::FiveDragonsTeleport:
             usesSharedCanvasMotionPattern = true;
             break;
         default:
@@ -1408,7 +1414,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
         ImGui::TextWrapped("Ladder Sweep, Mirror Diagonal variants and the three new full-canvas patterns use Shared Canvas coordinates. Their motion continues across the complete panel stack instead of restarting in each panel.");
         ImGui::TextWrapped("Gatling Gun remains a per-panel effect. Bullet Barrage is a separate slow rotating spiral across Shared Canvas.");
-        ImGui::TextWrapped("Segmented Flutter Wave moves grouped LED blocks up and down with a traveling flag-like wave. Dual Counter-Rotating Windmills reuses the original four-blade Windmill geometry at left and right pivot points, rotating in opposite directions with smooth acceleration and deceleration. Dual Bar Converge & Return moves equal horizontal LED bars from both sides across every row, meets as a vertical center line, goes fully dark for a pause, then reappears and moves outward symmetrically. All three use one continuous Shared Canvas field.");
+        ImGui::TextWrapped("Segmented Flutter Wave v1 is the approved single serpentine sweep. Double and Triple Segmented Flutter Wave add two or three undulating passes while preserving grouped LED segments and the full-height sweep. Five Dragons - Sequential Assault launches five paired segmented serpents from left and right in staggered order toward the center. Five Dragons - Teleport Return sends the same five pairs into the center, pauses, then brings them back outward in reverse lane order. These patterns use Shared Canvas coordinates; the five-dragon lane count adapts to matrix row resolution.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
         ImGui::TextWrapped("New visual behaviors: Tetris Drop builds and clears falling block stacks; DNA Helix keeps two interwoven rails; Morse Signal flashes a timed dot/dash code; Glyph Morph transforms a large geometric symbol; Pixel Shuffle lights cells in a randomized permutation; Equalizer Bars animate independent bar heights; Cellular Pulse evolves clustered cell patterns.");
 
