@@ -206,6 +206,9 @@ enum class LedMotionPattern : uint8_t {
     FiveDragonsTeleport,
     PanelSegmentedFlutterWave,
     PairedPanelSegmentedFlutterWave,
+    PairedPanelSegmentedFlutterWaveV2,
+    PairedPanelSegmentedFlutterWaveV3,
+    PairedPanelSegmentedFlutterWaveV4,
     RetiredAdvancedMotionSlot
 };
 
