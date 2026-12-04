@@ -474,19 +474,18 @@ inline float EvaluateMotionIntensity(
         const float turns = cycleIndex * 0.575f + integratedSpeed;
         const float rotationPhase = turns * TWO_PI;
 
-        const auto sampleOriginalWindmill = [&](float centerX, float direction) {
-            const float localDx = (x - centerX) * 2.0f * aspectScaleX;
-            const float localDy = dy;
-            const float angle = std::atan2(localDy, localDx);
-            // This is the same four-blade angular profile as Windmill v1.
-            const float blade = std::cos(
-                angle * 4.0f - rotationPhase * direction);
-            return blade > 0.15f ? 1.0f : 0.08f;
-        };
-
-        const float leftRotor = sampleOriginalWindmill(0.25f, 1.0f);
-        const float rightRotor = sampleOriginalWindmill(0.75f, -1.0f);
-        return std::max(leftRotor, rightRotor);
+        // Each rotor owns one half of the canvas. Stretch local X by two
+        // so each four-blade windmill retains the proportions of Windmill v1.
+        const bool leftHalf = x < 0.5f;
+        const float centerX = leftHalf ? 0.25f : 0.75f;
+        const float localDx = (x - centerX) * 2.0f * aspectScaleX;
+        const float localDy = dy;
+        const float angle = std::atan2(localDy, localDx);
+        const float direction = leftHalf ? 1.0f : -1.0f;
+        // Exact angular profile of the original four-blade Windmill pattern.
+        const float blade = std::cos(
+            angle * 4.0f - rotationPhase * direction);
+        return blade > 0.15f ? 1.0f : 0.08f;
     }
     case LedMotionPattern::CenterClashDispersion: {
         // Two equal horizontal LED bars travel inward on every matrix row.
@@ -523,8 +522,8 @@ inline float EvaluateMotionIntensity(
 
         // Keep both bars edge-aligned at the start/end and center-aligned at
         // impact/reappearance. Their pixel count and brightness are identical.
-        const float edgeCenter = halfLength * 0.5f;
-        const float centerCenter = 0.5f - edgeCenter;
+        const float edgeCenter = halfLength;
+        const float centerCenter = 0.5f - halfLength;
         const float leftCenter = movingInward
             ? edgeCenter + (centerCenter - edgeCenter) * progress
             : centerCenter - (centerCenter - edgeCenter) * progress;
@@ -533,8 +532,8 @@ inline float EvaluateMotionIntensity(
             static_cast<float>(safeColumns);
         const float leftDistance = std::fabs(x - leftCenter);
         const float rightDistance = std::fabs(x - rightCenter);
-        const bool leftBar = leftDistance <= halfLength * 0.5f + pixelTolerance;
-        const bool rightBar = rightDistance <= halfLength * 0.5f + pixelTolerance;
+        const bool leftBar = leftDistance <= halfLength + pixelTolerance;
+        const bool rightBar = rightDistance <= halfLength + pixelTolerance;
         return (leftBar || rightBar) ? 1.0f : 0.0f;
     }
     case LedMotionPattern::RetiredAdvancedMotionSlot:
