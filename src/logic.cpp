@@ -1376,6 +1376,7 @@ static void RenderEditor() {
             changed = true;
         }
         switch (effect.motionPattern) {
+        case VLS::LedMotionPattern::LadderSweepPulse:
         case VLS::LedMotionPattern::LadderSweep:
         case VLS::LedMotionPattern::LadderSweepReverse:
         case VLS::LedMotionPattern::LadderSweepCenterOut:
