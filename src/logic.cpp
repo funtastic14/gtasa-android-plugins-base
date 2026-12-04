@@ -1480,40 +1480,32 @@ static void RenderEditor() {
                 static_cast<int>(effect.matrix.columns),
                 static_cast<int>(effect.matrix.rows));
             static const char* compositionNames[] = {
-                "Unified Geometry", "Coordinated Motion", "Independent Motion"
+                "Unified Motion", "Coordinate Motion", "Custom / Independent Motion"
             };
-            // Ordinary Gatling Gun is a local per-panel effect. Advanced
-            // Gatling Converge & Scatter is classified above as Shared Canvas.
+            // Composition is a persistent player choice. Shared Canvas is
+            // selected by the active motion pattern at runtime; it must not
+            // overwrite or hide the panel composition mode.
+            // Ordinary Gatling Gun defaults to coordinated per-panel motion.
             if (effect.motionPattern == VLS::LedMotionPattern::GatlingGun &&
                 effect.stroboCompositionMode == VLS::PanelMotionCompositionMode::UnifiedGeometry) {
                 effect.stroboCompositionMode = VLS::PanelMotionCompositionMode::CoordinatedMotion;
                 changed = true;
             }
-            if (usesSharedCanvasMotionPattern &&
-                effect.stroboCompositionMode != VLS::PanelMotionCompositionMode::UnifiedGeometry) {
-                effect.stroboCompositionMode = VLS::PanelMotionCompositionMode::UnifiedGeometry;
+            int compositionMode = static_cast<int>(effect.stroboCompositionMode);
+            if (ImGui::Combo("Panel Motion Composition", &compositionMode,
+                             compositionNames, IM_ARRAYSIZE(compositionNames))) {
+                effect.stroboCompositionMode =
+                    static_cast<VLS::PanelMotionCompositionMode>(compositionMode);
                 changed = true;
-            }
-            if (usesSharedCanvasMotionPattern) {
-                ImGui::Text("Panel Motion Composition: Unified Geometry (required)");
-                ImGui::TextWrapped("This Shared Canvas pattern uses one continuous coordinate field across all selected panels. Per-panel overrides and phase offsets are bypassed.");
-            } else {
-                int compositionMode = static_cast<int>(effect.stroboCompositionMode);
-                if (ImGui::Combo("Panel Motion Composition", &compositionMode,
-                                 compositionNames, IM_ARRAYSIZE(compositionNames))) {
-                    effect.stroboCompositionMode =
-                        static_cast<VLS::PanelMotionCompositionMode>(compositionMode);
-                    changed = true;
-                }
             }
             if (effect.stroboCompositionMode ==
                 VLS::PanelMotionCompositionMode::UnifiedGeometry) {
-                ImGui::TextWrapped("Unified Geometry: every panel follows the main Motion Pattern and one shared phase across the full stack. Per-panel pattern, direction, density and phase offset are bypassed so spiral arms and radial fronts stay continuous at panel seams.");
+                ImGui::TextWrapped("Unified Motion: all panels follow the active main pattern on one shared phase and continuous canvas. Per-panel overrides, direction, density and phase offsets are bypassed for this mode.");
             } else if (effect.stroboCompositionMode ==
                        VLS::PanelMotionCompositionMode::CoordinatedMotion) {
-                ImGui::TextWrapped("Coordinated Motion: panels inherit the main pattern by default. Enable Override Main Motion Pattern to assign a different pattern to a panel. When the main pattern is spiral / radial / orbit / burst / center-origin geometry, it takes priority and temporarily suspends panel pattern overrides so the shape cannot tear at panel seams. For other main patterns, custom panel patterns and their directional controls can differ.");
+                ImGui::TextWrapped("Coordinate Motion: control follows the active pattern group. Per-panel patterns use their own panel coordinates and settings; when a Shared Canvas pattern becomes active, it temporarily takes control of the complete canvas and per-panel motion pauses. When the sequence returns to a per-panel pattern, each panel resumes its own motion settings automatically.");
             } else {
-                ImGui::TextWrapped("Independent Motion: each panel uses its own local pattern, direction and density, without forcing a continuous global shape.");
+                ImGui::TextWrapped("Custom / Independent Motion: each panel uses its own local pattern, direction, density and phase without forcing one continuous global shape.");
             }
             if (effect.matrix.pixels.size() !=
                 static_cast<size_t>(effect.matrix.columns) * effect.matrix.rows) {
