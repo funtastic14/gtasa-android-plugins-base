@@ -188,6 +188,7 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::BulletBarrage:
     case LedMotionPattern::ReactorHelixStorm:
     case LedMotionPattern::PhotonTempest:
+    case LedMotionPattern::GatlingConvergeScatter:
         return true;
     default:
         return false;
