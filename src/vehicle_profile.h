@@ -159,7 +159,7 @@ enum class LedMotionPattern : uint8_t {
     CircleCollapse,
     TriangleConverge,
     CometOrbit,
-    MultiLineFlutter,
+    LadderSweepPulse,
     ChevronCascade,
     LadderSweep,
     MultiAxisCenterBurst,
@@ -180,23 +180,23 @@ enum class LedMotionPattern : uint8_t {
     CellularPulse,
 
     // Per-panel flag-like cloth-wave motions. Appended to preserve legacy enum IDs.
-    FlagWaveClassic,
-    FlagWaveStrongWind,
-    FlagWaveSoftBreeze,
-    FlagWaveDoubleRipple,
-    FlagWaveTripleRipple,
-    FlagWaveSine,
-    FlagWaveSharp,
-    FlagWaveFlutter,
-    FlagWaveRolling,
-    FlagWaveReverse,
-    FlagWaveTurbulent,
-    FlagWaveDiagonal,
+    LadderSweepReverse,
+    LadderSweepCenterOut,
+    LadderSweepCenterIn,
+    LadderSweepDoubleRunner,
+    LadderSweepCascade,
+    LadderSweepDiagonal,
+    LadderSweepVertical,
+    LadderSweepAlternating,
+    MirrorDiagonalCross,
+    MirrorDiagonalConverge,
+    MirrorDiagonalDiverge,
+    MirrorDiagonalParallel,
     // Additional independent ping-pong trajectories.
-    PingPongVertical,
-    PingPongDiagonal,
-    PingPongDual,
-    PingPongElastic
+    MirrorDiagonalReverse,
+    MirrorDiagonalDouble,
+    MirrorDiagonalDiamond,
+    MirrorDiagonalCascade
 };
 
 
