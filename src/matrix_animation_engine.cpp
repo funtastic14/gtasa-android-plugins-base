@@ -85,7 +85,7 @@ void ResolvePanelDensity(
         case LedMotionPattern::LadderSweepCenterOut:
         case LedMotionPattern::LadderSweepCenterIn:
         case LedMotionPattern::LadderSweepDoubleRunner:
-        case LedMotionPattern::LadderSweepCascade:
+        case LedMotionPattern::GatlingGun:
         case LedMotionPattern::LadderSweepDiagonal:
         case LedMotionPattern::LadderSweepVertical:
         case LedMotionPattern::LadderSweepAlternating:
@@ -96,7 +96,7 @@ void ResolvePanelDensity(
         case LedMotionPattern::MirrorDiagonalReverse:
         case LedMotionPattern::MirrorDiagonalDouble:
         case LedMotionPattern::MirrorDiagonalDiamond:
-        case LedMotionPattern::MirrorDiagonalCascade:
+        case LedMotionPattern::BulletBarrage:
         case LedMotionPattern::MultiAxisCenterBurst:
         case LedMotionPattern::Starburst:
         case LedMotionPattern::ReflectiveWave:
@@ -171,7 +171,7 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::LadderSweepCenterOut:
     case LedMotionPattern::LadderSweepCenterIn:
     case LedMotionPattern::LadderSweepDoubleRunner:
-    case LedMotionPattern::LadderSweepCascade:
+    case LedMotionPattern::GatlingGun:
     case LedMotionPattern::LadderSweepDiagonal:
     case LedMotionPattern::LadderSweepVertical:
     case LedMotionPattern::LadderSweepAlternating:
@@ -183,7 +183,7 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::MirrorDiagonalReverse:
     case LedMotionPattern::MirrorDiagonalDouble:
     case LedMotionPattern::MirrorDiagonalDiamond:
-    case LedMotionPattern::MirrorDiagonalCascade:
+    case LedMotionPattern::BulletBarrage:
         return true;
     default:
         return false;
