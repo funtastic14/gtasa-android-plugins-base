@@ -1473,7 +1473,16 @@ inline float EvaluateMotionIntensity(
                 lineDistance(px,py,right,top,right,bottom)),
                 std::min(lineDistance(px,py,right,bottom,left,bottom),
                          lineDistance(px,py,left,bottom,left,top)));
-            intensity = clamp01(1.0f - d * 34.0f);
+            const float frame = clamp01(1.0f - d * 34.0f);
+            // Outward arrowheads turn the rectangle into the requested <[]>
+            // silhouette while remaining attached to the expanding frame.
+            const float leftTip = clamp01(1.0f - std::min(
+                lineDistance(px,py,left,0.5f,left-0.13f,0.37f),
+                lineDistance(px,py,left,0.5f,left-0.13f,0.63f)) * 34.0f);
+            const float rightTip = clamp01(1.0f - std::min(
+                lineDistance(px,py,right,0.5f,right+0.13f,0.37f),
+                lineDistance(px,py,right,0.5f,right+0.13f,0.63f)) * 34.0f);
+            intensity = std::max(frame, std::max(leftTip, rightTip));
         }
         return 0.018f + 0.982f * intensity;
     }
