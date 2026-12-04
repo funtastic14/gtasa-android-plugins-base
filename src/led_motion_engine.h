@@ -1034,65 +1034,7 @@ inline float EvaluateMotionIntensity(
                 std::max(beacon, core)));
     }
 
-    case LedMotionPattern::LadderSweepReverse:
-    case LedMotionPattern::LadderSweepCenterOut:
-    case LedMotionPattern::LadderSweepCenterIn:
-    case LedMotionPattern::LadderSweepDoubleRunner:
-    case LedMotionPattern::LadderSweepCascade:
-    case LedMotionPattern::LadderSweepDiagonal:
-    case LedMotionPattern::LadderSweepVertical:
-    case LedMotionPattern::LadderSweepAlternating:
-    case LedMotionPattern::MirrorDiagonalCross:
-    case LedMotionPattern::MirrorDiagonalConverge:
-    case LedMotionPattern::MirrorDiagonalDiverge:
-    case LedMotionPattern::MirrorDiagonalParallel: {
-        // Cloth-like travelling ripples are sampled locally inside each panel.
-        // The row-dependent phase shift creates a visible waving fabric surface.
-        float frequency = 1.65f;
-        float temporalRate = 1.0f;
-        float rowShear = 2.4f;
-        float sharpness = 2.0f;
-        float sign = 1.0f;
-        switch (pattern) {
-        case LedMotionPattern::LadderSweepCenterOut:
-            frequency = 3.0f; temporalRate = 1.8f; rowShear = 4.0f; sharpness = 2.4f; break;
-        case LedMotionPattern::LadderSweepCenterIn:
-            frequency = 1.0f; temporalRate = 0.55f; rowShear = 1.5f; sharpness = 1.5f; break;
-        case LedMotionPattern::LadderSweepDoubleRunner:
-            frequency = 2.0f; temporalRate = 1.0f; rowShear = 3.0f; break;
-        case LedMotionPattern::LadderSweepCascade:
-            frequency = 3.0f; temporalRate = 1.15f; rowShear = 3.5f; break;
-        case LedMotionPattern::LadderSweepDiagonal:
-            frequency = 1.35f; temporalRate = 0.85f; rowShear = 5.0f; sharpness = 1.0f; break;
-        case LedMotionPattern::LadderSweepVertical:
-            frequency = 2.2f; temporalRate = 1.35f; rowShear = 3.0f; sharpness = 6.0f; break;
-        case LedMotionPattern::LadderSweepAlternating:
-            frequency = 4.5f; temporalRate = 3.0f; rowShear = 2.0f; sharpness = 2.0f; break;
-        case LedMotionPattern::MirrorDiagonalCross:
-            frequency = 1.8f; temporalRate = 0.9f; rowShear = 3.8f; sharpness = 2.2f; break;
-        case LedMotionPattern::MirrorDiagonalConverge:
-            frequency = 1.65f; temporalRate = 1.0f; rowShear = 2.4f; sign = -1.0f; break;
-        case LedMotionPattern::MirrorDiagonalDiverge:
-            frequency = 2.4f; temporalRate = 1.7f; rowShear = 4.8f; sharpness = 1.4f; break;
-        case LedMotionPattern::MirrorDiagonalParallel:
-            frequency = 2.0f; temporalRate = 1.0f; rowShear = 2.4f; break;
-        default: break;
-        }
-        float coordinate = x;
-        if (pattern == LedMotionPattern::MirrorDiagonalParallel)
-            coordinate = (x + y * 0.85f) / 1.85f;
-        float angle = coordinate * PI2 * frequency -
-            wavePhase * temporalRate * sign + (y - 0.5f) * rowShear;
-        if (pattern == LedMotionPattern::MirrorDiagonalCross)
-            angle += std::sin(x * PI2 - wavePhase) * 0.65f;
-        if (pattern == LedMotionPattern::MirrorDiagonalDiverge)
-            angle += 0.48f * std::sin(y * PI2 * 2.0f + wavePhase * 1.7f) +
-                0.22f * std::sin(x * PI2 * 5.0f - wavePhase * 2.3f);
-        float crest = 0.5f + 0.5f * std::sin(angle);
-        if (sharpness > 1.0f)
-            crest = std::pow(clamp01(crest), sharpness);
-        return 0.055f + 0.945f * crest;
-    }
+
     case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowLeft:
     case LedMotionPattern::ArrowUp:
