@@ -1468,6 +1468,14 @@ static void RenderEditor() {
             static const char* compositionNames[] = {
                 "Unified Geometry", "Coordinated Motion", "Independent Motion"
             };
+            // Gatling Gun is deliberately a local per-panel effect. If the
+            // user switches from a Shared Canvas pattern, leave Unified
+            // Geometry so every panel evaluates its own local coordinates.
+            if (effect.motionPattern == VLS::LedMotionPattern::GatlingGun &&
+                effect.stroboCompositionMode == VLS::PanelMotionCompositionMode::UnifiedGeometry) {
+                effect.stroboCompositionMode = VLS::PanelMotionCompositionMode::CoordinatedMotion;
+                changed = true;
+            }
             if (usesSharedCanvasMotionPattern &&
                 effect.stroboCompositionMode != VLS::PanelMotionCompositionMode::UnifiedGeometry) {
                 effect.stroboCompositionMode = VLS::PanelMotionCompositionMode::UnifiedGeometry;
