@@ -81,7 +81,6 @@ void ResolvePanelDensity(
         case LedMotionPattern::CometOrbit:
         case LedMotionPattern::ChevronCascade:
         case LedMotionPattern::LadderSweep:
-        case LedMotionPattern::LadderSweepPulse:
         case LedMotionPattern::LadderSweepReverse:
         case LedMotionPattern::LadderSweepCenterOut:
         case LedMotionPattern::LadderSweepCenterIn:
