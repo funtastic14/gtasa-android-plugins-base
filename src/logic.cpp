@@ -1363,17 +1363,17 @@ static void RenderEditor() {
             "Gatling Gun", "Ladder Sweep - Diagonal",
             "Ladder Sweep - Vertical", "Ladder Sweep - Alternating",
             "Mirror Diagonal - Cross", "Mirror Diagonal - Converge",
-            "Mirror Diagonal - Diverge", "Mirror Diagonal - Parallel",
+            "Mirror Diagonal - Diverge", "Segmented Flutter Wave",
             "Mirror Diagonal - Reverse", "Mirror Diagonal - Double",
             "Mirror Diagonal - Diamond", "Bullet Barrage",
-            "Bus Matrix Sequence", "Multi-Row Color Chase",
-            "Multi-Zone Wave Lattice"
+            "Dual Counter-Rotating Windmills", "Center Clash & Dispersion"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
+        if (motionIndex < 0 || motionIndex >= IM_ARRAYSIZE(motionNames))
+            motionIndex = 0; // retired legacy slot is no longer selectable
         if (ImGui::Combo("Motion Pattern", &motionIndex, motionNames, IM_ARRAYSIZE(motionNames))) {
-            if (motionIndex < 0) motionIndex = 0;
-            if (motionIndex >= IM_ARRAYSIZE(motionNames))
-                motionIndex = IM_ARRAYSIZE(motionNames) - 1;
+            if (motionIndex < 0 || motionIndex >= IM_ARRAYSIZE(motionNames))
+                motionIndex = 0;
             effect.motionPattern = static_cast<VLS::LedMotionPattern>(motionIndex);
             changed = true;
         }
@@ -1391,14 +1391,13 @@ static void RenderEditor() {
         case VLS::LedMotionPattern::MirrorDiagonalCross:
         case VLS::LedMotionPattern::MirrorDiagonalConverge:
         case VLS::LedMotionPattern::MirrorDiagonalDiverge:
-        case VLS::LedMotionPattern::MirrorDiagonalParallel:
+        case VLS::LedMotionPattern::SegmentedFlutterWave:
         case VLS::LedMotionPattern::MirrorDiagonalReverse:
         case VLS::LedMotionPattern::MirrorDiagonalDouble:
         case VLS::LedMotionPattern::MirrorDiagonalDiamond:
         case VLS::LedMotionPattern::BulletBarrage:
-        case VLS::LedMotionPattern::ReactorHelixStorm:
-        case VLS::LedMotionPattern::PhotonTempest:
-        case VLS::LedMotionPattern::GatlingConvergeScatter:
+        case VLS::LedMotionPattern::DualCounterRotatingWindmills:
+        case VLS::LedMotionPattern::CenterClashDispersion:
             usesSharedCanvasMotionPattern = true;
             break;
         default:
@@ -1407,9 +1406,9 @@ static void RenderEditor() {
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
-        ImGui::TextWrapped("All Ladder Sweep and Mirror Diagonal variants use Shared Canvas coordinates. Their motion continues across the complete panel stack; they are not restarted independently in each panel.");
+        ImGui::TextWrapped("Ladder Sweep, Mirror Diagonal variants and the three new full-canvas patterns use Shared Canvas coordinates. Their motion continues across the complete panel stack instead of restarting in each panel.");
         ImGui::TextWrapped("Gatling Gun remains a per-panel effect. Bullet Barrage is a separate slow rotating spiral across Shared Canvas.");
-        ImGui::TextWrapped("Bus Matrix Sequence changes segmented horizontal LED formations in stages. Multi-Row Color Chase sends staggered pixel trains along alternating rows. Multi-Zone Wave Lattice combines curved sweeps and segmented color-chase lanes. All three use one continuous Shared Canvas field.");
+        ImGui::TextWrapped("Segmented Flutter Wave moves grouped LED blocks up and down with a traveling flag-like wave. Dual Counter-Rotating Windmills places two three-blade rotors on the left and right, turning in opposite directions with smooth acceleration and deceleration. Center Clash & Dispersion sends equal LED groups inward, pauses dark after impact, then reappears and disperses symmetrically. All three use one continuous Shared Canvas field.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
         ImGui::TextWrapped("New visual behaviors: Tetris Drop builds and clears falling block stacks; DNA Helix keeps two interwoven rails; Morse Signal flashes a timed dot/dash code; Glyph Morph transforms a large geometric symbol; Pixel Shuffle lights cells in a randomized permutation; Equalizer Bars animate independent bar heights; Cellular Pulse evolves clustered cell patterns.");
 
