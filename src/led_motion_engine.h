@@ -458,98 +458,84 @@ inline float EvaluateMotionIntensity(
         return d < width ? 0.025f + 0.975f * (1.0f - d / width) : 0.025f;
     }
     case LedMotionPattern::DualCounterRotatingWindmills: {
-        // Two three-blade windmills share one canvas and rotate in opposite
-        // directions. Their angular velocity eases from slow to fast and back.
+        // Reuse the original Windmill's four-blade geometry twice. The only
+        // change is the two side-by-side pivot points and opposite rotation.
+        // The shared-canvas aspect transform keeps both rotors proportional
+        // on wide panels and on tall multi-panel stacks.
         constexpr float TWO_PI = 6.28318530717958647692f;
-        constexpr float CYCLE_UNITS = 3.0f;
-        const float cyclePosition = elapsedCycles / CYCLE_UNITS;
+        constexpr float ACCEL_CYCLE = 3.0f;
+        const float cyclePosition = elapsedCycles / ACCEL_CYCLE;
         const float cycleIndex = std::floor(cyclePosition);
         const float t = cyclePosition - cycleIndex;
+        // Angular velocity eases from 15% to 100%, then back to 15%.
         const float integratedSpeed = 0.15f * t + 0.85f *
-            (0.5f * t - std::sin(TWO_PI * t) / (4.0f * 3.14159265358979323846f));
+            (0.5f * t - std::sin(TWO_PI * t) /
+                (4.0f * 3.14159265358979323846f));
         const float turns = cycleIndex * 0.575f + integratedSpeed;
-        const float baseAngle = turns * TWO_PI;
+        const float rotationPhase = turns * TWO_PI;
 
-        const float aspectRatio = static_cast<float>(
-            std::max<uint16_t>(1u, columns)) /
-            static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float bladeWidth = std::max(0.045f,
-            0.62f / static_cast<float>(std::max<uint16_t>(1u, rows)));
-        const float bladeLength = 0.19f;
-        float result = 0.0f;
-
-        const auto sampleWindmill = [&](float centerX, float angle) {
-            const float localX = (x - centerX) * aspectRatio;
-            const float localY = y - 0.5f;
-            const float hubDistance = std::sqrt(
-                localX * localX + localY * localY);
-            float strength = clamp01(1.0f - hubDistance / 0.055f);
-            for (int blade = 0; blade < 3; ++blade) {
-                const float bladeAngle = angle +
-                    static_cast<float>(blade) * (TWO_PI / 3.0f);
-                const float cs = std::cos(bladeAngle);
-                const float sn = std::sin(bladeAngle);
-                const float along = localX * cs + localY * sn;
-                const float across = std::fabs(-localX * sn + localY * cs);
-                if (along >= -0.025f && along <= bladeLength &&
-                    across <= bladeWidth) {
-                    const float taper = 0.88f + 0.12f *
-                        (1.0f - clamp01(along / bladeLength));
-                    strength = std::max(strength, taper);
-                }
-            }
-            return strength;
+        const auto sampleOriginalWindmill = [&](float centerX, float direction) {
+            const float localDx = (x - centerX) * 2.0f * aspectScaleX;
+            const float localDy = dy;
+            const float angle = std::atan2(localDy, localDx);
+            // This is the same four-blade angular profile as Windmill v1.
+            const float blade = std::cos(
+                angle * 4.0f - rotationPhase * direction);
+            return blade > 0.15f ? 1.0f : 0.08f;
         };
 
-        result = std::max(
-            sampleWindmill(0.25f, baseAngle),
-            sampleWindmill(0.75f, -baseAngle)
-        );
-        return result;
+        const float leftRotor = sampleOriginalWindmill(0.25f, 1.0f);
+        const float rightRotor = sampleOriginalWindmill(0.75f, -1.0f);
+        return std::max(leftRotor, rightRotor);
     }
     case LedMotionPattern::CenterClashDispersion: {
-        // Equal groups approach from both sides, meet and disappear for a
-        // deliberate pause, then reappear at center and disperse symmetrically.
+        // Two equal horizontal LED bars travel inward on every matrix row.
+        // They meet as a thin vertical center line, disappear completely for
+        // a pause, then reappear at the center and travel outward symmetrically.
+        // Segment length is resolution-aware so the moving light remains a
+        // visible bar (== / short dot train) on both small and large matrices.
         const float cycle = fract(elapsedCycles / 6.0f);
-        if (cycle >= 0.32f && cycle < 0.34f)
-            return 1.0f; // brief collision flash
-        if (cycle >= 0.34f && cycle < 0.66f)
-            return 0.0f; // visible several-second disappearance at normal speed
+        constexpr float INWARD_END = 0.38f;
+        constexpr float IMPACT_END = 0.44f;
+        constexpr float PAUSE_END = 0.70f;
 
-        const bool approaching = cycle < 0.32f;
-        const float progress = approaching
-            ? cycle / 0.32f
-            : (cycle - 0.66f) / 0.34f;
-        const int dotCount = std::max(1, std::min(5,
-            static_cast<int>(columns) / 10));
-        const float outerOffset = std::min(0.46f,
-            0.08f + static_cast<float>(dotCount - 1) * 0.095f);
-        const float spacing = dotCount > 1
-            ? (outerOffset - 0.08f) / static_cast<float>(dotCount - 1)
-            : 0.0f;
-        const float dotHalfWidth = std::max(0.5f /
-            static_cast<float>(std::max<uint16_t>(1u, columns)), 0.018f);
-        const float dotHalfHeight = std::max(0.62f /
-            static_cast<float>(std::max<uint16_t>(1u, rows)), 0.12f);
-        float strength = 0.0f;
-
-        for (int i = 0; i < dotCount; ++i) {
-            const float originalOffset = 0.08f +
-                static_cast<float>(i) * spacing;
-            const float offset = approaching
-                ? originalOffset * (1.0f - progress)
-                : originalOffset * progress;
-            const float leftX = 0.5f - offset;
-            const float rightX = 0.5f + offset;
-            const float dxLeft = std::fabs(x - leftX) / dotHalfWidth;
-            const float dxRight = std::fabs(x - rightX) / dotHalfWidth;
-            const float dy = std::fabs(y - 0.5f) / dotHalfHeight;
-            const float leftShape = std::max(dxLeft, dy);
-            const float rightShape = std::max(dxRight, dy);
-            strength = std::max(strength,
-                clamp01(1.0f - std::min(leftShape, rightShape)));
+        if (cycle >= INWARD_END && cycle < IMPACT_END) {
+            // The impact is a simple vertical light line (||), not an explosion.
+            const float centerTolerance = 0.58f /
+                static_cast<float>(std::max<uint16_t>(1u, columns));
+            return std::fabs(x - 0.5f) <= centerTolerance ? 1.0f : 0.0f;
         }
-        return strength;
+        if (cycle >= IMPACT_END && cycle < PAUSE_END)
+            return 0.0f;
+
+        const bool movingInward = cycle < INWARD_END;
+        const float progress = movingInward
+            ? cycle / INWARD_END
+            : (cycle - PAUSE_END) / (1.0f - PAUSE_END);
+
+        const uint16_t safeColumns = std::max<uint16_t>(1u, columns);
+        const uint16_t segmentPixels = std::max<uint16_t>(1u,
+            std::min<uint16_t>(8u, static_cast<uint16_t>(
+                std::max<uint16_t>(1u, safeColumns / 7u))));
+        const float segmentLength = static_cast<float>(segmentPixels) /
+            static_cast<float>(safeColumns);
+        const float halfLength = segmentLength * 0.5f;
+
+        // Keep both bars edge-aligned at the start/end and center-aligned at
+        // impact/reappearance. Their pixel count and brightness are identical.
+        const float edgeCenter = halfLength * 0.5f;
+        const float centerCenter = 0.5f - edgeCenter;
+        const float leftCenter = movingInward
+            ? edgeCenter + (centerCenter - edgeCenter) * progress
+            : centerCenter - (centerCenter - edgeCenter) * progress;
+        const float rightCenter = 1.0f - leftCenter;
+        const float pixelTolerance = 0.52f /
+            static_cast<float>(safeColumns);
+        const float leftDistance = std::fabs(x - leftCenter);
+        const float rightDistance = std::fabs(x - rightCenter);
+        const bool leftBar = leftDistance <= halfLength * 0.5f + pixelTolerance;
+        const bool rightBar = rightDistance <= halfLength * 0.5f + pixelTolerance;
+        return (leftBar || rightBar) ? 1.0f : 0.0f;
     }
     case LedMotionPattern::RetiredAdvancedMotionSlot:
         return 0.0f;
