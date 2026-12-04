@@ -92,14 +92,13 @@ void ResolvePanelDensity(
         case LedMotionPattern::MirrorDiagonalCross:
         case LedMotionPattern::MirrorDiagonalConverge:
         case LedMotionPattern::MirrorDiagonalDiverge:
-        case LedMotionPattern::MirrorDiagonalParallel:
+        case LedMotionPattern::SegmentedFlutterWave:
         case LedMotionPattern::MirrorDiagonalReverse:
         case LedMotionPattern::MirrorDiagonalDouble:
         case LedMotionPattern::MirrorDiagonalDiamond:
         case LedMotionPattern::BulletBarrage:
-        case LedMotionPattern::ReactorHelixStorm:
-        case LedMotionPattern::PhotonTempest:
-        case LedMotionPattern::GatlingConvergeScatter:
+        case LedMotionPattern::DualCounterRotatingWindmills:
+        case LedMotionPattern::CenterClashDispersion:
         case LedMotionPattern::MultiAxisCenterBurst:
         case LedMotionPattern::Starburst:
         case LedMotionPattern::ReflectiveWave:
@@ -181,14 +180,14 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::MirrorDiagonalCross:
     case LedMotionPattern::MirrorDiagonalConverge:
     case LedMotionPattern::MirrorDiagonalDiverge:
-    case LedMotionPattern::MirrorDiagonalParallel:
+    case LedMotionPattern::SegmentedFlutterWave:
     case LedMotionPattern::MirrorDiagonalReverse:
     case LedMotionPattern::MirrorDiagonalDouble:
     case LedMotionPattern::MirrorDiagonalDiamond:
     case LedMotionPattern::BulletBarrage:
-    case LedMotionPattern::ReactorHelixStorm:
-    case LedMotionPattern::PhotonTempest:
-    case LedMotionPattern::GatlingConvergeScatter:
+    case LedMotionPattern::DualCounterRotatingWindmills:
+    case LedMotionPattern::CenterClashDispersion:
+    case LedMotionPattern::RetiredAdvancedMotionSlot:
         return true;
     default:
         return false;
