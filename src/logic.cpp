@@ -1350,21 +1350,21 @@ static void RenderEditor() {
             "Vortex", "Police Flash",
             "Orbiting Beacons", "Curved Sweep", "Square Expand", "Square Collapse",
             "Circle Expand", "Circle Collapse", "Triangle Converge", "Comet Orbit",
-            "Multi-Line Flutter", "Chevron Cascade", "Ladder Sweep",
+            "Ladder Sweep - Pulse Rungs", "Chevron Cascade", "Ladder Sweep",
             "Multi-Axis Center Burst", "Triple Mirror Wave", "Segmented Center Expand",
             "Accumulate Left to Right", "Accumulate Right to Left",
             "Accumulate Center Out", "Accumulate Edges to Center",
             "Side Anchored - Center Slider", "Center Anchored - Side Sliders",
             "Tetris Drop", "DNA Helix", "Triple Helix", "Glyph Morph",
             "Serpentine Ribbon", "Equalizer Bars", "Orbital Helix",
-            "Flag Wave - Classic", "Flag Wave - Strong Wind",
-            "Flag Wave - Soft Breeze", "Flag Wave - Double Ripple",
-            "Flag Wave - Triple Ripple", "Flag Wave - Sine",
-            "Flag Wave - Sharp", "Flag Wave - Flutter",
-            "Flag Wave - Rolling", "Flag Wave - Reverse",
-            "Flag Wave - Turbulent", "Flag Wave - Diagonal",
-            "Ping-Pong - Vertical", "Ping-Pong - Diagonal",
-            "Ping-Pong - Dual", "Ping-Pong - Elastic"
+            "Ladder Sweep - Reverse", "Ladder Sweep - Center Out",
+            "Ladder Sweep - Center In", "Ladder Sweep - Double Runner",
+            "Ladder Sweep - Cascade", "Ladder Sweep - Diagonal",
+            "Ladder Sweep - Vertical", "Ladder Sweep - Alternating",
+            "Mirror Diagonal - Cross", "Mirror Diagonal - Converge",
+            "Mirror Diagonal - Diverge", "Mirror Diagonal - Parallel",
+            "Mirror Diagonal - Reverse", "Mirror Diagonal - Double",
+            "Mirror Diagonal - Diamond", "Mirror Diagonal - Cascade"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
         if (ImGui::Combo("Motion Pattern", &motionIndex, motionNames, IM_ARRAYSIZE(motionNames))) {
@@ -1377,7 +1377,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
-        ImGui::TextWrapped("Multi-panel motion: Multi-Line Flutter, Chevron Cascade, Ladder Sweep, Multi-Axis Center Burst, Triple Mirror Wave and Segmented Center Expand are designed to span a shared canvas across vertically stacked placements.");
+        ImGui::TextWrapped("Ladder Sweep and Mirror Diagonal variants are evaluated independently inside each panel. Use Unified Geometry only for patterns intended to continue across the full panel stack.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
         ImGui::TextWrapped("New visual behaviors: Tetris Drop builds and clears falling block stacks; DNA Helix keeps two interwoven rails; Morse Signal flashes a timed dot/dash code; Glyph Morph transforms a large geometric symbol; Pixel Shuffle lights cells in a randomized permutation; Equalizer Bars animate independent bar heights; Cellular Pulse evolves clustered cell patterns.");
 
@@ -1480,7 +1480,7 @@ static void RenderEditor() {
                 "Heartbeat", "Aurora Flow", "Prism Pulse", "Flame Flicker", "Waterfall",
                 "Vortex", "Police Flash", "Orbiting Beacons", "Curved Sweep",
                 "Square Expand", "Square Collapse", "Circle Expand", "Circle Collapse",
-                "Triangle Converge", "Comet Orbit", "Multi-Line Flutter",
+                "Triangle Converge", "Comet Orbit", "Ladder Sweep - Pulse Rungs",
                 "Chevron Cascade", "Ladder Sweep", "Multi-Axis Center Burst",
                 "Triple Mirror Wave", "Segmented Center Expand",
                 "Accumulate Left to Right", "Accumulate Right to Left",
