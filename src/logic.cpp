@@ -1382,7 +1382,7 @@ static void RenderEditor() {
         case VLS::LedMotionPattern::LadderSweepCenterOut:
         case VLS::LedMotionPattern::LadderSweepCenterIn:
         case VLS::LedMotionPattern::LadderSweepDoubleRunner:
-        case VLS::LedMotionPattern::LadderSweepCascade:
+        case VLS::LedMotionPattern::GatlingGun:
         case VLS::LedMotionPattern::LadderSweepDiagonal:
         case VLS::LedMotionPattern::LadderSweepVertical:
         case VLS::LedMotionPattern::LadderSweepAlternating:
@@ -1394,7 +1394,7 @@ static void RenderEditor() {
         case VLS::LedMotionPattern::MirrorDiagonalReverse:
         case VLS::LedMotionPattern::MirrorDiagonalDouble:
         case VLS::LedMotionPattern::MirrorDiagonalDiamond:
-        case VLS::LedMotionPattern::MirrorDiagonalCascade:
+        case VLS::LedMotionPattern::BulletBarrage:
             usesSharedCanvasMotionPattern = true;
             break;
         default:
@@ -1404,6 +1404,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
         ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
         ImGui::TextWrapped("All Ladder Sweep and Mirror Diagonal variants use Shared Canvas coordinates. Their motion continues across the complete panel stack; they are not restarted independently in each panel.");
+        ImGui::TextWrapped("Gatling Gun fires rapid horizontal bullet streams with short fading trails and muzzle flashes. Bullet Barrage sends mirrored diagonal projectiles from both sides toward the shared-canvas center.");
         ImGui::TextWrapped("Progressive motion: Accumulate patterns add one moving LED at a time and leave each arrived LED illuminated until the canvas fills. Anchored sliders keep the selected anchor points lit while the remaining element(s) slide between or away from them.");
         ImGui::TextWrapped("New visual behaviors: Tetris Drop builds and clears falling block stacks; DNA Helix keeps two interwoven rails; Morse Signal flashes a timed dot/dash code; Glyph Morph transforms a large geometric symbol; Pixel Shuffle lights cells in a randomized permutation; Equalizer Bars animate independent bar heights; Cellular Pulse evolves clustered cell patterns.");
 
