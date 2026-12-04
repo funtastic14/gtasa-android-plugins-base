@@ -69,7 +69,7 @@ void ResolvePanelDensity(
         case LedMotionPattern::FlameFlicker:
         case LedMotionPattern::MeteorShower:
         case LedMotionPattern::CometChase:
-        case LedMotionPattern::MultiLineFlutter:
+        case LedMotionPattern::LadderSweepPulse:
         case LedMotionPattern::TripleMirrorWave:
         case LedMotionPattern::SegmentedCenterExpand:
         case LedMotionPattern::AuroraFlow:
@@ -81,6 +81,23 @@ void ResolvePanelDensity(
         case LedMotionPattern::CometOrbit:
         case LedMotionPattern::ChevronCascade:
         case LedMotionPattern::LadderSweep:
+        case LedMotionPattern::LadderSweepPulse:
+        case LedMotionPattern::LadderSweepReverse:
+        case LedMotionPattern::LadderSweepCenterOut:
+        case LedMotionPattern::LadderSweepCenterIn:
+        case LedMotionPattern::LadderSweepDoubleRunner:
+        case LedMotionPattern::LadderSweepCascade:
+        case LedMotionPattern::LadderSweepDiagonal:
+        case LedMotionPattern::LadderSweepVertical:
+        case LedMotionPattern::LadderSweepAlternating:
+        case LedMotionPattern::MirrorDiagonalCross:
+        case LedMotionPattern::MirrorDiagonalConverge:
+        case LedMotionPattern::MirrorDiagonalDiverge:
+        case LedMotionPattern::MirrorDiagonalParallel:
+        case LedMotionPattern::MirrorDiagonalReverse:
+        case LedMotionPattern::MirrorDiagonalDouble:
+        case LedMotionPattern::MirrorDiagonalDiamond:
+        case LedMotionPattern::MirrorDiagonalCascade:
         case LedMotionPattern::MultiAxisCenterBurst:
         case LedMotionPattern::Starburst:
         case LedMotionPattern::ReflectiveWave:
@@ -137,7 +154,6 @@ bool UsesGlobalRadialGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::TriangleConverge:
     case LedMotionPattern::CometOrbit:
     case LedMotionPattern::ChevronCascade:
-    case LedMotionPattern::LadderSweep:
     case LedMotionPattern::MultiAxisCenterBurst:
     case LedMotionPattern::SegmentedCenterExpand:
         return true;
