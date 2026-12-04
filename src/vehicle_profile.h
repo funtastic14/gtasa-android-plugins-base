@@ -179,7 +179,7 @@ enum class LedMotionPattern : uint8_t {
     EqualizerBars,
     CellularPulse,
 
-    // Replacement motion slots retain their original numeric IDs for saved-profile compatibility.
+    // Retain historical numeric IDs so saved profiles remain compatible.
     LadderSweepReverse,
     LadderSweepCenterOut,
     LadderSweepCenterIn,
@@ -191,16 +191,16 @@ enum class LedMotionPattern : uint8_t {
     MirrorDiagonalCross,
     MirrorDiagonalConverge,
     MirrorDiagonalDiverge,
-    MirrorDiagonalParallel,
+    SegmentedFlutterWave,
     // Additional mirrored diagonal motion variants.
     MirrorDiagonalReverse,
     MirrorDiagonalDouble,
     MirrorDiagonalDiamond,
     BulletBarrage,
-    // Advanced composite prototypes; appended to preserve saved profile IDs.
-    ReactorHelixStorm,
-    PhotonTempest,
-    GatlingConvergeScatter
+    // New full-canvas patterns reuse the former advanced-motion numeric slots.
+    DualCounterRotatingWindmills,
+    CenterClashDispersion,
+    RetiredAdvancedMotionSlot
 };
 
 
