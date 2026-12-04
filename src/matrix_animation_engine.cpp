@@ -99,6 +99,9 @@ void ResolvePanelDensity(
         case LedMotionPattern::BulletBarrage:
         case LedMotionPattern::PanelSegmentedFlutterWave:
         case LedMotionPattern::PairedPanelSegmentedFlutterWave:
+        case LedMotionPattern::PairedPanelSegmentedFlutterWaveV2:
+        case LedMotionPattern::PairedPanelSegmentedFlutterWaveV3:
+        case LedMotionPattern::PairedPanelSegmentedFlutterWaveV4:
         case LedMotionPattern::DualCounterRotatingWindmills:
         case LedMotionPattern::CenterClashDispersion:
         case LedMotionPattern::MultiAxisCenterBurst:
@@ -189,6 +192,9 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::FiveDragonsTeleport:
     case LedMotionPattern::PanelSegmentedFlutterWave:
     case LedMotionPattern::PairedPanelSegmentedFlutterWave:
+    case LedMotionPattern::PairedPanelSegmentedFlutterWaveV2:
+    case LedMotionPattern::PairedPanelSegmentedFlutterWaveV3:
+    case LedMotionPattern::PairedPanelSegmentedFlutterWaveV4:
     case LedMotionPattern::MirrorDiagonalReverse:
     case LedMotionPattern::MirrorDiagonalDouble:
     case LedMotionPattern::MirrorDiagonalDiamond:
