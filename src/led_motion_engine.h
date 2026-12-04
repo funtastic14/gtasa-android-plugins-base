@@ -354,9 +354,9 @@ inline float EvaluateMotionIntensity(
             const float wb = db < width ? 1.0f - db / width : 0.0f;
             return 0.025f + 0.975f * std::max(wa, wb);
         } else if (pattern == LedMotionPattern::MirrorDiagonalConverge) {
-            coordinate = 1.0f - mirroredX;
+            coordinate = 1.0f - diagonalA;
         } else if (pattern == LedMotionPattern::MirrorDiagonalDiverge) {
-            coordinate = mirroredX;
+            coordinate = diagonalA;
         } else if (pattern == LedMotionPattern::MirrorDiagonalParallel) {
             coordinate = fract((x + y) * 1.65f);
             width = 0.18f;
@@ -746,7 +746,8 @@ inline float EvaluateMotionIntensity(
         const float rungLine = clamp01(1.0f - rungDistance * static_cast<float>(rungCount) * 2.15f);
         const float along = vertical ? y : x;
         float localPhase = phase;
-        if (pattern == LedMotionPattern::LadderSweepReverse)
+        if (pattern == LedMotionPattern::LadderSweepReverse ||
+            (pattern == LedMotionPattern::LadderSweep && (rung & 1u)))
             localPhase = 1.0f - phase;
         if (pattern == LedMotionPattern::LadderSweepCascade)
             localPhase = fract(phase - static_cast<float>(rung) * 0.13f);
