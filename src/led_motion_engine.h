@@ -101,6 +101,10 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::MirrorDiagonalReverse, LedMotionPattern::MirrorDiagonalDouble,
             LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::BulletBarrage,
             LedMotionPattern::DualCounterRotatingWindmills, LedMotionPattern::CenterClashDispersion,
+            LedMotionPattern::DoubleSegmentedFlutterWave,
+            LedMotionPattern::TripleSegmentedFlutterWave,
+            LedMotionPattern::FiveDragonsSequential,
+            LedMotionPattern::FiveDragonsTeleport,
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -333,7 +337,14 @@ inline float EvaluateMotionIntensity(
         const float b = right < 0.24f ? 1.0f - right / 0.24f : 0.04f;
         return std::max(a, b);
     }
-    case LedMotionPattern::SegmentedFlutterWave: {
+    case LedMotionPattern::SegmentedFlutterWave:
+    case LedMotionPattern::DoubleSegmentedFlutterWave:
+    case LedMotionPattern::TripleSegmentedFlutterWave: {
+        // Keep v1's approved shape unchanged. Double / Triple add more
+        // serpentine crests across the width without changing the vertical sweep.
+        const float flutterCount =
+            pattern == LedMotionPattern::DoubleSegmentedFlutterWave ? 2.0f :
+            (pattern == LedMotionPattern::TripleSegmentedFlutterWave ? 3.0f : 1.0f);
         // Segmented bus-style flutter. Five-column blocks are retained when
         // resolution permits; smaller matrices use fewer, wider groups so the
         // motion remains a readable moving shape instead of isolated twinkles.
@@ -348,7 +359,7 @@ inline float EvaluateMotionIntensity(
             (columns + groupWidth - 1u) / groupWidth);
         const float groupPosition = static_cast<float>(groupIndex) /
             static_cast<float>(std::max<uint16_t>(1u, groupCount - 1u));
-        const float groupPhase = wavePhase - groupPosition * PI2;
+        const float groupPhase = wavePhase - groupPosition * PI2 * flutterCount;
 
         if (rows <= 1u) {
             // A single row cannot move vertically; preserve a broad segmented
@@ -378,6 +389,78 @@ inline float EvaluateMotionIntensity(
             std::sin(within * 3.14159265f);
         return clamp01(blockEdge * (1.0f - rowDistance /
             (rowThickness + 0.35f)) * 0.35f + blockEdge * 0.65f);
+    }
+    case LedMotionPattern::FiveDragonsSequential:
+    case LedMotionPattern::FiveDragonsTeleport: {
+        // Five paired segmented serpents travel symmetrically on horizontal lanes.
+        // Lane count adapts to row resolution to avoid collapsing into twinkles.
+        const uint16_t laneCount = std::max<uint16_t>(
+            1u, std::min<uint16_t>(5u, std::max<uint16_t>(1u, rows)));
+        const uint16_t safeRows = std::max<uint16_t>(1u, rows);
+        const uint16_t lane = std::min<uint16_t>(
+            static_cast<uint16_t>(y * static_cast<float>(laneCount)),
+            static_cast<uint16_t>(laneCount - 1u));
+        const float laneCenter =
+            (static_cast<float>(lane) + 0.5f) / static_cast<float>(laneCount);
+        const float cycle = fract(elapsedCycles / 6.0f);
+        const bool teleport = pattern == LedMotionPattern::FiveDragonsTeleport;
+        const float laneDelay = static_cast<float>(lane) * 0.055f;
+        constexpr float INWARD_DURATION = 0.28f;
+        const float localIn = cycle - laneDelay;
+        float headDistance = 0.0f;
+        bool visible = false;
+        bool returning = false;
+
+        if (localIn >= 0.0f && localIn <= INWARD_DURATION) {
+            headDistance = 0.5f * clamp01(localIn / INWARD_DURATION);
+            visible = true;
+        } else if (teleport) {
+            // After all five pairs have entered, they reappear from center
+            // and leave in reverse lane order.
+            const float returnStart = 0.57f +
+                static_cast<float>(laneCount - 1u - lane) * 0.025f;
+            const float localOut = cycle - returnStart;
+            constexpr float OUTWARD_DURATION = 0.23f;
+            if (localOut >= 0.0f && localOut <= OUTWARD_DURATION) {
+                headDistance = 0.5f * clamp01(localOut / OUTWARD_DURATION);
+                visible = true;
+                returning = true;
+            }
+        }
+        if (!visible)
+            return 0.0f;
+
+        const float tailLength = std::max(
+            3.0f / static_cast<float>(std::max<uint16_t>(1u, columns)),
+            (6.0f - static_cast<float>(lane)) * 0.045f);
+        const float sideDistance = std::fabs(x - 0.5f);
+        const float along = returning ? sideDistance : (0.5f - sideDistance);
+        const float segmentStart = std::max(0.0f, headDistance - tailLength);
+        const float segmentEnd = headDistance + 1.25f /
+            static_cast<float>(std::max<uint16_t>(1u, columns));
+        if (along < segmentStart || along > segmentEnd)
+            return 0.0f;
+
+        const float wiggleAmplitude = std::min(
+            0.035f, 0.16f / static_cast<float>(safeRows));
+        const float snakeCenter = laneCenter + wiggleAmplitude *
+            std::sin(x * PI2 * 2.0f + static_cast<float>(lane) * 0.7f +
+                (returning ? PI2 * 0.25f : 0.0f));
+        const float verticalTolerance = std::max(
+            0.5f / static_cast<float>(safeRows), 0.018f);
+        const float verticalDistance = std::fabs(y - snakeCenter);
+        if (verticalDistance > verticalTolerance)
+            return 0.0f;
+
+        const float headError = std::fabs(along - headDistance);
+        const float headGlow = headError <
+            1.5f / static_cast<float>(std::max<uint16_t>(1u, columns))
+                ? 1.0f : 0.0f;
+        const float bodyFade = 0.78f + 0.22f *
+            clamp01((along - segmentStart) /
+                std::max(0.001f, tailLength));
+        return std::max(headGlow, bodyFade) *
+            (1.0f - 0.18f * verticalDistance / verticalTolerance);
     }
     case LedMotionPattern::MirroredDiagonal:
     case LedMotionPattern::MirrorDiagonalCross:
