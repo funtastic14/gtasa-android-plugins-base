@@ -1360,12 +1360,12 @@ static void RenderEditor() {
             "Serpentine Ribbon", "Equalizer Bars", "Orbital Helix",
             "Ladder Sweep - Reverse", "Ladder Sweep - Center Out",
             "Ladder Sweep - Center In", "Ladder Sweep - Double Runner",
-            "Ladder Sweep - Cascade", "Ladder Sweep - Diagonal",
+            "Gatling Gun", "Ladder Sweep - Diagonal",
             "Ladder Sweep - Vertical", "Ladder Sweep - Alternating",
             "Mirror Diagonal - Cross", "Mirror Diagonal - Converge",
             "Mirror Diagonal - Diverge", "Mirror Diagonal - Parallel",
             "Mirror Diagonal - Reverse", "Mirror Diagonal - Double",
-            "Mirror Diagonal - Diamond", "Mirror Diagonal - Cascade"
+            "Mirror Diagonal - Diamond", "Bullet Barrage"
         };
         int motionIndex = static_cast<int>(effect.motionPattern);
         if (ImGui::Combo("Motion Pattern", &motionIndex, motionNames, IM_ARRAYSIZE(motionNames))) {
