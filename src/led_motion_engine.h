@@ -339,7 +339,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::MirrorDiagonalDouble:
     case LedMotionPattern::MirrorDiagonalDiamond:
     case LedMotionPattern::BulletBarrage: {
-        // Symmetric diagonal fronts are evaluated locally on each panel.
+        // Symmetric diagonal fronts use the complete shared-canvas coordinate space.
         const float mirroredX = std::fabs(x - 0.5f) * 2.0f;
         const float diagonalA = (mirroredX + y) * 0.5f;
         const float diagonalB = (mirroredX + (1.0f - y)) * 0.5f;
@@ -421,6 +421,7 @@ inline float EvaluateMotionIntensity(
                     bulletSegment(rightHeadX, rightHeadY, 0.96f, rightOriginY));
             }
             return 0.018f + 0.982f * barrage;
+        }
         const float d = fract(localPhase - coordinate);
         return d < width ? 0.025f + 0.975f * (1.0f - d / width) : 0.025f;
     }
@@ -803,7 +804,6 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::LadderSweepCenterOut:
     case LedMotionPattern::LadderSweepCenterIn:
     case LedMotionPattern::LadderSweepDoubleRunner:
-    case LedMotionPattern::GatlingGun:
     case LedMotionPattern::LadderSweepDiagonal:
     case LedMotionPattern::LadderSweepVertical:
     case LedMotionPattern::LadderSweepAlternating: {
