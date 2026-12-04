@@ -196,7 +196,11 @@ enum class LedMotionPattern : uint8_t {
     MirrorDiagonalReverse,
     MirrorDiagonalDouble,
     MirrorDiagonalDiamond,
-    BulletBarrage
+    BulletBarrage,
+    // Advanced composite prototypes; appended to preserve saved profile IDs.
+    ReactorHelixStorm,
+    PhotonTempest,
+    GatlingConvergeScatter
 };
 
 
