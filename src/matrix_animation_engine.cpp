@@ -97,6 +97,8 @@ void ResolvePanelDensity(
         case LedMotionPattern::MirrorDiagonalDouble:
         case LedMotionPattern::MirrorDiagonalDiamond:
         case LedMotionPattern::BulletBarrage:
+        case LedMotionPattern::PanelSegmentedFlutterWave:
+        case LedMotionPattern::PairedPanelSegmentedFlutterWave:
         case LedMotionPattern::DualCounterRotatingWindmills:
         case LedMotionPattern::CenterClashDispersion:
         case LedMotionPattern::MultiAxisCenterBurst:
