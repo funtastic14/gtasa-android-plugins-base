@@ -43,10 +43,11 @@ inline LedMotionPattern ResolveMotionPattern(
     uint32_t intervalMs
 ) {
     if (playback == MotionPlaybackMode::Manual)
-        return effect.motionPattern;
+        return effect.motionPattern == LedMotionPattern::RetiredAdvancedMotionSlot
+            ? LedMotionPattern::LeftToRight : effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::GatlingConvergeScatter) + 1u;
+    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::CenterClashDispersion) + 1u;
     if (playback == MotionPlaybackMode::Sequential)
         return static_cast<LedMotionPattern>(step % count);
     if (playback == MotionPlaybackMode::Automatic) {
@@ -96,11 +97,10 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::GatlingGun, LedMotionPattern::LadderSweepDiagonal,
             LedMotionPattern::LadderSweepVertical, LedMotionPattern::LadderSweepAlternating,
             LedMotionPattern::MirrorDiagonalCross, LedMotionPattern::MirrorDiagonalConverge,
-            LedMotionPattern::MirrorDiagonalDiverge, LedMotionPattern::MirrorDiagonalParallel,
+            LedMotionPattern::MirrorDiagonalDiverge, LedMotionPattern::SegmentedFlutterWave,
             LedMotionPattern::MirrorDiagonalReverse, LedMotionPattern::MirrorDiagonalDouble,
             LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::BulletBarrage,
-            LedMotionPattern::ReactorHelixStorm, LedMotionPattern::PhotonTempest,
-            LedMotionPattern::GatlingConvergeScatter
+            LedMotionPattern::DualCounterRotatingWindmills, LedMotionPattern::CenterClashDispersion,
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -333,11 +333,56 @@ inline float EvaluateMotionIntensity(
         const float b = right < 0.24f ? 1.0f - right / 0.24f : 0.04f;
         return std::max(a, b);
     }
+    case LedMotionPattern::SegmentedFlutterWave: {
+        // Segmented bus-style flutter. Five-column blocks are retained when
+        // resolution permits; smaller matrices use fewer, wider groups so the
+        // motion remains a readable moving shape instead of isolated twinkles.
+        const float safeColumns = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float safeRows = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const uint16_t groupWidth = columns >= 15u
+            ? 5u
+            : static_cast<uint16_t>(std::max<float>(1.0f,
+                std::ceil(safeColumns / 4.0f)));
+        const uint16_t groupIndex = static_cast<uint16_t>(column / groupWidth);
+        const uint16_t groupCount = static_cast<uint16_t>(
+            (columns + groupWidth - 1u) / groupWidth);
+        const float groupPosition = static_cast<float>(groupIndex) /
+            static_cast<float>(std::max<uint16_t>(1u, groupCount - 1u));
+        const float groupPhase = wavePhase - groupPosition * PI2;
+
+        if (rows <= 1u) {
+            // A single row cannot move vertically; preserve a broad segmented
+            // traveling pulse rather than pretending it can show a 2-D wave.
+            const float pulse = 0.5f + 0.5f * std::sin(
+                wavePhase - groupPosition * PI2);
+            const float within = static_cast<float>(column % groupWidth) /
+                static_cast<float>(groupWidth);
+            const float blockEdge = 0.90f + 0.10f *
+                std::sin(within * 3.14159265f);
+            return (0.28f + 0.72f * pulse) * blockEdge;
+        }
+
+        const float amplitude = std::max(0.5f,
+            static_cast<float>(rows - 1u) * 0.42f);
+        const float centerRow = static_cast<float>(rows - 1u) * 0.5f;
+        const float targetRow = centerRow + amplitude * std::sin(groupPhase);
+        const float rowDistance = std::fabs(static_cast<float>(row) - targetRow);
+        const float rowThickness = rows <= 3u ? 0.72f :
+            (rows <= 6u ? 0.88f : 1.05f);
+        if (rowDistance > rowThickness)
+            return 0.0f;
+
+        const float within = (static_cast<float>(column % groupWidth) + 0.5f) /
+            static_cast<float>(groupWidth);
+        const float blockEdge = 0.88f + 0.12f *
+            std::sin(within * 3.14159265f);
+        return clamp01(blockEdge * (1.0f - rowDistance /
+            (rowThickness + 0.35f)) * 0.35f + blockEdge * 0.65f);
+    }
     case LedMotionPattern::MirroredDiagonal:
     case LedMotionPattern::MirrorDiagonalCross:
     case LedMotionPattern::MirrorDiagonalConverge:
     case LedMotionPattern::MirrorDiagonalDiverge:
-    case LedMotionPattern::MirrorDiagonalParallel:
     case LedMotionPattern::MirrorDiagonalReverse:
     case LedMotionPattern::MirrorDiagonalDouble:
     case LedMotionPattern::MirrorDiagonalDiamond:
@@ -359,9 +404,6 @@ inline float EvaluateMotionIntensity(
             coordinate = 1.0f - diagonalA;
         } else if (pattern == LedMotionPattern::MirrorDiagonalDiverge) {
             coordinate = diagonalA;
-        } else if (pattern == LedMotionPattern::MirrorDiagonalParallel) {
-            coordinate = fract((x + y) * 1.65f);
-            width = 0.18f;
         } else if (pattern == LedMotionPattern::MirrorDiagonalReverse) {
             coordinate = diagonalB;
             localPhase = 1.0f - phase;
@@ -415,101 +457,102 @@ inline float EvaluateMotionIntensity(
         const float d = fract(localPhase - coordinate);
         return d < width ? 0.025f + 0.975f * (1.0f - d / width) : 0.025f;
     }
-    case LedMotionPattern::ReactorHelixStorm: {
+    case LedMotionPattern::DualCounterRotatingWindmills: {
+        // Two three-blade windmills share one canvas and rotate in opposite
+        // directions. Their angular velocity eases from slow to fast and back.
+        constexpr float TWO_PI = 6.28318530717958647692f;
+        constexpr float CYCLE_UNITS = 3.0f;
+        const float cyclePosition = elapsedCycles / CYCLE_UNITS;
+        const float cycleIndex = std::floor(cyclePosition);
+        const float t = cyclePosition - cycleIndex;
+        const float integratedSpeed = 0.15f * t + 0.85f *
+            (0.5f * t - std::sin(TWO_PI * t) / (4.0f * 3.14159265358979323846f));
+        const float turns = cycleIndex * 0.575f + integratedSpeed;
+        const float baseAngle = turns * TWO_PI;
 
-        // Bus Matrix Sequence: stepped horizontal LED blocks change formation
-        // in four readable scenes across the complete shared canvas.
-        const float sceneValue = phase * 4.0f;
-        const int scene = static_cast<int>(sceneValue);
-        const float local = fract(sceneValue);
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const int segmentWidth = std::max(2, static_cast<int>(columns) / 8);
-        const int segmentCount = std::max(1, (static_cast<int>(columns) + segmentWidth - 1) / segmentWidth);
-        const int r = static_cast<int>(row);
-        const bool reverse = ((r & 1) != 0) ^ ((scene & 1) != 0);
-        const int c = reverse ? (static_cast<int>(columns) - 1 - static_cast<int>(column))
-                              : static_cast<int>(column);
-        const int segment = c / segmentWidth;
-        const float within = static_cast<float>(c % segmentWidth) /
-            static_cast<float>(segmentWidth);
-        const float rowDelay = static_cast<float>(r) / rowsF * 0.42f;
-        float intensity = 0.025f;
-        if (scene == 0 || scene == 2) {
-            const float travel = fract(local * 1.35f + rowDelay);
-            const int head = static_cast<int>(travel * static_cast<float>(segmentCount));
-            int distance = (segment - head + segmentCount) % segmentCount;
-            if (reverse) distance = (head - segment + segmentCount) % segmentCount;
-            const float block = distance == 0 ? 1.0f :
-                (distance == 1 ? 0.58f : (distance == 2 ? 0.22f : 0.0f));
-            const float pixelEdge = 0.78f + 0.22f * std::sin(within * 3.14159265f);
-            intensity = block * pixelEdge;
-            if (scene == 2) {
-                const bool alternate = ((segment + r) & 1) == 0;
-                intensity *= alternate ? 1.0f : 0.38f;
+        const float aspectRatio = static_cast<float>(
+            std::max<uint16_t>(1u, columns)) /
+            static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float bladeWidth = std::max(0.045f,
+            0.62f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+        const float bladeLength = 0.19f;
+        float result = 0.0f;
+
+        const auto sampleWindmill = [&](float centerX, float angle) {
+            const float localX = (x - centerX) * aspectRatio;
+            const float localY = y - 0.5f;
+            const float hubDistance = std::sqrt(
+                localX * localX + localY * localY);
+            float strength = clamp01(1.0f - hubDistance / 0.055f);
+            for (int blade = 0; blade < 3; ++blade) {
+                const float bladeAngle = angle +
+                    static_cast<float>(blade) * (TWO_PI / 3.0f);
+                const float cs = std::cos(bladeAngle);
+                const float sn = std::sin(bladeAngle);
+                const float along = localX * cs + localY * sn;
+                const float across = std::fabs(-localX * sn + localY * cs);
+                if (along >= -0.025f && along <= bladeLength &&
+                    across <= bladeWidth) {
+                    const float taper = 0.88f + 0.12f *
+                        (1.0f - clamp01(along / bladeLength));
+                    strength = std::max(strength, taper);
+                }
             }
-        } else if (scene == 1) {
-            const float centerDistance = std::fabs(
-                (static_cast<float>(column) + 0.5f) / cols - 0.5f) * 2.0f;
-            const float front = local * 1.35f;
-            const float rowGate = fract(local * 1.7f + rowDelay);
-            intensity = centerDistance < front && rowGate > 0.16f
-                ? 0.82f + 0.18f * std::sin(within * 3.14159265f) : 0.025f;
-        } else {
-            const float rowPulse = 0.5f + 0.5f *
-                std::sin(local * 6.2831853f + rowDelay * 12.0f);
-            const bool litRow = (r % 3) == (static_cast<int>(local * 3.0f) % 3);
-            intensity = litRow ? 0.22f + 0.78f * rowPulse : 0.025f;
+            return strength;
+        };
+
+        result = std::max(
+            sampleWindmill(0.25f, baseAngle),
+            sampleWindmill(0.75f, -baseAngle)
+        );
+        return result;
+    }
+    case LedMotionPattern::CenterClashDispersion: {
+        // Equal groups approach from both sides, meet and disappear for a
+        // deliberate pause, then reappear at center and disperse symmetrically.
+        const float cycle = fract(elapsedCycles / 6.0f);
+        if (cycle >= 0.32f && cycle < 0.34f)
+            return 1.0f; // brief collision flash
+        if (cycle >= 0.34f && cycle < 0.66f)
+            return 0.0f; // visible several-second disappearance at normal speed
+
+        const bool approaching = cycle < 0.32f;
+        const float progress = approaching
+            ? cycle / 0.32f
+            : (cycle - 0.66f) / 0.34f;
+        const int dotCount = std::max(1, std::min(5,
+            static_cast<int>(columns) / 10));
+        const float outerOffset = std::min(0.46f,
+            0.08f + static_cast<float>(dotCount - 1) * 0.095f);
+        const float spacing = dotCount > 1
+            ? (outerOffset - 0.08f) / static_cast<float>(dotCount - 1)
+            : 0.0f;
+        const float dotHalfWidth = std::max(0.5f /
+            static_cast<float>(std::max<uint16_t>(1u, columns)), 0.018f);
+        const float dotHalfHeight = std::max(0.62f /
+            static_cast<float>(std::max<uint16_t>(1u, rows)), 0.12f);
+        float strength = 0.0f;
+
+        for (int i = 0; i < dotCount; ++i) {
+            const float originalOffset = 0.08f +
+                static_cast<float>(i) * spacing;
+            const float offset = approaching
+                ? originalOffset * (1.0f - progress)
+                : originalOffset * progress;
+            const float leftX = 0.5f - offset;
+            const float rightX = 0.5f + offset;
+            const float dxLeft = std::fabs(x - leftX) / dotHalfWidth;
+            const float dxRight = std::fabs(x - rightX) / dotHalfWidth;
+            const float dy = std::fabs(y - 0.5f) / dotHalfHeight;
+            const float leftShape = std::max(dxLeft, dy);
+            const float rightShape = std::max(dxRight, dy);
+            strength = std::max(strength,
+                clamp01(1.0f - std::min(leftShape, rightShape)));
         }
-        return 0.025f + 0.975f * clamp01(intensity);
+        return strength;
     }
-    case LedMotionPattern::PhotonTempest: {
-
-        // Multi-Row Color Chase: each horizontal row carries several compact
-        // pixel trains. Adjacent rows run in opposite directions and stagger.
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const int r = static_cast<int>(row);
-        const bool reverse = (r & 1) != 0;
-        const float laneX = reverse ? 1.0f - x : x;
-        const float rowOffset = static_cast<float>(r) * 0.137f;
-        const float cellPhase = fract(laneX * 3.0f - phase * 3.2f + rowOffset);
-        const float distanceToHead = std::min(cellPhase, 1.0f - cellPhase);
-        const float head = clamp01(1.0f - distanceToHead * 15.0f);
-        const float trailDistance = fract(phase * 3.2f - laneX * 3.0f - rowOffset + 1.0f);
-        const float trail = trailDistance < 0.34f
-            ? (1.0f - trailDistance / 0.34f) * 0.72f : 0.0f;
-        const float rowBeat = 0.78f + 0.22f *
-            std::sin(phase * 12.5663706f + rowOffset * 6.2831853f);
-        const float pixelGate = 0.82f + 0.18f *
-            std::sin((x * cols - std::floor(x * cols)) * 3.14159265f);
-        return 0.025f + 0.975f * clamp01(
-            std::max(head, trail) * rowBeat * pixelGate);
-    }
-    case LedMotionPattern::GatlingConvergeScatter: {
-
-        // Multi-Zone Wave Lattice: three staggered horizontal zones form
-        // broad curved sweeps while segmented pixels chase along each lane.
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowNorm = (static_cast<float>(row) + 0.5f) / rowsF;
-        const int zone = std::min(2, static_cast<int>(rowNorm * 3.0f));
-        const float zoneOffset = static_cast<float>(zone) * 0.31f;
-        const float curve = x + 0.13f * std::sin(
-            (rowNorm * 1.8f + phase * 0.72f) * 6.2831853f);
-        const float lanePhase = fract(phase * 1.45f + zoneOffset + rowNorm * 0.22f);
-        const float front = fract(curve * 1.15f - lanePhase + 1.0f);
-        const float frontDistance = std::min(front, 1.0f - front);
-        const float sweep = clamp01(1.0f - frontDistance * 10.0f);
-        const float cell = fract(x * cols / 2.4f - phase * 2.7f + rowNorm * 0.43f);
-        const float segment = cell < 0.68f ? 1.0f : 0.24f;
-        const float secondary = clamp01(1.0f -
-            std::fabs(frontDistance - 0.19f) * 7.0f) * 0.48f;
-        const float zonePulse = 0.72f + 0.28f *
-            std::sin(phase * 6.2831853f + zoneOffset * 6.2831853f);
-        return 0.025f + 0.975f * clamp01(
-            std::max(sweep * segment, secondary) * zonePulse);
-    }
+    case LedMotionPattern::RetiredAdvancedMotionSlot:
+        return 0.0f;
     case LedMotionPattern::DoubleRebound: {
         const float triangle = phase < 0.25f ? phase * 4.0f :
             (phase < 0.5f ? 1.0f - (phase - 0.25f) * 4.0f :
