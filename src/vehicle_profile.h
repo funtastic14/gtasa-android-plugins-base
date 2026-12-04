@@ -179,7 +179,7 @@ enum class LedMotionPattern : uint8_t {
     EqualizerBars,
     CellularPulse,
 
-    // Per-panel flag-like cloth-wave motions. Appended to preserve legacy enum IDs.
+    // Per-panel Ladder Sweep and Mirror Diagonal variants. Keep appended IDs stable.
     LadderSweepReverse,
     LadderSweepCenterOut,
     LadderSweepCenterIn,
@@ -192,7 +192,7 @@ enum class LedMotionPattern : uint8_t {
     MirrorDiagonalConverge,
     MirrorDiagonalDiverge,
     MirrorDiagonalParallel,
-    // Additional independent ping-pong trajectories.
+    // Additional mirrored diagonal motion variants.
     MirrorDiagonalReverse,
     MirrorDiagonalDouble,
     MirrorDiagonalDiamond,
