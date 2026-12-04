@@ -179,12 +179,12 @@ enum class LedMotionPattern : uint8_t {
     EqualizerBars,
     CellularPulse,
 
-    // Per-panel Ladder Sweep and Mirror Diagonal variants. Keep appended IDs stable.
+    // Replacement motion slots retain their original numeric IDs for saved-profile compatibility.
     LadderSweepReverse,
     LadderSweepCenterOut,
     LadderSweepCenterIn,
     LadderSweepDoubleRunner,
-    LadderSweepCascade,
+    GatlingGun,
     LadderSweepDiagonal,
     LadderSweepVertical,
     LadderSweepAlternating,
@@ -196,7 +196,7 @@ enum class LedMotionPattern : uint8_t {
     MirrorDiagonalReverse,
     MirrorDiagonalDouble,
     MirrorDiagonalDiamond,
-    MirrorDiagonalCascade
+    BulletBarrage
 };
 
 
