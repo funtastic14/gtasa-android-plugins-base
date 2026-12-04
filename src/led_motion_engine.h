@@ -46,7 +46,7 @@ inline LedMotionPattern ResolveMotionPattern(
         return effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::MirrorDiagonalCascade) + 1u;
+    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::BulletBarrage) + 1u;
     if (playback == MotionPlaybackMode::Sequential)
         return static_cast<LedMotionPattern>(step % count);
     if (playback == MotionPlaybackMode::Automatic) {
@@ -93,12 +93,12 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::CellularPulse,
             LedMotionPattern::LadderSweepReverse, LedMotionPattern::LadderSweepCenterOut,
             LedMotionPattern::LadderSweepCenterIn, LedMotionPattern::LadderSweepDoubleRunner,
-            LedMotionPattern::LadderSweepCascade, LedMotionPattern::LadderSweepDiagonal,
+            LedMotionPattern::GatlingGun, LedMotionPattern::LadderSweepDiagonal,
             LedMotionPattern::LadderSweepVertical, LedMotionPattern::LadderSweepAlternating,
             LedMotionPattern::MirrorDiagonalCross, LedMotionPattern::MirrorDiagonalConverge,
             LedMotionPattern::MirrorDiagonalDiverge, LedMotionPattern::MirrorDiagonalParallel,
             LedMotionPattern::MirrorDiagonalReverse, LedMotionPattern::MirrorDiagonalDouble,
-            LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::MirrorDiagonalCascade
+            LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::BulletBarrage
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -338,12 +338,11 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::MirrorDiagonalReverse:
     case LedMotionPattern::MirrorDiagonalDouble:
     case LedMotionPattern::MirrorDiagonalDiamond:
-    case LedMotionPattern::MirrorDiagonalCascade: {
+    case LedMotionPattern::BulletBarrage: {
         // Symmetric diagonal fronts are evaluated locally on each panel.
         const float mirroredX = std::fabs(x - 0.5f) * 2.0f;
         const float diagonalA = (mirroredX + y) * 0.5f;
         const float diagonalB = (mirroredX + (1.0f - y)) * 0.5f;
-        const float diagonalC = (x + y) * 0.5f;
         float coordinate = diagonalA;
         float localPhase = phase;
         float width = 0.22f;
@@ -371,10 +370,57 @@ inline float EvaluateMotionIntensity(
             return 0.025f + 0.975f * std::max(wa, wb);
         } else if (pattern == LedMotionPattern::MirrorDiagonalDiamond) {
             coordinate = (std::fabs(x - 0.5f) + std::fabs(y - 0.5f)) * 0.92f;
-        } else if (pattern == LedMotionPattern::MirrorDiagonalCascade) {
-            coordinate = diagonalC;
-            localPhase = fract(phase - std::floor(y * 4.0f) * 0.12f);
-        }
+        } else if (pattern == LedMotionPattern::BulletBarrage) {
+            // Mirrored projectiles fire from both outer edges and converge
+            // toward the center of the complete shared canvas.
+            const uint16_t laneCount = std::max<uint16_t>(1u,
+                std::min<uint16_t>(7u, rows));
+            const float thickness = std::max<float>(0.030f,
+                1.20f / static_cast<float>(std::max<uint16_t>(columns, rows)));
+            float barrage = 0.0f;
+            const auto bulletSegment = [&](float headX, float headY,
+                float originX, float originY) {
+                const float dx = headX - originX;
+                const float dy = headY - originY;
+                const float length = std::sqrt(dx * dx + dy * dy);
+                if (length <= 0.0001f) return 0.0f;
+                const float dirX = dx / length;
+                const float dirY = dy / length;
+                const float tailX = headX - dirX * 0.14f;
+                const float tailY = headY - dirY * 0.14f;
+                const float sx = headX - tailX;
+                const float sy = headY - tailY;
+                const float length2 = sx * sx + sy * sy;
+                const float px = x - tailX;
+                const float py = y - tailY;
+                const float t = std::max(0.0f, std::min(1.0f,
+                    (px * sx + py * sy) / std::max(0.0001f, length2)));
+                const float ex = x - (tailX + sx * t);
+                const float ey = y - (tailY + sy * t);
+                const float distance = std::sqrt(ex * ex + ey * ey);
+                const float streak = clamp01(1.0f - distance / thickness);
+                const float headDistance = std::sqrt(
+                    (x - headX) * (x - headX) + (y - headY) * (y - headY));
+                const float head = clamp01(1.0f - headDistance / (thickness * 1.8f));
+                return std::max(streak * 0.78f, head);
+            };
+            for (uint16_t lane = 0; lane < laneCount; ++lane) {
+                const float laneY = (static_cast<float>(lane) + 0.5f) /
+                    static_cast<float>(laneCount);
+                const float travel = fract(phase * 3.4f +
+                    static_cast<float>(lane) * 0.173f);
+                const float leftHeadX = 0.04f + travel * 0.46f;
+                const float leftHeadY = laneY + (0.5f - laneY) * travel;
+                const float rightOriginY = 1.0f - laneY;
+                const float rightHeadX = 0.96f - travel * 0.46f;
+                const float rightHeadY = rightOriginY +
+                    (0.5f - rightOriginY) * travel;
+                barrage = std::max(barrage,
+                    bulletSegment(leftHeadX, leftHeadY, 0.04f, laneY));
+                barrage = std::max(barrage,
+                    bulletSegment(rightHeadX, rightHeadY, 0.96f, rightOriginY));
+            }
+            return 0.018f + 0.982f * barrage;
         const float d = fract(localPhase - coordinate);
         return d < width ? 0.025f + 0.975f * (1.0f - d / width) : 0.025f;
     }
@@ -723,12 +769,41 @@ inline float EvaluateMotionIntensity(
             std::sin(wavePhase + lane * (PI2 / 3.0f));
         return 0.018f + 0.982f * shape * pulse;
     }
+    case LedMotionPattern::GatlingGun: {
+        // Rapid Gatling fire: staggered horizontal lanes emit bright bullet
+        // heads, short fading trails and a brief muzzle flash at the origin.
+        const uint16_t laneCount = std::max<uint16_t>(1u,
+            std::min<uint16_t>(7u, rows));
+        float firing = 0.0f;
+        for (uint16_t lane = 0; lane < laneCount; ++lane) {
+            const float laneY = (static_cast<float>(lane) + 0.5f) /
+                static_cast<float>(laneCount);
+            const float laneBand = clamp01(1.0f -
+                std::fabs(y - laneY) * static_cast<float>(laneCount) * 2.15f);
+            const float shot = fract(phase * 6.0f -
+                static_cast<float>(lane) * 0.19f);
+            const float headX = 0.07f + shot * 0.86f;
+            const float head = clamp01(1.0f -
+                std::fabs(x - headX) * std::max<float>(9.0f, columns * 1.25f));
+            const float behind = headX - x;
+            const float trail = behind >= 0.0f && behind < 0.19f
+                ? (1.0f - behind / 0.19f) * 0.72f : 0.0f;
+            const float muzzleFlash = shot < 0.075f
+                ? (1.0f - shot / 0.075f) *
+                    clamp01(1.0f - std::fabs(x - 0.055f) *
+                        std::max<float>(9.0f, columns * 1.4f))
+                : 0.0f;
+            firing = std::max(firing,
+                laneBand * std::max(std::max(head, trail), muzzleFlash));
+        }
+        return 0.018f + 0.982f * firing;
+    }
     case LedMotionPattern::LadderSweep:
     case LedMotionPattern::LadderSweepReverse:
     case LedMotionPattern::LadderSweepCenterOut:
     case LedMotionPattern::LadderSweepCenterIn:
     case LedMotionPattern::LadderSweepDoubleRunner:
-    case LedMotionPattern::LadderSweepCascade:
+    case LedMotionPattern::GatlingGun:
     case LedMotionPattern::LadderSweepDiagonal:
     case LedMotionPattern::LadderSweepVertical:
     case LedMotionPattern::LadderSweepAlternating: {
@@ -749,8 +824,6 @@ inline float EvaluateMotionIntensity(
         if (pattern == LedMotionPattern::LadderSweepReverse ||
             (pattern == LedMotionPattern::LadderSweep && (rung & 1u)))
             localPhase = 1.0f - phase;
-        if (pattern == LedMotionPattern::LadderSweepCascade)
-            localPhase = fract(phase - static_cast<float>(rung) * 0.13f);
         if (pattern == LedMotionPattern::LadderSweepAlternating && (rung & 1u))
             localPhase = 1.0f - phase;
         float headA = 0.10f + localPhase * 0.80f;
