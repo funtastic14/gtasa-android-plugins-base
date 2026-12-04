@@ -200,6 +200,10 @@ enum class LedMotionPattern : uint8_t {
     // New full-canvas patterns reuse the former advanced-motion numeric slots.
     DualCounterRotatingWindmills,
     CenterClashDispersion,
+    DoubleSegmentedFlutterWave,
+    TripleSegmentedFlutterWave,
+    FiveDragonsSequential,
+    FiveDragonsTeleport,
     RetiredAdvancedMotionSlot
 };
 
