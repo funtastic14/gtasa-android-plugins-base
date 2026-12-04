@@ -162,6 +162,34 @@ bool UsesGlobalRadialGeometry(LedMotionPattern pattern) {
     }
 }
 
+bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
+    switch (pattern) {
+    case LedMotionPattern::TetrisDrop:
+    case LedMotionPattern::EqualizerBars:
+    case LedMotionPattern::LadderSweep:
+    case LedMotionPattern::LadderSweepReverse:
+    case LedMotionPattern::LadderSweepCenterOut:
+    case LedMotionPattern::LadderSweepCenterIn:
+    case LedMotionPattern::LadderSweepDoubleRunner:
+    case LedMotionPattern::LadderSweepCascade:
+    case LedMotionPattern::LadderSweepDiagonal:
+    case LedMotionPattern::LadderSweepVertical:
+    case LedMotionPattern::LadderSweepAlternating:
+    case LedMotionPattern::MirroredDiagonal:
+    case LedMotionPattern::MirrorDiagonalCross:
+    case LedMotionPattern::MirrorDiagonalConverge:
+    case LedMotionPattern::MirrorDiagonalDiverge:
+    case LedMotionPattern::MirrorDiagonalParallel:
+    case LedMotionPattern::MirrorDiagonalReverse:
+    case LedMotionPattern::MirrorDiagonalDouble:
+    case LedMotionPattern::MirrorDiagonalDiamond:
+    case LedMotionPattern::MirrorDiagonalCascade:
+        return true;
+    default:
+        return false;
+    }
+}
+
 float EvaluatePanelMotion(
     const LedEffectConfig& effect,
     const StroboWavePanelConfig& panel,
@@ -176,16 +204,15 @@ float EvaluatePanelMotion(
     // A global-geometry main pattern is authoritative: panel overrides are
     // suspended for that cycle so one spiral/radial front cannot tear at seams.
     const bool mainPatternUsesGlobalGeometry =
-        coordinated && UsesGlobalRadialGeometry(frame.pattern);
+        coordinated && (UsesGlobalRadialGeometry(frame.pattern) ||
+                        UsesSharedCanvasMotion(frame.pattern));
     const bool inheritMainPattern = unified || mainPatternUsesGlobalGeometry ||
         (coordinated && !panel.useCustomMotionPattern);
     const LedMotionPattern selectedPattern = inheritMainPattern
         ? frame.pattern : panel.motionPattern;
     const bool globalRadial = coordinated &&
         UsesGlobalRadialGeometry(selectedPattern);
-    const bool wholeCanvasPattern =
-        selectedPattern == LedMotionPattern::TetrisDrop ||
-        selectedPattern == LedMotionPattern::EqualizerBars;
+    const bool wholeCanvasPattern = UsesSharedCanvasMotion(selectedPattern);
     const bool useGlobalCoordinates = unified || globalRadial || wholeCanvasPattern;
 
     const uint32_t panelStride = static_cast<uint32_t>(effect.stroboPanelRows) +
