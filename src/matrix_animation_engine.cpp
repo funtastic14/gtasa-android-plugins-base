@@ -183,6 +183,12 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::MirrorDiagonalConverge:
     case LedMotionPattern::MirrorDiagonalDiverge:
     case LedMotionPattern::SegmentedFlutterWave:
+    case LedMotionPattern::DoubleSegmentedFlutterWave:
+    case LedMotionPattern::TripleSegmentedFlutterWave:
+    case LedMotionPattern::FiveDragonsSequential:
+    case LedMotionPattern::FiveDragonsTeleport:
+    case LedMotionPattern::PanelSegmentedFlutterWave:
+    case LedMotionPattern::PairedPanelSegmentedFlutterWave:
     case LedMotionPattern::MirrorDiagonalReverse:
     case LedMotionPattern::MirrorDiagonalDouble:
     case LedMotionPattern::MirrorDiagonalDiamond:
