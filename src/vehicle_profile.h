@@ -209,6 +209,8 @@ enum class LedMotionPattern : uint8_t {
     PairedPanelSegmentedFlutterWaveV2,
     PairedPanelSegmentedFlutterWaveV3,
     PairedPanelSegmentedFlutterWaveV4,
+    BoxCrossfire,
+    BoxSplitBurst,
     RetiredAdvancedMotionSlot
 };
 
