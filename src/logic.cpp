@@ -1330,7 +1330,6 @@ static void RenderEditor() {
         }
     }
 
-    bool usesSharedCanvasMotionPattern = false;
     if (effect.type != VLS::LedEffectType::StroboEyes &&
         effect.type != VLS::LedEffectType::RunningText) {
         static const char* motionNames[] = {
@@ -1379,38 +1378,6 @@ static void RenderEditor() {
                 motionIndex = 0;
             effect.motionPattern = static_cast<VLS::LedMotionPattern>(motionIndex);
             changed = true;
-        }
-        switch (effect.motionPattern) {
-        case VLS::LedMotionPattern::LadderSweepPulse:
-        case VLS::LedMotionPattern::LadderSweep:
-        case VLS::LedMotionPattern::LadderSweepReverse:
-        case VLS::LedMotionPattern::LadderSweepCenterOut:
-        case VLS::LedMotionPattern::LadderSweepCenterIn:
-        case VLS::LedMotionPattern::LadderSweepDoubleRunner:
-        case VLS::LedMotionPattern::LadderSweepDiagonal:
-        case VLS::LedMotionPattern::LadderSweepVertical:
-        case VLS::LedMotionPattern::LadderSweepAlternating:
-        case VLS::LedMotionPattern::MirroredDiagonal:
-        case VLS::LedMotionPattern::MirrorDiagonalCross:
-        case VLS::LedMotionPattern::MirrorDiagonalConverge:
-        case VLS::LedMotionPattern::MirrorDiagonalDiverge:
-        case VLS::LedMotionPattern::SegmentedFlutterWave:
-        case VLS::LedMotionPattern::MirrorDiagonalReverse:
-        case VLS::LedMotionPattern::MirrorDiagonalDouble:
-        case VLS::LedMotionPattern::MirrorDiagonalDiamond:
-        case VLS::LedMotionPattern::BulletBarrage:
-        case VLS::LedMotionPattern::DualCounterRotatingWindmills:
-        case VLS::LedMotionPattern::CenterClashDispersion:
-        case VLS::LedMotionPattern::DoubleSegmentedFlutterWave:
-        case VLS::LedMotionPattern::TripleSegmentedFlutterWave:
-        case VLS::LedMotionPattern::FiveDragonsSequential:
-        case VLS::LedMotionPattern::FiveDragonsTeleport:
-        case VLS::LedMotionPattern::PanelSegmentedFlutterWave:
-        case VLS::LedMotionPattern::PairedPanelSegmentedFlutterWave:
-            usesSharedCanvasMotionPattern = true;
-            break;
-        default:
-            break;
         }
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
