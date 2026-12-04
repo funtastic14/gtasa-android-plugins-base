@@ -1398,6 +1398,7 @@ static void RenderEditor() {
         case VLS::LedMotionPattern::BulletBarrage:
         case VLS::LedMotionPattern::ReactorHelixStorm:
         case VLS::LedMotionPattern::PhotonTempest:
+        case VLS::LedMotionPattern::GatlingConvergeScatter:
             usesSharedCanvasMotionPattern = true;
             break;
         default:
@@ -1473,11 +1474,9 @@ static void RenderEditor() {
             static const char* compositionNames[] = {
                 "Unified Geometry", "Coordinated Motion", "Independent Motion"
             };
-            // Gatling Gun is deliberately a local per-panel effect. If the
-            // user switches from a Shared Canvas pattern, leave Unified
-            // Geometry so every panel evaluates its own local coordinates.
-            if ((effect.motionPattern == VLS::LedMotionPattern::GatlingGun ||
-                 effect.motionPattern == VLS::LedMotionPattern::GatlingConvergeScatter) &&
+            // Ordinary Gatling Gun is a local per-panel effect. Advanced
+            // Gatling Converge & Scatter is classified above as Shared Canvas.
+            if (effect.motionPattern == VLS::LedMotionPattern::GatlingGun &&
                 effect.stroboCompositionMode == VLS::PanelMotionCompositionMode::UnifiedGeometry) {
                 effect.stroboCompositionMode = VLS::PanelMotionCompositionMode::CoordinatedMotion;
                 changed = true;
@@ -1489,7 +1488,7 @@ static void RenderEditor() {
             }
             if (usesSharedCanvasMotionPattern) {
                 ImGui::Text("Panel Motion Composition: Unified Geometry (required)");
-                ImGui::TextWrapped("This Ladder Sweep / Mirror Diagonal pattern requires one shared coordinate field across all panels. Per-panel overrides and phase offsets are bypassed.");
+                ImGui::TextWrapped("This Shared Canvas pattern uses one continuous coordinate field across all selected panels. Per-panel overrides and phase offsets are bypassed.");
             } else {
                 int compositionMode = static_cast<int>(effect.stroboCompositionMode);
                 if (ImGui::Combo("Panel Motion Composition", &compositionMode,
