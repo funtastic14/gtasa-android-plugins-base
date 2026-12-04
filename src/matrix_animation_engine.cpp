@@ -168,6 +168,22 @@ bool UsesGlobalRadialGeometry(LedMotionPattern pattern) {
     }
 }
 
+static bool UsesPanelLocalGeometry(LedMotionPattern pattern) {
+    switch (pattern) {
+    case LedMotionPattern::Checkerboard:
+    case LedMotionPattern::ArrowLeft:
+    case LedMotionPattern::ArrowRight:
+    case LedMotionPattern::ArrowUp:
+    case LedMotionPattern::ArrowDown:
+    case LedMotionPattern::OpposingArrows:
+    case LedMotionPattern::BoxCrossfire:
+    case LedMotionPattern::BoxSplitBurst:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     switch (pattern) {
     case LedMotionPattern::TetrisDrop:
@@ -231,7 +247,8 @@ float EvaluatePanelMotion(
     const bool globalRadial = coordinated &&
         UsesGlobalRadialGeometry(selectedPattern);
     const bool wholeCanvasPattern = UsesSharedCanvasMotion(selectedPattern);
-    const bool useGlobalCoordinates = unified || globalRadial || wholeCanvasPattern;
+    const bool useGlobalCoordinates = !UsesPanelLocalGeometry(selectedPattern) &&
+        (unified || globalRadial || wholeCanvasPattern);
 
     const uint32_t panelStride = static_cast<uint32_t>(effect.stroboPanelRows) +
         effect.stroboPanelGapRows;
