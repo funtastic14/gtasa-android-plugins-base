@@ -171,7 +171,6 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::LadderSweepCenterOut:
     case LedMotionPattern::LadderSweepCenterIn:
     case LedMotionPattern::LadderSweepDoubleRunner:
-    case LedMotionPattern::GatlingGun:
     case LedMotionPattern::LadderSweepDiagonal:
     case LedMotionPattern::LadderSweepVertical:
     case LedMotionPattern::LadderSweepAlternating:

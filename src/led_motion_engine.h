@@ -371,56 +371,43 @@ inline float EvaluateMotionIntensity(
         } else if (pattern == LedMotionPattern::MirrorDiagonalDiamond) {
             coordinate = (std::fabs(x - 0.5f) + std::fabs(y - 0.5f)) * 0.92f;
         } else if (pattern == LedMotionPattern::BulletBarrage) {
-            // Mirrored projectiles fire from both outer edges and converge
-            // toward the center of the complete shared canvas.
-            const uint16_t laneCount = std::max<uint16_t>(1u,
-                std::min<uint16_t>(7u, rows));
-            const float thickness = std::max<float>(0.030f,
-                1.20f / static_cast<float>(std::max<uint16_t>(columns, rows)));
-            float barrage = 0.0f;
-            const auto bulletSegment = [&](float headX, float headY,
-                float originX, float originY) {
-                const float dx = headX - originX;
-                const float dy = headY - originY;
-                const float length = std::sqrt(dx * dx + dy * dy);
-                if (length <= 0.0001f) return 0.0f;
-                const float dirX = dx / length;
-                const float dirY = dy / length;
-                const float tailX = headX - dirX * 0.14f;
-                const float tailY = headY - dirY * 0.14f;
-                const float sx = headX - tailX;
-                const float sy = headY - tailY;
-                const float length2 = sx * sx + sy * sy;
-                const float px = x - tailX;
-                const float py = y - tailY;
-                const float t = std::max(0.0f, std::min(1.0f,
-                    (px * sx + py * sy) / std::max(0.0001f, length2)));
-                const float ex = x - (tailX + sx * t);
-                const float ey = y - (tailY + sy * t);
-                const float distance = std::sqrt(ex * ex + ey * ey);
-                const float streak = clamp01(1.0f - distance / thickness);
+            // Slow, full-field rotating barrage: two luminous spiral tracks
+            // sweep from the center to the outer edges while paired projectile
+            // heads orbit around the complete panel stack.
+            constexpr float TWO_PI = 6.28318530717958647692f;
+            const float rotation = phase * 0.28f;
+            const float angle = std::atan2(dy, dx);
+            const float angle01 = fract(angle / TWO_PI + 0.5f);
+            const float spiralA = fract(angle01 - rotation + radius * 1.12f);
+            const float spiralB = fract(spiralA + 0.5f);
+            const float distanceA = std::min(spiralA, 1.0f - spiralA);
+            const float distanceB = std::min(spiralB, 1.0f - spiralB);
+            const float width = std::max<float>(0.035f,
+                0.95f / static_cast<float>(std::max<uint16_t>(columns, rows)));
+            const float trailA = clamp01(1.0f - distanceA / width);
+            const float trailB = clamp01(1.0f - distanceB / width);
+            const float trail = std::max(trailA, trailB) * 0.66f;
+
+            // Projectile heads orbit slowly while their radius breathes
+            // across the field, preventing a center-only circular effect.
+            const float headRadius = 0.10f + 0.84f *
+                (0.5f + 0.5f * std::sin(phase * TWO_PI * 0.12f));
+            const float headAngleA = rotation * TWO_PI;
+            const float headAngleB = headAngleA + 3.14159265358979323846f;
+            const auto projectileHead = [&](float headAngle) {
+                const float hx = std::cos(headAngle) * headRadius;
+                const float hy = std::sin(headAngle) * headRadius;
                 const float headDistance = std::sqrt(
-                    (x - headX) * (x - headX) + (y - headY) * (y - headY));
-                const float head = clamp01(1.0f - headDistance / (thickness * 1.8f));
-                return std::max(streak * 0.78f, head);
+                    (dx - hx) * (dx - hx) + (dy - hy) * (dy - hy));
+                return clamp01(1.0f - headDistance /
+                    std::max<float>(0.055f, width * 2.2f));
             };
-            for (uint16_t lane = 0; lane < laneCount; ++lane) {
-                const float laneY = (static_cast<float>(lane) + 0.5f) /
-                    static_cast<float>(laneCount);
-                const float travel = fract(phase * 3.4f +
-                    static_cast<float>(lane) * 0.173f);
-                const float leftHeadX = 0.04f + travel * 0.46f;
-                const float leftHeadY = laneY + (0.5f - laneY) * travel;
-                const float rightOriginY = 1.0f - laneY;
-                const float rightHeadX = 0.96f - travel * 0.46f;
-                const float rightHeadY = rightOriginY +
-                    (0.5f - rightOriginY) * travel;
-                barrage = std::max(barrage,
-                    bulletSegment(leftHeadX, leftHeadY, 0.04f, laneY));
-                barrage = std::max(barrage,
-                    bulletSegment(rightHeadX, rightHeadY, 0.96f, rightOriginY));
-            }
-            return 0.018f + 0.982f * barrage;
+            const float heads = std::max(
+                projectileHead(headAngleA), projectileHead(headAngleB));
+            const float rotatingCore = clamp01(1.0f -
+                std::fabs(radius - (0.10f + 0.78f * rotation)) * 7.0f);
+            return 0.018f + 0.982f *
+                std::max(std::max(trail, heads), rotatingCore * 0.48f);
         }
         const float d = fract(localPhase - coordinate);
         return d < width ? 0.025f + 0.975f * (1.0f - d / width) : 0.025f;
