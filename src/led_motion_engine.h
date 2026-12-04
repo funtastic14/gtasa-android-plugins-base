@@ -46,7 +46,7 @@ inline LedMotionPattern ResolveMotionPattern(
         return effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::BulletBarrage) + 1u;
+    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::GatlingConvergeScatter) + 1u;
     if (playback == MotionPlaybackMode::Sequential)
         return static_cast<LedMotionPattern>(step % count);
     if (playback == MotionPlaybackMode::Automatic) {
@@ -98,7 +98,9 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::MirrorDiagonalCross, LedMotionPattern::MirrorDiagonalConverge,
             LedMotionPattern::MirrorDiagonalDiverge, LedMotionPattern::MirrorDiagonalParallel,
             LedMotionPattern::MirrorDiagonalReverse, LedMotionPattern::MirrorDiagonalDouble,
-            LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::BulletBarrage
+            LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::BulletBarrage,
+            LedMotionPattern::ReactorHelixStorm, LedMotionPattern::PhotonTempest,
+            LedMotionPattern::GatlingConvergeScatter
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -412,6 +414,157 @@ inline float EvaluateMotionIntensity(
         }
         const float d = fract(localPhase - coordinate);
         return d < width ? 0.025f + 0.975f * (1.0f - d / width) : 0.025f;
+    }
+    case LedMotionPattern::ReactorHelixStorm: {
+        // Composite field: counter-rotating helices, an expanding reactor ring,
+        // a breathing core and sparse radial sparks, all in one canvas pass.
+        constexpr float TWO_PI = 6.28318530717958647692f;
+        const float angle = std::atan2(dy, dx);
+        const float angle01 = angle / TWO_PI;
+        const float rotation = elapsedCycles * 0.115f;
+        const float helixA = std::sin((angle01 + radius * 2.15f - rotation) * TWO_PI);
+        const float helixB = std::sin((angle01 - radius * 2.15f + rotation + 0.5f) * TWO_PI);
+        const float helix = std::max(
+            clamp01(1.0f - std::fabs(helixA) * 8.0f),
+            clamp01(1.0f - std::fabs(helixB) * 8.0f));
+        const float ringRadius = 0.12f + 0.72f *
+            (0.5f + 0.5f * std::sin(wavePhase * 0.55f));
+        const float ring = clamp01(1.0f -
+            std::fabs(radius - ringRadius) * 18.0f);
+        const float innerRing = clamp01(1.0f -
+            std::fabs(radius - (0.28f + 0.12f *
+                std::sin(wavePhase * 0.8f))) * 13.0f);
+        const float core = clamp01(1.0f -
+            radius * (7.0f + 2.0f * std::sin(wavePhase)));
+        const float sparkAngle = std::atan2(dy, dx) * 8.0f -
+            elapsedCycles * TWO_PI * 0.19f;
+        const float sparkRay = clamp01(1.0f -
+            std::fabs(std::sin(sparkAngle)) * 18.0f);
+        const float sparks = sparkRay *
+            (0.5f + 0.5f * std::sin(radius * 42.0f - wavePhase * 1.7f));
+        return 0.018f + 0.982f * std::max(
+            std::max(helix * 0.92f, ring),
+            std::max(innerRing * 0.72f, std::max(core, sparks * 0.48f)));
+    }
+    case LedMotionPattern::PhotonTempest: {
+        // Four crossing photon paths with moving heads, fading trails and
+        // a short central impact flash. No particle allocation is required.
+        const float travel = phase;
+        const float width = std::max<float>(0.045f,
+            1.0f / static_cast<float>(std::max<uint16_t>(columns, rows)));
+        const auto headAt = [&](float sx, float sy, float ex, float ey, float t) {
+            const float px = sx + (ex - sx) * t;
+            const float py = sy + (ey - sy) * t;
+            const float ddx = x - px, ddy = y - py;
+            return clamp01(1.0f - std::sqrt(ddx * ddx + ddy * ddy) / (width * 1.8f));
+        };
+        const auto trailAt = [&](float sx, float sy, float ex, float ey, float t) {
+            const float startT = std::max(0.0f, t - 0.26f);
+            const float ax = sx + (ex - sx) * startT;
+            const float ay = sy + (ey - sy) * startT;
+            const float bx = sx + (ex - sx) * t;
+            const float by = sy + (ey - sy) * t;
+            const float vx = bx - ax, vy = by - ay;
+            const float wx = x - ax, wy = y - ay;
+            const float len2 = vx * vx + vy * vy;
+            const float q = len2 > 0.0001f
+                ? clamp01((wx * vx + wy * vy) / len2) : 0.0f;
+            const float exd = x - (ax + vx * q);
+            const float eyd = y - (ay + vy * q);
+            return clamp01(1.0f - std::sqrt(exd * exd + eyd * eyd) /
+                (width * 1.25f)) * (0.35f + 0.65f * q);
+        };
+        const float tA = travel;
+        const float tB = fract(travel + 0.5f);
+        float projectiles = 0.0f;
+        const float starts[4][2] = {
+            {0.02f, 0.05f}, {0.98f, 0.95f},
+            {0.02f, 0.95f}, {0.98f, 0.05f}
+        };
+        const float ends[4][2] = {
+            {0.98f, 0.95f}, {0.02f, 0.05f},
+            {0.98f, 0.05f}, {0.02f, 0.95f}
+        };
+        for (int i = 0; i < 4; ++i) {
+            const float t = (i & 1) ? tB : tA;
+            projectiles = std::max(projectiles,
+                std::max(headAt(starts[i][0], starts[i][1], ends[i][0], ends[i][1], t),
+                         trailAt(starts[i][0], starts[i][1], ends[i][0], ends[i][1], t)));
+        }
+        const float impact = clamp01(1.0f -
+            std::fabs(phase - 0.5f) * 8.0f) *
+            clamp01(1.0f - radius * 4.5f);
+        const float vortex = clamp01(1.0f -
+            std::fabs(std::sin(std::atan2(dy, dx) * 2.0f -
+                elapsedCycles * 0.8f + radius * 9.0f)) * 11.0f) *
+            (0.25f + 0.75f * (1.0f - radius));
+        return 0.018f + 0.982f *
+            std::max(projectiles, std::max(impact, vortex * 0.38f));
+    }
+    case LedMotionPattern::GatlingConvergeScatter: {
+        // Per-panel sequence: paired curved feeds converge, split horizontally,
+        // then burst along four chevron arms (< and >) before repeating.
+        const float centerX = 0.5f, centerY = 0.5f;
+        const float width = std::max<float>(0.055f,
+            1.15f / static_cast<float>(std::max<uint16_t>(columns, rows)));
+        const auto pointGlow = [&](float px, float py) {
+            const float qx = x - px, qy = y - py;
+            return clamp01(1.0f - std::sqrt(qx * qx + qy * qy) /
+                (width * 1.8f));
+        };
+        const auto segmentGlow = [&](float ax, float ay, float bx, float by) {
+            const float vx = bx - ax, vy = by - ay;
+            const float wx = x - ax, wy = y - ay;
+            const float len2 = vx * vx + vy * vy;
+            const float t = len2 > 0.0001f
+                ? clamp01((wx * vx + wy * vy) / len2) : 0.0f;
+            const float qx = x - (ax + vx * t);
+            const float qy = y - (ay + vy * t);
+            return clamp01(1.0f - std::sqrt(qx * qx + qy * qy) / width);
+        };
+        float firing = 0.0f;
+        if (phase < 0.38f) {
+            const float t = phase / 0.38f;
+            for (int side = 0; side < 2; ++side) {
+                const float angle = t * 6.28318530718f + (side ? 3.14159265f : 0.0f);
+                const float previousT = std::max(0.0f, t - 0.22f);
+                const float previousAngle = previousT * 6.28318530718f +
+                    (side ? 3.14159265f : 0.0f);
+                const float r = 0.66f * (1.0f - t);
+                const float oldR = 0.66f * (1.0f - previousT);
+                const float px = centerX + std::cos(angle) * r;
+                const float py = centerY + std::sin(angle) * r * 0.78f;
+                const float ox = centerX + std::cos(previousAngle) * oldR;
+                const float oy = centerY + std::sin(previousAngle) * oldR * 0.78f;
+                firing = std::max(firing,
+                    std::max(pointGlow(px, py), segmentGlow(ox, oy, px, py) * 0.72f));
+            }
+            firing = std::max(firing, pointGlow(centerX, centerY) * t);
+        } else if (phase < 0.60f) {
+            const float t = (phase - 0.38f) / 0.22f;
+            const float reach = 0.48f * t;
+            for (int side = 0; side < 2; ++side) {
+                const float sign = side ? 1.0f : -1.0f;
+                const float px = centerX + sign * reach;
+                firing = std::max(firing,
+                    std::max(pointGlow(px, centerY),
+                        segmentGlow(centerX, centerY, px, centerY) * 0.82f));
+            }
+            firing = std::max(firing, pointGlow(centerX, centerY) * (1.0f - t));
+        } else {
+            const float t = (phase - 0.60f) / 0.40f;
+            const float reach = 0.04f + 0.67f * t;
+            const float frontX = centerX + reach * 0.62f;
+            const float frontY = centerY + reach * 0.78f;
+            const float leftX = centerX - reach * 0.62f;
+            const float armA = segmentGlow(centerX, centerY, frontX, frontY);
+            const float armB = segmentGlow(centerX, centerY + 0.02f, frontX, centerY - frontY + 1.0f);
+            const float armC = segmentGlow(centerX, centerY, leftX, frontY);
+            const float armD = segmentGlow(centerX, centerY + 0.02f, leftX, centerY - frontY + 1.0f);
+            firing = std::max(std::max(armA, armB), std::max(armC, armD));
+            firing = std::max(firing, pointGlow(centerX, centerY) * (1.0f - t));
+        }
+        return 0.018f + 0.982f * firing;
     }
     case LedMotionPattern::DoubleRebound: {
         const float triangle = phase < 0.25f ? phase * 4.0f :
