@@ -164,7 +164,8 @@ inline float EvaluateMotionIntensity(
     uint16_t columns,
     uint16_t rows,
     float aspectScaleX = 1.0f,
-    float aspectScaleY = 1.0f
+    float aspectScaleY = 1.0f,
+    float elapsedCycles = 0.0f
 ) {
     constexpr float PI2 = 6.28318530717958647692f;
     const float wavePhase = PI2 * phase;
@@ -375,7 +376,7 @@ inline float EvaluateMotionIntensity(
             // sweep from the center to the outer edges while paired projectile
             // heads orbit around the complete panel stack.
             constexpr float TWO_PI = 6.28318530717958647692f;
-            const float rotation = phase * 0.28f;
+            const float rotation = fract(elapsedCycles * 0.28f);
             const float angle = std::atan2(dy, dx);
             const float angle01 = fract(angle / TWO_PI + 0.5f);
             const float spiralA = fract(angle01 - rotation + radius * 1.12f);
@@ -391,7 +392,7 @@ inline float EvaluateMotionIntensity(
             // Projectile heads orbit slowly while their radius breathes
             // across the field, preventing a center-only circular effect.
             const float headRadius = 0.10f + 0.84f *
-                (0.5f + 0.5f * std::sin(phase * TWO_PI * 0.12f));
+                (0.5f + 0.5f * std::sin(elapsedCycles * TWO_PI * 0.12f));
             const float headAngleA = rotation * TWO_PI;
             const float headAngleB = headAngleA + 3.14159265358979323846f;
             const auto projectileHead = [&](float headAngle) {

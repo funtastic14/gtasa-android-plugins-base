@@ -282,9 +282,11 @@ float EvaluatePanelMotion(
     // directional / independent motion may use a panel-specific offset.
     const float phase = Wrap01(frame.phase +
         (useGlobalCoordinates ? 0.0f : panel.phaseOffset));
+    const float elapsedCycles = static_cast<float>(frame.timeMs) *
+        effect.speed / 1800.0f;
     const float nextIntensity = EvaluateMotionIntensity(
         selectedPattern, x, y, phase, sampleColumn, sampleRow,
-        sampleColumns, sampleRows, aspectX, aspectY
+        sampleColumns, sampleRows, aspectX, aspectY, elapsedCycles
     );
 
     if (inheritMainPattern && frame.transitionProgress < 0.9999f) {
@@ -298,7 +300,8 @@ float EvaluatePanelMotion(
             UsesGlobalRadialGeometry(frame.previousPattern)
                 ? static_cast<float>(safeTotalRows) /
                     static_cast<float>(std::max<uint16_t>(totalColumns, safeTotalRows))
-                : 1.0f
+                : 1.0f,
+            elapsedCycles
         );
         const float transitionCoverage = TransitionEngine::EvaluateIncoming(
             EffectTransitionMode::Wipe,

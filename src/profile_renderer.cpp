@@ -1670,7 +1670,9 @@ static bool RenderEffect(
             intensity *= EvaluateMotionIntensity(
                 motionFrame.pattern, nx, ny, phase01,
                 logicalColumn, logicalRow,
-                logicalColumns, logicalRows
+                logicalColumns, logicalRows,
+                1.0f, 1.0f,
+                static_cast<float>(motionFrame.timeMs) * effect.speed / 1800.0f
             );
         }
 
