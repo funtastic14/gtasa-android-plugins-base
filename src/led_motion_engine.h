@@ -553,14 +553,17 @@ inline float EvaluateMotionIntensity(
             firing = std::max(firing, pointGlow(centerX, centerY) * (1.0f - t));
         } else {
             const float t = (phase - 0.60f) / 0.40f;
-            const float reach = 0.04f + 0.67f * t;
-            const float frontX = centerX + reach * 0.62f;
-            const float frontY = centerY + reach * 0.78f;
-            const float leftX = centerX - reach * 0.62f;
-            const float armA = segmentGlow(centerX, centerY, frontX, frontY);
-            const float armB = segmentGlow(centerX, centerY + 0.02f, frontX, centerY - frontY + 1.0f);
-            const float armC = segmentGlow(centerX, centerY, leftX, frontY);
-            const float armD = segmentGlow(centerX, centerY + 0.02f, leftX, centerY - frontY + 1.0f);
+            // Expand two mirrored chevrons from the center into a clear < > silhouette.
+            const float leftTip = centerX - 0.42f * t;
+            const float rightTip = centerX + 0.42f * t;
+            const float leftShoulder = centerX - 0.10f * t;
+            const float rightShoulder = centerX + 0.10f * t;
+            const float upperY = centerY - 0.30f * t;
+            const float lowerY = centerY + 0.30f * t;
+            const float armA = segmentGlow(leftShoulder, upperY, leftTip, centerY);
+            const float armB = segmentGlow(leftTip, centerY, leftShoulder, lowerY);
+            const float armC = segmentGlow(rightShoulder, upperY, rightTip, centerY);
+            const float armD = segmentGlow(rightTip, centerY, rightShoulder, lowerY);
             firing = std::max(std::max(armA, armB), std::max(armC, armD));
             firing = std::max(firing, pointGlow(centerX, centerY) * (1.0f - t));
         }
