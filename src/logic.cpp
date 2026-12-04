@@ -1373,7 +1373,7 @@ static void RenderEditor() {
             "Paired Flutter V2 - Center Gap",
             "Paired Flutter V3 - Traveling Center LED",
             "Paired Flutter V4 - Quad Pair (12 / 20 / 28)",
-            "Box Crossfire", "Box Split Burst"
+            "Reserved", "Box Crossfire", "Box Split Burst"
         };
         static std::vector<const char*> visibleMotionNames;
         static std::vector<VLS::LedMotionPattern> visibleMotionPatterns;
@@ -1385,7 +1385,8 @@ static void RenderEditor() {
                     candidate == VLS::LedMotionPattern::AlternateRows ||
                     candidate == VLS::LedMotionPattern::AlternateColumns ||
                     candidate == VLS::LedMotionPattern::TriangleConverge ||
-                    candidate == VLS::LedMotionPattern::MultiAxisCenterBurst)
+                    candidate == VLS::LedMotionPattern::MultiAxisCenterBurst ||
+                    candidate == VLS::LedMotionPattern::RetiredAdvancedMotionSlot)
                     continue;
                 visibleMotionNames.push_back(motionNames[i]);
                 visibleMotionPatterns.push_back(candidate);
@@ -1408,7 +1409,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
-        ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges; Triangle Converge sends three luminous points to meet at center.");
+        ImGui::TextWrapped("Orbiting Beacons sends three light points around a ring; Prism Pulse expands layered diamond facets; Comet Orbit moves one comet with a curved tail. Curved Sweep bends its travelling front; Square / Circle Expand and Collapse move frames between center and edges.");
         ImGui::TextWrapped("Ladder Sweep, Mirror Diagonal variants and the three new full-canvas patterns use Shared Canvas coordinates. Their motion continues across the complete panel stack instead of restarting in each panel.");
         ImGui::TextWrapped("Gatling Gun remains a per-panel effect. Bullet Barrage is a separate slow rotating spiral across Shared Canvas.");
         ImGui::TextWrapped("Segmented Flutter Wave v1 is the approved single serpentine sweep. Double and Triple add two or three undulating passes. Panel Flutter Wave creates one coordinated wave per selected panel; Paired Panel Flutter mirrors two waves left/right. Paired V2 adds a clear center gap; V3 sends a circular LED beacon vertically through that gap; V4 creates two wave lanes on each side (12 / 20 / 28 total for 3 / 5 / 7 panels). All paired variants follow the selected panel count on Shared Canvas. Five Dragons patterns retain their staggered paired-lane behavior.");
