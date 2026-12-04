@@ -2625,15 +2625,19 @@ bool MatrixAnimationEngine::EvaluatePixel(
             ? static_cast<uint16_t>(canvasColumn) : column;
         const uint16_t sampleRow = matrix.canvasEnabled
             ? static_cast<uint16_t>(canvasRow) : row;
+        const float elapsedCycles = static_cast<float>(localMotionFrame.timeMs) *
+            effect.speed / 1800.0f;
         const float nextIntensity = EvaluateMotionIntensity(
             activePattern, motionX, motionY, phase,
-            sampleColumn, sampleRow, canvasColumns, canvasRows
+            sampleColumn, sampleRow, canvasColumns, canvasRows,
+            1.0f, 1.0f, elapsedCycles
         );
         if (effect.type != LedEffectType::RunningText &&
             localMotionFrame.transitionProgress < 0.9999f) {
             const float previousIntensity = EvaluateMotionIntensity(
                 localMotionFrame.previousPattern, motionX, motionY, phase,
-                sampleColumn, sampleRow, canvasColumns, canvasRows
+                sampleColumn, sampleRow, canvasColumns, canvasRows,
+                1.0f, 1.0f, elapsedCycles
             );
             // Apply the shared spatial transition engine to every automatic,
             // sequential and random motion-pattern change. The transition is
