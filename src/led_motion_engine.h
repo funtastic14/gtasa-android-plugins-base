@@ -214,6 +214,7 @@ inline MotionFrameState BuildMotionFrameState(
     state.intervalMs = intervalMs < 500u ? 500u : intervalMs;
     state.cycleIndex = timeMs / state.intervalMs;
     state.phase = GetMotionPhase(timeMs, effect.speed);
+    state.elapsedCycles = static_cast<float>(timeMs) * effect.speed / 1800.0f;
     state.pattern = ResolveMotionPattern(effect, timeMs, playback, state.intervalMs);
     state.previousPattern = state.pattern;
     state.transitionProgress = 1.0f;
