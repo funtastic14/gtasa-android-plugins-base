@@ -1373,7 +1373,11 @@ static void RenderEditor() {
             "Paired Flutter V2 - Center Gap",
             "Paired Flutter V3 - Traveling Center LED",
             "Paired Flutter V4 - Quad Pair (12 / 20 / 28)",
-            "Reserved", "Box Crossfire", "Box Split Burst"
+            "Reserved", "Box Crossfire", "Box Split Burst",
+            "Chevron Double Runner", "Chevron Triple Runner",
+            "Chevron Double Opposing Pair", "Chevron Triple Opposing Pair",
+            "Chevron Fade Trail", "Chevron Delayed Cascade",
+            "Chevron Teleport Burst", "Chevron Spiral Vortex"
         };
         static std::vector<const char*> visibleMotionNames;
         static std::vector<VLS::LedMotionPattern> visibleMotionPatterns;
@@ -1406,6 +1410,7 @@ static void RenderEditor() {
             effect.motionPattern = visibleMotionPatterns[static_cast<size_t>(motionIndex)];
             changed = true;
         }
+        ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel; Teleport Burst and Spiral Vortex use the complete Shared Canvas.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
         ImGui::TextWrapped("Laser Write draws a moving beam with a fading trace. Laser Weld adds a hot core and spark-like trail. Color Style controls the beam palette.");
@@ -1581,6 +1586,18 @@ static void RenderEditor() {
                     panelMotionPatterns.push_back(VLS::LedMotionPattern::BoxCrossfire);
                     panelMotionNames.push_back("Box Split Burst");
                     panelMotionPatterns.push_back(VLS::LedMotionPattern::BoxSplitBurst);
+                    panelMotionNames.push_back("Chevron Double Runner");
+                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronDoubleRunner);
+                    panelMotionNames.push_back("Chevron Triple Runner");
+                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronTripleRunner);
+                    panelMotionNames.push_back("Chevron Double Opposing Pair");
+                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronDoubleOpposingPair);
+                    panelMotionNames.push_back("Chevron Triple Opposing Pair");
+                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronTripleOpposingPair);
+                    panelMotionNames.push_back("Chevron Fade Trail");
+                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronFadeTrail);
+                    panelMotionNames.push_back("Chevron Delayed Cascade");
+                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronDelayedCascade);
                 }
                 int panelMotion = 0;
                 for (size_t i = 0; i < panelMotionPatterns.size(); ++i) {
