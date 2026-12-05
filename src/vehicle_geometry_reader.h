@@ -111,6 +111,8 @@ struct AtomicMesh {
     uintptr_t frameIdentity = 0;
     // Numeric identity only; the RenderWare geometry is always re-resolved.
     uintptr_t geometryIdentity = 0;
+    // Set once during dedicated-node extraction; avoids a per-frame node-list search.
+    bool isDedicatedRgb = false;
 
     RwFrame* frame = nullptr;
 
