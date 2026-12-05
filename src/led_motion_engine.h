@@ -1093,7 +1093,7 @@ inline float EvaluateMotionIntensity(
                     py = panelCenterY + (0.5f - panelCenterY) * smooth;
                 }
             };
-            const float headT = returning ? 1.0f - travel : travel;
+            const float headT = travel;
             for (int bead = 0; bead < 6; ++bead) {
                 const float offset = static_cast<float>(bead) * 0.055f;
                 const float beadT = returning ? headT + offset : headT - offset;
@@ -1101,11 +1101,15 @@ inline float EvaluateMotionIntensity(
                     continue;
                 float bx = 0.0f, by = 0.0f;
                 pathPoint(beadT, bx, by);
-                const float ddx = (x - bx) * aspectScaleX;
-                const float ddy = (y - by) * aspectScaleY;
+                // Measure in LED-cell units so the bead head and its
+                // edge remain crisp on both 12x7 and tall shared canvases.
+                const float ddx = (x - bx) *
+                    static_cast<float>(std::max<uint16_t>(1u, columns));
+                const float ddy = (y - by) *
+                    static_cast<float>(std::max<uint16_t>(1u, rows));
                 const float distance = std::sqrt(ddx * ddx + ddy * ddy);
-                const float core = clamp01(1.0f - distance * 24.0f);
-                const float softEdge = clamp01(1.0f - distance * 13.0f);
+                const float core = clamp01(1.0f - distance * 1.20f);
+                const float softEdge = clamp01(1.0f - distance * 0.72f);
                 const float tailLevel = 1.0f - static_cast<float>(bead) * 0.135f;
                 result = std::max(result,
                     std::max(core, softEdge * 0.72f) * tailLevel);
