@@ -2094,13 +2094,13 @@ static uint32_t RenderNativeLightsBatched(
                 ++stats->dedicatedNodePatches;
         }
 
-        int lightSide = ResolveNativeLightSide(
-            patch, profile.nativeLights.frontAxisPositive,
-            vehicleCenterY, vehicleLength);
-
-        const auto dedicatedMeshIt = meshByAtomic.find(patch.atomicIndex);
-        const AtomicMesh* dedicatedMesh =
-            dedicatedMeshIt != meshByAtomic.end() ? dedicatedMeshIt->second : nullptr;
+        // Resolve the mesh once per patch. Dedicated nodes already carry
+        // their authoritative side, so avoid string-based frame/material
+        // heuristics for those patches.
+        const auto meshIt = meshByAtomic.find(patch.atomicIndex);
+        const AtomicMesh* mesh =
+            meshIt != meshByAtomic.end() ? meshIt->second : nullptr;
+        const AtomicMesh* dedicatedMesh = mesh;
         const bool isDedicatedFrontAtomic =
             dedicatedMesh != nullptr && dedicatedMesh->isDedicatedRgb &&
             dedicatedMesh->dedicatedRgbSide == DedicatedRgbNodeSide::Front;
@@ -2114,6 +2114,13 @@ static uint32_t RenderNativeLightsBatched(
             dedicatedMesh != nullptr && dedicatedMesh->isDedicatedRgb &&
             patch.materialIndex == -2 &&
             patch.frameName == dedicatedMesh->dedicatedRgbFrameName;
+
+        int lightSide = isDedicatedFrontAtomic ? 1 :
+            (isDedicatedRearAtomic ? -1 :
+            (isDedicatedInteriorAtomic ? 0 :
+            ResolveNativeLightSide(
+                patch, profile.nativeLights.frontAxisPositive,
+                vehicleCenterY, vehicleLength)));
 
         // The synthetic sentinel patch is the sole render pass for a valid
         // dedicated node. Never render the old classified patch from that
@@ -2159,9 +2166,6 @@ static uint32_t RenderNativeLightsBatched(
             continue;
         }
 
-        const auto meshIt = meshByAtomic.find(patch.atomicIndex);
-        const AtomicMesh* mesh = meshIt != meshByAtomic.end()
-            ? meshIt->second : nullptr;
         if (mesh == nullptr) {
             if (stats != nullptr) ++stats->missingMesh;
             continue;
