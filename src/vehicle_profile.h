@@ -218,7 +218,10 @@ enum class LedMotionPattern : uint8_t {
     ChevronFadeTrail, ChevronDelayedCascade,
     ChevronTeleportBurst, ChevronSpiralVortex,
     // New dot-based radial patterns; appended to preserve saved profile IDs.
-    DotSpiral, TwinDotVortex, DoubleCoreDotVortex
+    DotSpiral, TwinDotVortex, DoubleCoreDotVortex,
+    // Paired and quad streams with visible dotted tails.
+    TwinStreamSerpentine, QuadStreamSerpentine,
+    TwinStreamCurvedPull, QuadStreamCurvedPull
 };
 
 
