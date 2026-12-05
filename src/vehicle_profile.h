@@ -284,6 +284,8 @@ struct MotionFrameState {
     uint32_t intervalMs = 3000;
     uint32_t cycleIndex = 0;
     float phase = 0.0f;
+    // Time/speed-derived cycle value shared by every pixel in this effect frame.
+    float elapsedCycles = 0.0f;
     LedMotionPattern pattern = LedMotionPattern::LeftToRight;
     LedMotionPattern previousPattern = LedMotionPattern::LeftToRight;
     float transitionProgress = 1.0f;
