@@ -160,6 +160,8 @@ bool UsesGlobalRadialGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::TriangleConverge:
     case LedMotionPattern::CometOrbit:
     case LedMotionPattern::ChevronCascade:
+    case LedMotionPattern::ChevronTeleportBurst:
+    case LedMotionPattern::ChevronSpiralVortex:
     case LedMotionPattern::MultiAxisCenterBurst:
     case LedMotionPattern::SegmentedCenterExpand:
         return true;
@@ -176,6 +178,12 @@ static bool UsesPanelLocalGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::ArrowUp:
     case LedMotionPattern::ArrowDown:
     case LedMotionPattern::OpposingArrows:
+    case LedMotionPattern::ChevronDoubleRunner:
+    case LedMotionPattern::ChevronTripleRunner:
+    case LedMotionPattern::ChevronDoubleOpposingPair:
+    case LedMotionPattern::ChevronTripleOpposingPair:
+    case LedMotionPattern::ChevronFadeTrail:
+    case LedMotionPattern::ChevronDelayedCascade:
     case LedMotionPattern::BoxCrossfire:
     case LedMotionPattern::BoxSplitBurst:
         return true;
