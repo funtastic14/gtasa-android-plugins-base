@@ -725,6 +725,7 @@ static RpAtomic* ScanDedicatedRgbMeshAtomic(RpAtomic* atomic, void* data) {
         mesh.atomicIdentity = atomicIdentity;
         mesh.geometryIdentity = geometryIdentity;
         mesh.frameIdentity = frameIdentity;
+        mesh.isDedicatedRgb = true;
         ++context->matchedNodeCount;
     }
     if (context->scan.details->size() > previousDetailCount)
@@ -1927,15 +1928,7 @@ bool VehicleGeometryReader::RefreshDedicatedRgbMeshTransforms(CVehicle* vehicle)
     // Re-evaluate the atomic frame LTM every frame so nodes on animated bonnet,
     // boot, doors, or other moving DFF branches follow their actual parent chain.
     for (AtomicMesh& mesh : g_cachedMeshes) {
-        const bool isDedicated = std::any_of(
-            g_dedicatedRgbNodes.begin(), g_dedicatedRgbNodes.end(),
-            [&mesh](const DedicatedRgbNode& node) {
-                return node.atomicIndex == mesh.atomicIndex &&
-                    node.atomicIdentity == mesh.atomicIdentity &&
-                    node.geometryIdentity == mesh.geometryIdentity &&
-                    node.frameIdentity == mesh.frameIdentity;
-            });
-        if (!isDedicated)
+        if (!mesh.isDedicatedRgb)
             continue;
         if (mesh.frame == nullptr ||
             reinterpret_cast<uintptr_t>(mesh.frame) != mesh.frameIdentity)
