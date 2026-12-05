@@ -1785,9 +1785,8 @@ const TtfFontCacheEntry* FindTtfFont(const std::string& fontName) {
 
 bool IsTtfGlyphPixelCovered(
     char character, float pixelLeft, float pixelTop, float glyphStep,
-    const std::string& fontName
+    const TtfFontCacheEntry* font
 ) {
-    const TtfFontCacheEntry* font = FindTtfFont(fontName);
     if (font == nullptr || glyphStep <= 0.0f) return false;
     unsigned char code = static_cast<unsigned char>(character);
     if (code < 32 || code > 126) code = '?';
@@ -1953,8 +1952,12 @@ bool IsGlyphPixelCovered(
         return false;
     static const std::string fallbackFontName = "default";
     const bool isTtfFont = fontName.size() > 4 && fontName.compare(0, 4, "ttf_") == 0;
-    if (isTtfFont && FindTtfFont(fontName) != nullptr)
-        return IsTtfGlyphPixelCovered(character, pixelLeft, pixelTop, glyphStep, fontName);
+    const TtfFontCacheEntry* ttfFont =
+        isTtfFont ? FindTtfFont(fontName) : nullptr;
+    if (ttfFont != nullptr)
+        return IsTtfGlyphPixelCovered(
+            character, pixelLeft, pixelTop, glyphStep, ttfFont
+        );
     const std::string& bitmapFontName = isTtfFont ? fallbackFontName : fontName;
 
     const float pixelRight = pixelLeft + 1.0f;
