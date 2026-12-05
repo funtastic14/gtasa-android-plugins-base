@@ -1377,7 +1377,8 @@ static void RenderEditor() {
             "Chevron Double Runner", "Chevron Triple Runner",
             "Chevron Double Opposing Pair", "Chevron Triple Opposing Pair",
             "Chevron Fade Trail", "Chevron Delayed Cascade",
-            "Chevron Teleport Burst", "Chevron Spiral Vortex"
+            "Chevron Teleport Burst", "Chevron Spiral Vortex",
+            "LED Dot Spiral", "Twin Dot Vortex", "Double-Core Dot Vortex"
         };
         static std::vector<const char*> visibleMotionNames;
         static std::vector<VLS::LedMotionPattern> visibleMotionPatterns;
