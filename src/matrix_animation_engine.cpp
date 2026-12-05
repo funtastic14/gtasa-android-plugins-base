@@ -947,6 +947,17 @@ void AnalyzeEyeSemanticParts(TextureCacheEntry& entry) {
 TextureCacheEntry g_eyeTextureCache[2];
 uint32_t g_nextEyeTextureSlot = 0;
 
+// One eye-motion snapshot is prepared per placement/frame and reused by every
+// matrix pixel. This avoids repeating time-based gaze and blink calculations
+// inside the hot pixel loop.
+struct EyeFrameStateCache {
+    const LedEffectConfig* effect = nullptr;
+    uint32_t timeMs = 0;
+    EyeOverlayState state;
+    bool valid = false;
+};
+EyeFrameStateCache g_eyeFrameStateCache;
+
 bool IsCustomTextureReady(const std::string& textureName, bool layeredOnly) {
     if (textureName.empty())
         return false;
@@ -2042,6 +2053,8 @@ void MatrixAnimationEngine::InvalidateCustomTextureCache() {
         g_eyeTextureCache[i] = TextureCacheEntry();
     }
     g_nextEyeTextureSlot = 0;
+    g_eyeFrameStateCache.valid = false;
+    g_eyeFrameStateCache.effect = nullptr;
 }
 
 void MatrixAnimationEngine::PrepareEffect(
@@ -2069,14 +2082,15 @@ bool MatrixAnimationEngine::GetEyeOverlayState(
     EyeOverlayState& state
 ) {
     state = EyeOverlayState();
-    if (effect.type != LedEffectType::StroboEyes ||
-        !effect.enabled || !effect.customEyeTextureEnabled)
+    g_eyeFrameStateCache.valid = false;
+    g_eyeFrameStateCache.effect = nullptr;
+    if (effect.type != LedEffectType::StroboEyes || !effect.enabled)
         return false;
 
-    const EyeTextureDesign* design = ResolveEyeTextureDesign(effect, timeMs);
-    state.textureName = design != nullptr ? design->textureName : effect.textureName;
-    if (state.textureName.empty())
-        return false;
+    const EyeTextureDesign* design = effect.customEyeTextureEnabled
+        ? ResolveEyeTextureDesign(effect, timeMs) : nullptr;
+    state.textureName = !effect.customEyeTextureEnabled
+        ? std::string() : (design != nullptr ? design->textureName : effect.textureName);
 
     state.eyeShape = effect.eyeShape;
     state.motion = ResolveEyeMotion(effect, timeMs);
@@ -2138,7 +2152,11 @@ bool MatrixAnimationEngine::GetEyeOverlayState(
     state.pupilOffsetX = (pupilCenterX - 0.5f) * 2.0f * 0.34f;
     state.pupilOffsetY = (pupilCenterY - 0.5f) * 2.0f * 0.34f;
     state.valid = true;
-    return true;
+    g_eyeFrameStateCache.effect = &effect;
+    g_eyeFrameStateCache.timeMs = timeMs;
+    g_eyeFrameStateCache.state = state;
+    g_eyeFrameStateCache.valid = true;
+    return !state.textureName.empty();
 }
 
 bool MatrixAnimationEngine::EvaluatePixel(
@@ -2223,6 +2241,15 @@ bool MatrixAnimationEngine::EvaluatePixel(
     );
 
     const float speed = effect.speed * pixel->speed;
+    const EyeOverlayState* cachedEyeFrameState = nullptr;
+    if (effect.type == LedEffectType::StroboEyes &&
+        g_eyeFrameStateCache.valid &&
+        g_eyeFrameStateCache.effect == &effect &&
+        g_eyeFrameStateCache.timeMs == timeMs &&
+        effect.speed >= 0.05f &&
+        std::fabs(pixel->speed - 1.0f) < 0.0001f) {
+        cachedEyeFrameState = &g_eyeFrameStateCache.state;
+    }
     const MotionFrameState localMotionFrame = motionFrame != nullptr
         ? *motionFrame
         : BuildMotionFrameState(effect, timeMs, playback, motionIntervalMs);
@@ -2238,7 +2265,8 @@ bool MatrixAnimationEngine::EvaluatePixel(
     // Do not retain the legacy per-effect directional sweep here.
     float intensity = 1.0f;
     float eyeBlinkAmount = 0.0f;
-    EyeMotion activeEyeMotion = effect.eyeMotion;
+    EyeMotion activeEyeMotion = cachedEyeFrameState != nullptr
+        ? cachedEyeFrameState->motion : effect.eyeMotion;
     const EyeTextureDesign* activeEyeTexture =
         effect.type == LedEffectType::StroboEyes && effect.customEyeTextureEnabled
             ? ResolveEyeTextureDesign(effect, timeMs) : nullptr;
@@ -2291,11 +2319,15 @@ bool MatrixAnimationEngine::EvaluatePixel(
             const float dx = (static_cast<float>(column) - eyeCenterX) / radiusX;
             const float dy = (static_cast<float>(row) - eyeCenterY) / radiusY;
             const float absX = std::fabs(dx);
-            const EyeMotion activeMotion = ResolveEyeMotion(effect, timeMs);
+            const EyeMotion activeMotion = cachedEyeFrameState != nullptr
+                ? cachedEyeFrameState->motion : ResolveEyeMotion(effect, timeMs);
             activeEyeMotion = activeMotion;
-            float gazeX = 0.0f;
-            float gazeY = 0.0f;
-            ResolveEyeGaze(effect, timeMs, speed, activeMotion, gazeX, gazeY);
+            float gazeX = cachedEyeFrameState != nullptr
+                ? cachedEyeFrameState->gazeX : 0.0f;
+            float gazeY = cachedEyeFrameState != nullptr
+                ? cachedEyeFrameState->gazeY : 0.0f;
+            if (cachedEyeFrameState == nullptr)
+                ResolveEyeGaze(effect, timeMs, speed, activeMotion, gazeX, gazeY);
 
             bool insideEye = false;
             switch (effect.eyeShape) {
@@ -2321,27 +2353,31 @@ bool MatrixAnimationEngine::EvaluatePixel(
                 break;
             }
 
-            const uint32_t blinkInterval = effect.eyeBlinkIntervalMs < 500
-                ? 500 : effect.eyeBlinkIntervalMs;
-            const float blinkPhase = std::fmod(
-                static_cast<float>(timeMs) * speed,
-                static_cast<float>(blinkInterval)
-            );
             const auto blinkEnvelope = [](float elapsed, float duration) {
                 const float p = Clamp01(elapsed / duration);
                 const float triangle = 1.0f - std::fabs(2.0f * p - 1.0f);
                 return triangle * triangle * (3.0f - 2.0f * triangle);
             };
-            float blinkAmount = 0.0f;
-            if (blinkPhase < 150.0f)
-                blinkAmount = blinkEnvelope(blinkPhase, 150.0f);
-            const float secondBlinkStart = static_cast<float>(blinkInterval) * 0.72f;
-            if (blinkPhase >= secondBlinkStart &&
-                blinkPhase < secondBlinkStart + 130.0f) {
-                blinkAmount = std::max(
-                    blinkAmount,
-                    blinkEnvelope(blinkPhase - secondBlinkStart, 130.0f)
+            float blinkAmount = cachedEyeFrameState != nullptr
+                ? cachedEyeFrameState->blinkAmount : 0.0f;
+            if (cachedEyeFrameState == nullptr) {
+                const uint32_t blinkInterval = effect.eyeBlinkIntervalMs < 500
+                    ? 500 : effect.eyeBlinkIntervalMs;
+                const float blinkPhase = std::fmod(
+                    static_cast<float>(timeMs) * speed,
+                    static_cast<float>(blinkInterval)
                 );
+                if (blinkPhase < 150.0f)
+                    blinkAmount = blinkEnvelope(blinkPhase, 150.0f);
+                const float secondBlinkStart =
+                    static_cast<float>(blinkInterval) * 0.72f;
+                if (blinkPhase >= secondBlinkStart &&
+                    blinkPhase < secondBlinkStart + 130.0f) {
+                    blinkAmount = std::max(
+                        blinkAmount,
+                        blinkEnvelope(blinkPhase - secondBlinkStart, 130.0f)
+                    );
+                }
             }
 
             if (activeMotion == EyeMotion::Wink) {
