@@ -113,7 +113,9 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::ChevronDoubleRunner, LedMotionPattern::ChevronTripleRunner,
         LedMotionPattern::ChevronDoubleOpposingPair, LedMotionPattern::ChevronTripleOpposingPair,
         LedMotionPattern::ChevronFadeTrail, LedMotionPattern::ChevronDelayedCascade,
-        LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex
+        LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex,
+        LedMotionPattern::DotSpiral, LedMotionPattern::TwinDotVortex,
+        LedMotionPattern::DoubleCoreDotVortex
     };
     const uint32_t count = static_cast<uint32_t>(
         sizeof(sequentialOrder) / sizeof(sequentialOrder[0]));
@@ -183,7 +185,9 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::ChevronDoubleRunner, LedMotionPattern::ChevronTripleRunner,
             LedMotionPattern::ChevronDoubleOpposingPair, LedMotionPattern::ChevronTripleOpposingPair,
             LedMotionPattern::ChevronFadeTrail, LedMotionPattern::ChevronDelayedCascade,
-            LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex
+            LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex,
+            LedMotionPattern::DotSpiral, LedMotionPattern::TwinDotVortex,
+            LedMotionPattern::DoubleCoreDotVortex
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -1016,6 +1020,62 @@ inline float EvaluateMotionIntensity(
         const float arm = 0.5f + 0.5f * std::cos(twist);
         const float breathing = 0.72f + 0.28f * std::sin(wavePhase * 0.5f);
         return 0.035f + 0.965f * std::pow(arm, 2.0f) * breathing;
+    }
+    case LedMotionPattern::DotSpiral: {
+        // Compact luminous beads trace one continuous logarithmic spiral.
+        // Radial spacing makes the trail read as individual LED points,
+        // rather than a soft rotating ribbon.
+        const float angle = std::atan2(dy, dx);
+        float angularDelta = angle - (radius * 15.079645f - wavePhase);
+        angularDelta = std::atan2(std::sin(angularDelta), std::cos(angularDelta));
+        const float angularWidth = 0.20f + 0.055f / (radius + 0.12f);
+        const float angularDot = clamp01(1.0f - std::fabs(angularDelta) / angularWidth);
+        const float radialSlot = fract(radius * 8.0f - phase * 2.4f);
+        const float radialDot = clamp01(1.0f - std::fabs(radialSlot - 0.5f) / 0.22f);
+        const float bead = angularDot * radialDot;
+        return 0.015f + 0.985f * bead * bead;
+    }
+    case LedMotionPattern::TwinDotVortex: {
+        // Two interleaved dotted arms rotate in opposite angular directions.
+        const float angle = std::atan2(dy, dx);
+        const float radialSlotA = fract(radius * 7.0f - phase * 2.0f);
+        const float radialSlotB = fract(radius * 7.0f + phase * 2.0f + 0.5f);
+        const float radialDotA = clamp01(1.0f - std::fabs(radialSlotA - 0.5f) / 0.24f);
+        const float radialDotB = clamp01(1.0f - std::fabs(radialSlotB - 0.5f) / 0.24f);
+        float deltaA = angle - (radius * 13.0f - wavePhase);
+        float deltaB = angle - (-radius * 13.0f + wavePhase + 3.14159265f);
+        deltaA = std::atan2(std::sin(deltaA), std::cos(deltaA));
+        deltaB = std::atan2(std::sin(deltaB), std::cos(deltaB));
+        const float width = 0.22f + 0.06f / (radius + 0.12f);
+        const float beadA = clamp01(1.0f - std::fabs(deltaA) / width) * radialDotA;
+        const float beadB = clamp01(1.0f - std::fabs(deltaB) / width) * radialDotB;
+        const float beads = std::max(beadA, beadB);
+        return 0.012f + 0.988f * beads * beads;
+    }
+    case LedMotionPattern::DoubleCoreDotVortex: {
+        // Two counter-rotating dotted vortices orbit around separate cores.
+        const auto coreBeads = [&](float centerX, float direction) {
+            const float coreDx = (x - centerX) * aspectScaleX;
+            const float coreDy = dy;
+            const float coreRadius = std::sqrt(coreDx * coreDx + coreDy * coreDy) *
+                radialNormalization * 1.55f;
+            const float coreAngle = std::atan2(coreDy, coreDx);
+            const float corePhase = wavePhase * direction;
+            float deltaA = coreAngle - (coreRadius * 10.5f - corePhase);
+            float deltaB = coreAngle - (coreRadius * 10.5f - corePhase + 3.14159265f);
+            deltaA = std::atan2(std::sin(deltaA), std::cos(deltaA));
+            deltaB = std::atan2(std::sin(deltaB), std::cos(deltaB));
+            const float width = 0.24f + 0.07f / (coreRadius + 0.14f);
+            const float slot = fract(coreRadius * 6.0f - phase * 1.8f * direction);
+            const float radialDot = clamp01(1.0f - std::fabs(slot - 0.5f) / 0.25f);
+            const float armA = clamp01(1.0f - std::fabs(deltaA) / width);
+            const float armB = clamp01(1.0f - std::fabs(deltaB) / width);
+            return std::max(armA, armB) * radialDot;
+        };
+        const float leftCore = coreBeads(0.31f, 1.0f);
+        const float rightCore = coreBeads(0.69f, -1.0f);
+        const float beads = std::max(leftCore, rightCore);
+        return 0.01f + 0.99f * beads * beads;
     }
     case LedMotionPattern::PoliceFlash: {
         // Alternating left/right warning blocks with a brief center blackout.
