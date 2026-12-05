@@ -211,7 +211,12 @@ enum class LedMotionPattern : uint8_t {
     PairedPanelSegmentedFlutterWaveV4,
     RetiredAdvancedMotionSlot,
     BoxCrossfire,
-    BoxSplitBurst
+    BoxSplitBurst,
+    // Appended IDs preserve compatibility with existing saved profiles.
+    ChevronDoubleRunner, ChevronTripleRunner,
+    ChevronDoubleOpposingPair, ChevronTripleOpposingPair,
+    ChevronFadeTrail, ChevronDelayedCascade,
+    ChevronTeleportBurst, ChevronSpiralVortex
 };
 
 
