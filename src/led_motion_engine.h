@@ -186,7 +186,7 @@ inline LedMotionPattern ResolveMotionPattern(
     value ^= value >> 15;
     value *= 0x846CA68Bu;
     value ^= value >> 16;
-    return static_cast<LedMotionPattern>(value % count);
+    return sequentialOrder[value % count];
 }
 
 inline float GetMotionPhase(uint32_t timeMs, float speed) {
