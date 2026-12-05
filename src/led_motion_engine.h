@@ -1565,7 +1565,6 @@ inline float EvaluateMotionIntensity(
         }
         return 0.018f + 0.982f * intensity;
     }
-    case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowLeft:
     case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowUp:
