@@ -42,14 +42,79 @@ inline LedMotionPattern ResolveMotionPattern(
     MotionPlaybackMode playback,
     uint32_t intervalMs
 ) {
+    const auto isRemovedPattern = [](LedMotionPattern pattern) {
+        return pattern == LedMotionPattern::Rolling ||
+            pattern == LedMotionPattern::AlternateRows ||
+            pattern == LedMotionPattern::AlternateColumns ||
+            pattern == LedMotionPattern::MultiAxisCenterBurst ||
+            pattern == LedMotionPattern::MirrorDiagonalDiverge;
+    };
     if (playback == MotionPlaybackMode::Manual)
-        return effect.motionPattern == LedMotionPattern::RetiredAdvancedMotionSlot
+        return (effect.motionPattern == LedMotionPattern::RetiredAdvancedMotionSlot ||
+                isRemovedPattern(effect.motionPattern))
             ? LedMotionPattern::LeftToRight : effect.motionPattern;
     const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
     const uint32_t step = timeMs / interval;
-    const uint32_t count = static_cast<uint32_t>(LedMotionPattern::RetiredAdvancedMotionSlot);
+    static const LedMotionPattern sequentialOrder[] = {
+        LedMotionPattern::LeftToRight, LedMotionPattern::RightToLeft,
+        LedMotionPattern::CenterOut, LedMotionPattern::EdgeToCenter,
+        LedMotionPattern::ZoomIn, LedMotionPattern::ZoomOut,
+        LedMotionPattern::FadeIn, LedMotionPattern::FadeOut,
+        LedMotionPattern::Flow, LedMotionPattern::Wave, LedMotionPattern::Diagonal,
+        LedMotionPattern::Ripple, LedMotionPattern::Pulse, LedMotionPattern::Checkerboard,
+        LedMotionPattern::Windmill, LedMotionPattern::Spiral, LedMotionPattern::Starburst,
+        LedMotionPattern::LaserWrite, LedMotionPattern::LaserWeld,
+        LedMotionPattern::ArrowLeft, LedMotionPattern::ArrowRight,
+        LedMotionPattern::ArrowUp, LedMotionPattern::ArrowDown,
+        LedMotionPattern::OpposingArrows, LedMotionPattern::CenterCollision,
+        LedMotionPattern::CenterBurst, LedMotionPattern::DiagonalCollision,
+        LedMotionPattern::DiagonalCenterBurst, LedMotionPattern::MultiCollision,
+        LedMotionPattern::CrossBurst, LedMotionPattern::RadialBurst,
+        LedMotionPattern::PingPong, LedMotionPattern::MirrorReflection,
+        LedMotionPattern::ReflectiveWave, LedMotionPattern::CollisionRebound,
+        LedMotionPattern::CenterSplit, LedMotionPattern::DualFlow,
+        LedMotionPattern::MirroredDiagonal, LedMotionPattern::DoubleRebound,
+        LedMotionPattern::VerticalSweep, LedMotionPattern::SideCollision,
+        LedMotionPattern::CornerBurst, LedMotionPattern::TwinSpiral,
+        LedMotionPattern::OrbitRing, LedMotionPattern::MeteorShower,
+        LedMotionPattern::CometChase, LedMotionPattern::KnightScanner,
+        LedMotionPattern::Heartbeat, LedMotionPattern::AuroraFlow,
+        LedMotionPattern::PrismPulse, LedMotionPattern::FlameFlicker,
+        LedMotionPattern::Waterfall, LedMotionPattern::Vortex,
+        LedMotionPattern::PoliceFlash, LedMotionPattern::OrbitingBeacons,
+        LedMotionPattern::CurvedSweep, LedMotionPattern::SquareExpand,
+        LedMotionPattern::SquareCollapse, LedMotionPattern::CircleExpand,
+        LedMotionPattern::CircleCollapse, LedMotionPattern::TriangleConverge,
+        LedMotionPattern::CometOrbit, LedMotionPattern::LadderSweepPulse,
+        LedMotionPattern::ChevronCascade, LedMotionPattern::LadderSweep,
+        LedMotionPattern::TripleMirrorWave, LedMotionPattern::SegmentedCenterExpand,
+        LedMotionPattern::AccumulateLeftToRight, LedMotionPattern::AccumulateRightToLeft,
+        LedMotionPattern::AccumulateCenterOut, LedMotionPattern::AccumulateEdgesToCenter,
+        LedMotionPattern::SideAnchoredCenterSlider, LedMotionPattern::CenterAnchoredSideSlider,
+        LedMotionPattern::TetrisDrop, LedMotionPattern::DnaHelix,
+        LedMotionPattern::MorseSignal, LedMotionPattern::GlyphMorph,
+        LedMotionPattern::PixelShuffle, LedMotionPattern::EqualizerBars,
+        LedMotionPattern::CellularPulse, LedMotionPattern::LadderSweepReverse,
+        LedMotionPattern::LadderSweepCenterOut, LedMotionPattern::LadderSweepCenterIn,
+        LedMotionPattern::LadderSweepDoubleRunner, LedMotionPattern::GatlingGun,
+        LedMotionPattern::LadderSweepDiagonal, LedMotionPattern::LadderSweepVertical,
+        LedMotionPattern::LadderSweepAlternating, LedMotionPattern::MirrorDiagonalCross,
+        LedMotionPattern::MirrorDiagonalConverge, LedMotionPattern::SegmentedFlutterWave,
+        LedMotionPattern::MirrorDiagonalReverse, LedMotionPattern::MirrorDiagonalDouble,
+        LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::BulletBarrage,
+        LedMotionPattern::DualCounterRotatingWindmills, LedMotionPattern::CenterClashDispersion,
+        LedMotionPattern::DoubleSegmentedFlutterWave, LedMotionPattern::TripleSegmentedFlutterWave,
+        LedMotionPattern::FiveDragonsSequential, LedMotionPattern::FiveDragonsTeleport,
+        LedMotionPattern::PanelSegmentedFlutterWave, LedMotionPattern::PairedPanelSegmentedFlutterWave,
+        LedMotionPattern::PairedPanelSegmentedFlutterWaveV2,
+        LedMotionPattern::PairedPanelSegmentedFlutterWaveV3,
+        LedMotionPattern::PairedPanelSegmentedFlutterWaveV4,
+        LedMotionPattern::BoxCrossfire, LedMotionPattern::BoxSplitBurst
+    };
+    const uint32_t count = static_cast<uint32_t>(
+        sizeof(sequentialOrder) / sizeof(sequentialOrder[0]));
     if (playback == MotionPlaybackMode::Sequential)
-        return static_cast<LedMotionPattern>(step % count);
+        return sequentialOrder[step % count];
     if (playback == MotionPlaybackMode::Automatic) {
         static const LedMotionPattern automaticOrder[] = {
             LedMotionPattern::LeftToRight, LedMotionPattern::CenterOut,
@@ -83,7 +148,7 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::RightToLeft, LedMotionPattern::EdgeToCenter,
             LedMotionPattern::ZoomOut, LedMotionPattern::Flow,
             LedMotionPattern::LadderSweepPulse, LedMotionPattern::ChevronCascade,
-            LedMotionPattern::LadderSweep, LedMotionPattern::MultiAxisCenterBurst,
+            LedMotionPattern::LadderSweep,
             LedMotionPattern::TripleMirrorWave, LedMotionPattern::SegmentedCenterExpand,
             LedMotionPattern::AccumulateLeftToRight, LedMotionPattern::AccumulateRightToLeft,
             LedMotionPattern::AccumulateCenterOut, LedMotionPattern::AccumulateEdgesToCenter,
@@ -97,7 +162,7 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::GatlingGun, LedMotionPattern::LadderSweepDiagonal,
             LedMotionPattern::LadderSweepVertical, LedMotionPattern::LadderSweepAlternating,
             LedMotionPattern::MirrorDiagonalCross, LedMotionPattern::MirrorDiagonalConverge,
-            LedMotionPattern::MirrorDiagonalDiverge, LedMotionPattern::SegmentedFlutterWave,
+            LedMotionPattern::SegmentedFlutterWave,
             LedMotionPattern::MirrorDiagonalReverse, LedMotionPattern::MirrorDiagonalDouble,
             LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::BulletBarrage,
             LedMotionPattern::DualCounterRotatingWindmills, LedMotionPattern::CenterClashDispersion,
@@ -801,19 +866,20 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::AlternateColumns:
         return ((column + static_cast<uint16_t>(phase * 4.0f)) % 2u) ? 0.08f : 1.0f;
     case LedMotionPattern::Checkerboard: {
-        // A compact, per-panel checker field. Keep it centered and size the
-        // blocks from the actual panel grid so a 21x7 panel reads as 5x3 cells.
-        constexpr float panelScale = 0.56f;
-        const float localX = (x - 0.5f) / panelScale + 0.5f;
-        const float localY = (y - 0.5f) / panelScale + 0.5f;
-        if (localX < 0.0f || localX > 1.0f || localY < 0.0f || localY > 1.0f)
+        // One centered checkerboard field per physical panel.
+        constexpr float fieldWidth = 0.84f;
+        constexpr float fieldHeight = 0.72f;
+        const float localX = (x - 0.5f) / fieldWidth + 0.5f;
+        const float localY = (y - 0.5f) / fieldHeight + 0.5f;
+        if (localX < 0.0f || localX > 1.0f ||
+            localY < 0.0f || localY > 1.0f)
             return 0.025f;
         const uint16_t safeColumns = std::max<uint16_t>(1u, columns);
         const uint16_t safeRows = std::max<uint16_t>(1u, rows);
         const uint16_t blockColumns = std::max<uint16_t>(
-            2u, std::min<uint16_t>(5u, safeColumns / 4u));
+            2u, std::min<uint16_t>(12u, safeColumns / 3u));
         const uint16_t blockRows = std::max<uint16_t>(
-            2u, std::min<uint16_t>(3u, safeRows / 2u));
+            2u, std::min<uint16_t>(6u, safeRows / 2u));
         const uint16_t blockColumn = std::min<uint16_t>(
             blockColumns - 1u, static_cast<uint16_t>(localX * blockColumns));
         const uint16_t blockRow = std::min<uint16_t>(
@@ -1501,13 +1567,14 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowLeft:
+    case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowUp:
     case LedMotionPattern::ArrowDown:
     case LedMotionPattern::OpposingArrows: {
-        // Full-matrix arrow field: repeated arrow glyphs occupy the whole
-        // matrix. The glyph field itself translates, rather than merely
-        // animating color inside one stationary arrow.
-        const auto lineDistance = [&](float px, float py, float ax, float ay, float bx, float by) {
+        // One large, centered arrow per panel. Horizontal directions use
+        // the panel's long axis; Up/Down rotate the geometry onto its height.
+        const auto lineDistance = [&](float px, float py,
+                                      float ax, float ay, float bx, float by) {
             const float vx = bx - ax, vy = by - ay;
             const float wx = px - ax, wy = py - ay;
             const float length2 = vx * vx + vy * vy;
@@ -1517,107 +1584,54 @@ inline float EvaluateMotionIntensity(
             const float dyLine = py - (ay + t * vy);
             return std::sqrt(dxLine * dxLine + dyLine * dyLine);
         };
-        const auto arrowShape = [&](float u, float v) {
-            const float upper = lineDistance(u, v, 0.16f, 0.12f, 0.84f, 0.50f);
-            const float lower = lineDistance(u, v, 0.84f, 0.50f, 0.16f, 0.88f);
-            const float first = std::min(upper, lower);
-            const float innerUpper = lineDistance(u, v, 0.38f, 0.12f, 0.94f, 0.50f);
-            const float innerLower = lineDistance(u, v, 0.94f, 0.50f, 0.38f, 0.88f);
-            const float second = std::min(innerUpper, innerLower);
-            const float strokeWidth = std::max(
-                0.145f, 0.90f / static_cast<float>(std::max<uint16_t>(1u, rows)));
-            return first < strokeWidth ||
-                (columns >= 20u && second < strokeWidth * 0.82f);
-        };
-
-        // A single glyph is centered within each physical panel.
-        constexpr float panelScale = 0.56f;
-        const float panelX = (x - 0.5f) / panelScale + 0.5f;
-        const float panelY = (y - 0.5f) / panelScale + 0.5f;
-        if (panelX < 0.0f || panelX > 1.0f || panelY < 0.0f || panelY > 1.0f)
-            return 0.018f;
-        x = panelX;
-        y = panelY;
-        const float tileColumns = 1.0f;
-        const float tileRows = 1.0f;
-        const float zoom = 0.86f + 0.14f * (0.5f + 0.5f *
-            std::sin(wavePhase));
-        const float rowPhase = std::floor(y * tileRows);
-        float u = 0.0f;
-        float v = 0.0f;
-        float axis = 0.0f;
-        bool pointsRight = true;
-
-        if (pattern == LedMotionPattern::OpposingArrows) {
-            // Two full-height fields travel toward the center:
-            // left half points/moves right, right half points/moves left.
-            const bool rightHalf = x >= 0.5f;
-            const float halfX = rightHalf ? (x - 0.5f) * 2.0f : x * 2.0f;
-            const float halfColumns = tileColumns;
-            const float directionPhase = rightHalf ? -phase : phase;
-            u = fract(halfX * halfColumns - directionPhase * halfColumns
-                + rowPhase * 0.5f);
-            v = fract(y * tileRows);
-            pointsRight = !rightHalf;
-            axis = u;
-            if (!pointsRight)
-                axis = 1.0f - u;
-        } else if (pattern == LedMotionPattern::ArrowRight ||
-                   pattern == LedMotionPattern::ArrowLeft) {
-            const float directionPhase =
-                pattern == LedMotionPattern::ArrowRight ? phase : -phase;
-            u = fract(x * tileColumns - directionPhase * tileColumns
-                + rowPhase * 0.5f);
-            v = fract(y * tileRows);
-            pointsRight = pattern == LedMotionPattern::ArrowRight;
-            axis = pointsRight ? u : 1.0f - u;
-        } else {
-            const float directionPhase =
-                pattern == LedMotionPattern::ArrowDown ? phase : -phase;
-            // Alternate columns slightly so the vertical stream has a
-            // staggered, conveyor-like rhythm instead of a rigid block.
-            const float columnPhase = std::floor(x * tileColumns) * 0.5f;
-            v = fract(y * tileRows - directionPhase * tileRows
-                + columnPhase);
-            u = fract(x * tileColumns);
-            pointsRight = pattern == LedMotionPattern::ArrowDown;
-            axis = pointsRight ? v : 1.0f - v;
-        }
-
-        // A subtle breathing scale makes the whole arrow field feel alive.
-        // Coordinates stay inside each tile, avoiding per-frame allocations.
-        u = (u - 0.5f) / zoom + 0.5f;
-        v = (v - 0.5f) / zoom + 0.5f;
+        const bool vertical = pattern == LedMotionPattern::ArrowUp ||
+            pattern == LedMotionPattern::ArrowDown;
+        const bool pointsForward = pattern == LedMotionPattern::ArrowRight ||
+            pattern == LedMotionPattern::ArrowDown;
+        const bool opposing = pattern == LedMotionPattern::OpposingArrows;
+        constexpr float longitudinalScale = 0.86f;
+        constexpr float transverseScale = 0.72f;
+        const float u = vertical
+            ? (y - 0.5f) / longitudinalScale + 0.5f
+            : (x - 0.5f) / longitudinalScale + 0.5f;
+        const float v = vertical
+            ? (x - 0.5f) / transverseScale + 0.5f
+            : (y - 0.5f) / transverseScale + 0.5f;
         if (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f)
             return 0.018f;
 
-        // Rotate the same glyph for vertical directions. For left-facing
-        // arrows mirror the longitudinal coordinate.
-        float shapeU = u;
-        float shapeV = v;
-        if (pattern == LedMotionPattern::ArrowLeft ||
-            (pattern == LedMotionPattern::OpposingArrows && !pointsRight))
-            shapeU = 1.0f - shapeU;
-        if (pattern == LedMotionPattern::ArrowUp ||
-            pattern == LedMotionPattern::ArrowDown) {
-            shapeU = pointsRight ? v : 1.0f - v;
-            shapeV = u;
+        if (opposing) {
+            const bool rightHalf = u >= 0.5f;
+            const float localU = rightHalf ? (u - 0.5f) * 2.0f : u * 2.0f;
+            const float headPosition = rightHalf ? 0.82f : 0.18f;
+            const float shaftDistance = std::fabs(v - 0.5f);
+            const bool shaft = localU >= 0.12f && localU <= 0.88f &&
+                shaftDistance < 0.12f;
+            const float headDistance = std::min(
+                lineDistance(localU, v, headPosition - 0.22f, 0.20f,
+                             headPosition, 0.50f),
+                lineDistance(localU, v, headPosition, 0.50f,
+                             headPosition - 0.22f, 0.80f));
+            const bool head = headDistance < 0.12f;
+            return (shaft || head) ? (0.72f + 0.28f *
+                (0.5f + 0.5f * std::sin(wavePhase + u * 5.0f))) : 0.018f;
         }
 
-        if (!arrowShape(shapeU, shapeV))
+        const float shapeU = pointsForward ? u : 1.0f - u;
+        const float shaftDistance = std::fabs(v - 0.5f);
+        const bool shaft = shapeU >= 0.12f && shapeU <= 0.68f &&
+            shaftDistance < 0.105f;
+        const float headDistance = std::min(
+            lineDistance(shapeU, v, 0.55f, 0.16f, 0.88f, 0.50f),
+            lineDistance(shapeU, v, 0.88f, 0.50f, 0.55f, 0.84f));
+        const bool head = headDistance < 0.115f;
+        if (!shaft && !head)
             return 0.018f;
 
-        // Moving highlights travel along each arrow while brightness pulses
-        // are staggered by row/column to add depth without hiding the glyph.
-        const float cellIndex = pattern == LedMotionPattern::ArrowUp ||
-            pattern == LedMotionPattern::ArrowDown
-                ? std::floor(x * tileColumns)
-                : rowPhase;
-        const float highlight = fract(axis * 1.35f - phase * 2.4f
-            + cellIndex * 0.23f);
-        const float pulse = 0.72f + 0.28f *
-            (0.5f + 0.5f * std::sin(wavePhase + cellIndex * 1.7f));
-        return (highlight < 0.34f ? 1.0f : 0.68f) * pulse;
+        const float highlight = fract(shapeU * 1.35f - phase * 2.4f);
+        const float pulse = 0.76f + 0.24f *
+            (0.5f + 0.5f * std::sin(wavePhase));
+        return (highlight < 0.38f ? 1.0f : 0.70f) * pulse;
     }
     }
     (void)columns;
