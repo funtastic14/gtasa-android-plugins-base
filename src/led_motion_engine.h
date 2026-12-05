@@ -115,7 +115,9 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::ChevronFadeTrail, LedMotionPattern::ChevronDelayedCascade,
         LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex,
         LedMotionPattern::DotSpiral, LedMotionPattern::TwinDotVortex,
-        LedMotionPattern::DoubleCoreDotVortex
+        LedMotionPattern::DoubleCoreDotVortex,
+        LedMotionPattern::TwinStreamSerpentine, LedMotionPattern::QuadStreamSerpentine,
+        LedMotionPattern::TwinStreamCurvedPull, LedMotionPattern::QuadStreamCurvedPull
     };
     const uint32_t count = static_cast<uint32_t>(
         sizeof(sequentialOrder) / sizeof(sequentialOrder[0]));
@@ -187,7 +189,9 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::ChevronFadeTrail, LedMotionPattern::ChevronDelayedCascade,
             LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex,
             LedMotionPattern::DotSpiral, LedMotionPattern::TwinDotVortex,
-            LedMotionPattern::DoubleCoreDotVortex
+            LedMotionPattern::DoubleCoreDotVortex,
+            LedMotionPattern::TwinStreamSerpentine, LedMotionPattern::QuadStreamSerpentine,
+            LedMotionPattern::TwinStreamCurvedPull, LedMotionPattern::QuadStreamCurvedPull
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -1020,6 +1024,96 @@ inline float EvaluateMotionIntensity(
         const float arm = 0.5f + 0.5f * std::cos(twist);
         const float breathing = 0.72f + 0.28f * std::sin(wavePhase * 0.5f);
         return 0.035f + 0.965f * std::pow(arm, 2.0f) * breathing;
+    }
+    case LedMotionPattern::TwinStreamSerpentine:
+    case LedMotionPattern::QuadStreamSerpentine:
+    case LedMotionPattern::TwinStreamCurvedPull:
+    case LedMotionPattern::QuadStreamCurvedPull: {
+        const bool quad =
+            pattern == LedMotionPattern::QuadStreamSerpentine ||
+            pattern == LedMotionPattern::QuadStreamCurvedPull;
+        const bool curved =
+            pattern == LedMotionPattern::TwinStreamCurvedPull ||
+            pattern == LedMotionPattern::QuadStreamCurvedPull;
+        const uint32_t panelRowsSafe = std::max<uint32_t>(
+            1u, stroboPanelRows > 0u ? stroboPanelRows : rows);
+        const uint32_t panelCountSafe = std::max<uint32_t>(1u, stroboPanelCount);
+        const uint32_t gapRows = stroboPanelCount > 0u ? stroboPanelGapRows : 0u;
+        const uint32_t stride = panelRowsSafe + gapRows;
+        const uint32_t totalRowsSafe = std::max<uint32_t>(
+            1u, panelCountSafe * panelRowsSafe +
+                (panelCountSafe - 1u) * gapRows);
+        const uint32_t panelIndex = std::min<uint32_t>(
+            panelCountSafe - 1u, static_cast<uint32_t>(row) /
+                std::max<uint32_t>(1u, stride));
+        const uint32_t localRow = static_cast<uint32_t>(row) - panelIndex * stride;
+        if (localRow >= panelRowsSafe)
+            return 0.008f;
+        const float panelCenterY =
+            (static_cast<float>(panelIndex * stride) +
+             0.5f * static_cast<float>(panelRowsSafe)) /
+            static_cast<float>(totalRowsSafe);
+        const float progress = phase < 0.48f
+            ? phase / 0.48f
+            : (phase < 0.54f ? 1.0f : (1.0f - phase) / 0.46f);
+        const bool returning = phase >= 0.54f;
+        const float travel = clamp01(progress);
+        float result = 0.008f;
+        // Two opposing streams in Twin; two offset diagonal streams per
+        // panel in Quad. Both are rendered as individual beads with tails.
+        for (int beam = 0; beam < 2; ++beam) {
+            const float lane = quad
+                ? (beam == 0 ? 0.31f : 0.69f) : 0.50f;
+            const float laneY = panelCenterY +
+                (lane - 0.5f) *
+                (static_cast<float>(panelRowsSafe) /
+                 static_cast<float>(totalRowsSafe));
+            const bool reversePanel = (panelIndex & 1u) != 0u;
+            const bool fromLeft = (beam == 0) != reversePanel;
+            const float sourceX = fromLeft ? 0.0f : 1.0f;
+            const float targetX = 0.5f;
+            const float turnX = fromLeft ? 0.66f : 0.34f;
+            const auto pathPoint = [&](float t, float& px, float& py) {
+                t = clamp01(t);
+                if (!curved) {
+                    px = sourceX + (targetX - sourceX) * t;
+                    py = quad ? laneY + (0.5f - laneY) * t : panelCenterY;
+                    return;
+                }
+                constexpr float straightPart = 0.66f;
+                if (t <= straightPart) {
+                    const float q = t / straightPart;
+                    px = sourceX + (turnX - sourceX) * q;
+                    py = quad ? laneY + (panelCenterY - laneY) * q
+                              : panelCenterY;
+                } else {
+                    const float q = (t - straightPart) / (1.0f - straightPart);
+                    const float smooth = q * q * (3.0f - 2.0f * q);
+                    px = turnX + (targetX - turnX) * smooth;
+                    py = panelCenterY + (0.5f - panelCenterY) * smooth;
+                }
+            };
+            const float headT = returning ? 1.0f - travel : travel;
+            for (int bead = 0; bead < 6; ++bead) {
+                const float offset = static_cast<float>(bead) * 0.055f;
+                const float beadT = returning ? headT + offset : headT - offset;
+                if (beadT < 0.0f || beadT > 1.0f)
+                    continue;
+                float bx = 0.0f, by = 0.0f;
+                pathPoint(beadT, bx, by);
+                const float ddx = (x - bx) * aspectScaleX;
+                const float ddy = (y - by) * aspectScaleY;
+                const float distance = std::sqrt(ddx * ddx + ddy * ddy);
+                const float core = clamp01(1.0f - distance * 24.0f);
+                const float softEdge = clamp01(1.0f - distance * 13.0f);
+                const float tailLevel = 1.0f - static_cast<float>(bead) * 0.135f;
+                result = std::max(result,
+                    std::max(core, softEdge * 0.72f) * tailLevel);
+            }
+        }
+        if (phase >= 0.48f && phase < 0.54f)
+            result *= 1.0f - (phase - 0.48f) / 0.06f;
+        return std::max(0.008f, result);
     }
     case LedMotionPattern::DotSpiral: {
         // Compact luminous beads trace one continuous logarithmic spiral.
