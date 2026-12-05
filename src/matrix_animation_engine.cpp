@@ -226,6 +226,10 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::DualCounterRotatingWindmills:
     case LedMotionPattern::CenterClashDispersion:
     case LedMotionPattern::RetiredAdvancedMotionSlot:
+    case LedMotionPattern::TwinStreamSerpentine:
+    case LedMotionPattern::QuadStreamSerpentine:
+    case LedMotionPattern::TwinStreamCurvedPull:
+    case LedMotionPattern::QuadStreamCurvedPull:
         return true;
     default:
         return false;
