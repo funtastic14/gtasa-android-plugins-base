@@ -113,6 +113,8 @@ struct AtomicMesh {
     uintptr_t geometryIdentity = 0;
     // Set once during dedicated-node extraction; avoids a per-frame node-list search.
     bool isDedicatedRgb = false;
+    DedicatedRgbNodeSide dedicatedRgbSide = DedicatedRgbNodeSide::Front;
+    std::string dedicatedRgbFrameName;
 
     RwFrame* frame = nullptr;
 
