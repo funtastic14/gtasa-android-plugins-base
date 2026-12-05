@@ -726,6 +726,8 @@ static RpAtomic* ScanDedicatedRgbMeshAtomic(RpAtomic* atomic, void* data) {
         mesh.geometryIdentity = geometryIdentity;
         mesh.frameIdentity = frameIdentity;
         mesh.isDedicatedRgb = true;
+        mesh.dedicatedRgbSide = nodeIt->side;
+        mesh.dedicatedRgbFrameName = nodeIt->frameName;
         ++context->matchedNodeCount;
     }
     if (context->scan.details->size() > previousDetailCount)
