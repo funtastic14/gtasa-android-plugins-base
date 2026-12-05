@@ -954,6 +954,9 @@ struct EyeFrameStateCache {
     const LedEffectConfig* effect = nullptr;
     uint32_t timeMs = 0;
     EyeOverlayState state;
+    const EyeTextureDesign* textureDesign = nullptr;
+    const EyeTextureDesign* previousTextureDesign = nullptr;
+    float textureTransitionProgress = 1.0f;
     bool valid = false;
 };
 EyeFrameStateCache g_eyeFrameStateCache;
@@ -2089,6 +2092,10 @@ bool MatrixAnimationEngine::GetEyeOverlayState(
 
     const EyeTextureDesign* design = effect.customEyeTextureEnabled
         ? ResolveEyeTextureDesign(effect, timeMs) : nullptr;
+    const EyeTextureTransition textureTransition =
+        effect.customEyeTextureEnabled
+            ? ResolveEyeTextureTransition(effect, timeMs)
+            : EyeTextureTransition();
     state.textureName = !effect.customEyeTextureEnabled
         ? std::string() : (design != nullptr ? design->textureName : effect.textureName);
 
@@ -2155,6 +2162,9 @@ bool MatrixAnimationEngine::GetEyeOverlayState(
     g_eyeFrameStateCache.effect = &effect;
     g_eyeFrameStateCache.timeMs = timeMs;
     g_eyeFrameStateCache.state = state;
+    g_eyeFrameStateCache.textureDesign = design;
+    g_eyeFrameStateCache.previousTextureDesign = textureTransition.previous;
+    g_eyeFrameStateCache.textureTransitionProgress = textureTransition.progress;
     g_eyeFrameStateCache.valid = true;
     return !state.textureName.empty();
 }
@@ -2241,15 +2251,15 @@ bool MatrixAnimationEngine::EvaluatePixel(
     );
 
     const float speed = effect.speed * pixel->speed;
-    const EyeOverlayState* cachedEyeFrameState = nullptr;
-    if (effect.type == LedEffectType::StroboEyes &&
+    const bool hasCachedEyeFrame =
+        effect.type == LedEffectType::StroboEyes &&
         g_eyeFrameStateCache.valid &&
         g_eyeFrameStateCache.effect == &effect &&
-        g_eyeFrameStateCache.timeMs == timeMs &&
-        effect.speed >= 0.05f &&
-        std::fabs(pixel->speed - 1.0f) < 0.0001f) {
-        cachedEyeFrameState = &g_eyeFrameStateCache.state;
-    }
+        g_eyeFrameStateCache.timeMs == timeMs;
+    const EyeOverlayState* cachedEyeFrameState =
+        hasCachedEyeFrame && effect.speed >= 0.05f &&
+        std::fabs(pixel->speed - 1.0f) < 0.0001f
+            ? &g_eyeFrameStateCache.state : nullptr;
     const MotionFrameState localMotionFrame = motionFrame != nullptr
         ? *motionFrame
         : BuildMotionFrameState(effect, timeMs, playback, motionIntervalMs);
@@ -2268,16 +2278,25 @@ bool MatrixAnimationEngine::EvaluatePixel(
     EyeMotion activeEyeMotion = cachedEyeFrameState != nullptr
         ? cachedEyeFrameState->motion : effect.eyeMotion;
     const EyeTextureDesign* activeEyeTexture =
-        effect.type == LedEffectType::StroboEyes && effect.customEyeTextureEnabled
-            ? ResolveEyeTextureDesign(effect, timeMs) : nullptr;
+        hasCachedEyeFrame
+            ? g_eyeFrameStateCache.textureDesign
+            : (effect.type == LedEffectType::StroboEyes &&
+               effect.customEyeTextureEnabled
+                ? ResolveEyeTextureDesign(effect, timeMs) : nullptr);
     static const std::string noEyeTexture;
     const std::string& activeEyeTextureName = !effect.customEyeTextureEnabled
         ? noEyeTexture : (activeEyeTexture != nullptr
             ? activeEyeTexture->textureName : effect.textureName);
     const EyeTextureTransition eyeTextureTransition =
-        effect.type == LedEffectType::StroboEyes && effect.customEyeTextureEnabled
-            ? ResolveEyeTextureTransition(effect, timeMs)
-            : EyeTextureTransition();
+        hasCachedEyeFrame
+            ? EyeTextureTransition{
+                g_eyeFrameStateCache.previousTextureDesign,
+                g_eyeFrameStateCache.textureTransitionProgress
+              }
+            : (effect.type == LedEffectType::StroboEyes &&
+               effect.customEyeTextureEnabled
+                ? ResolveEyeTextureTransition(effect, timeMs)
+                : EyeTextureTransition());
     const EyeTextureDesign* previousEyeTexture =
         eyeTextureTransition.previous;
     const std::string& previousEyeTextureName =
