@@ -1597,7 +1597,8 @@ inline float EvaluateMotionIntensity(
         const auto drawChevron=[&](float cx,float cy,float angle,float scale,float opacity) {
             const float dx=x-cx,dy=y-cy,cs=std::cos(angle),sn=std::sin(angle);
             const float along=dx*cs+dy*sn,across=-dx*sn+dy*cs;
-            const float hl=0.145f*scale,hh=0.145f*scale;
+            // Compact, balanced chevron head: shorter arms, less spear-like.
+            const float hl=0.098f*scale,hh=0.108f*scale;
             const float d1=lineDistance(along,across,-hl,-hh,hl,0.0f);
             const float d2=lineDistance(along,across,hl,0.0f,-hl,hh);
             return clamp01(1.0f-std::min(d1,d2)/stroke)*opacity;
@@ -1608,10 +1609,19 @@ inline float EvaluateMotionIntensity(
             intensity=std::max(intensity,drawChevron(cx,cy,angle,scale,opacity));
         };
         if(pattern==LedMotionPattern::ChevronTeleportBurst) {
-            for(int i=0;i<8;++i) {
-                const float angle=static_cast<float>(i)*(PI2/8.0f),r=0.025f+0.48f*travel;
-                add(0.5f+std::cos(angle)*r,0.5f+std::sin(angle)*r,angle,0.92f,1.0f);
-            }
+            // Emit exactly one chevron at a time from the portal. It completes
+            // its outward travel before the next direction is launched.
+            const float sequence=phase*8.0f;
+            const int directionIndex=static_cast<int>(std::floor(sequence))%8;
+            const float progress=fract(sequence);
+            const float angle=static_cast<float>(directionIndex)*(PI2/8.0f);
+            const float radius=0.015f+0.47f*progress;
+            const float fadeIn=clamp01(progress*7.0f);
+            const float fadeOut=clamp01((1.0f-progress)*5.0f);
+            const float opacity=std::min(fadeIn,fadeOut);
+            const float scale=0.72f+0.24f*progress;
+            add(0.5f+std::cos(angle)*radius,
+                0.5f+std::sin(angle)*radius,angle,scale,opacity);
         } else if(pattern==LedMotionPattern::ChevronSpiralVortex) {
             for(int i=0;i<4;++i) {
                 const float angle=wavePhase+static_cast<float>(i)*(PI2/4.0f),r=0.07f+0.34f*travel;
