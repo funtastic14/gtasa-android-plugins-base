@@ -109,7 +109,11 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::PairedPanelSegmentedFlutterWaveV2,
         LedMotionPattern::PairedPanelSegmentedFlutterWaveV3,
         LedMotionPattern::PairedPanelSegmentedFlutterWaveV4,
-        LedMotionPattern::BoxCrossfire, LedMotionPattern::BoxSplitBurst
+        LedMotionPattern::BoxCrossfire, LedMotionPattern::BoxSplitBurst,
+        LedMotionPattern::ChevronDoubleRunner, LedMotionPattern::ChevronTripleRunner,
+        LedMotionPattern::ChevronDoubleOpposingPair, LedMotionPattern::ChevronTripleOpposingPair,
+        LedMotionPattern::ChevronFadeTrail, LedMotionPattern::ChevronDelayedCascade,
+        LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex
     };
     const uint32_t count = static_cast<uint32_t>(
         sizeof(sequentialOrder) / sizeof(sequentialOrder[0]));
@@ -176,6 +180,10 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::PairedPanelSegmentedFlutterWaveV3,
             LedMotionPattern::PairedPanelSegmentedFlutterWaveV4,
             LedMotionPattern::BoxCrossfire, LedMotionPattern::BoxSplitBurst,
+            LedMotionPattern::ChevronDoubleRunner, LedMotionPattern::ChevronTripleRunner,
+            LedMotionPattern::ChevronDoubleOpposingPair, LedMotionPattern::ChevronTripleOpposingPair,
+            LedMotionPattern::ChevronFadeTrail, LedMotionPattern::ChevronDelayedCascade,
+            LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         return automaticOrder[step % size];
@@ -1569,68 +1577,83 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::ArrowRight:
     case LedMotionPattern::ArrowUp:
     case LedMotionPattern::ArrowDown:
-    case LedMotionPattern::OpposingArrows: {
-        // One large, centered arrow per panel. Horizontal directions use
-        // the panel's long axis; Up/Down rotate the geometry onto its height.
-        const auto lineDistance = [&](float px, float py,
-                                      float ax, float ay, float bx, float by) {
-            const float vx = bx - ax, vy = by - ay;
-            const float wx = px - ax, wy = py - ay;
-            const float length2 = vx * vx + vy * vy;
-            const float t = length2 > 0.0001f
-                ? clamp01((wx * vx + wy * vy) / length2) : 0.0f;
-            const float dxLine = px - (ax + t * vx);
-            const float dyLine = py - (ay + t * vy);
-            return std::sqrt(dxLine * dxLine + dyLine * dyLine);
+    case LedMotionPattern::OpposingArrows:
+    case LedMotionPattern::ChevronDoubleRunner:
+    case LedMotionPattern::ChevronTripleRunner:
+    case LedMotionPattern::ChevronDoubleOpposingPair:
+    case LedMotionPattern::ChevronTripleOpposingPair:
+    case LedMotionPattern::ChevronFadeTrail:
+    case LedMotionPattern::ChevronDelayedCascade:
+    case LedMotionPattern::ChevronTeleportBurst:
+    case LedMotionPattern::ChevronSpiralVortex: {
+        // Bare > / < glyphs move through the field; no shaft or stationary body.
+        const auto lineDistance = [&](float px,float py,float ax,float ay,float bx,float by) {
+            const float vx=bx-ax,vy=by-ay,wx=px-ax,wy=py-ay,len2=vx*vx+vy*vy;
+            const float t=len2>0.00001f?clamp01((wx*vx+wy*vy)/len2):0.0f;
+            const float ex=px-(ax+t*vx),ey=py-(ay+t*vy);
+            return std::sqrt(ex*ex+ey*ey);
         };
-        const bool vertical = pattern == LedMotionPattern::ArrowUp ||
-            pattern == LedMotionPattern::ArrowDown;
-        const bool pointsForward = pattern == LedMotionPattern::ArrowRight ||
-            pattern == LedMotionPattern::ArrowDown;
-        const bool opposing = pattern == LedMotionPattern::OpposingArrows;
-        constexpr float longitudinalScale = 0.86f;
-        constexpr float transverseScale = 0.72f;
-        const float u = vertical
-            ? (y - 0.5f) / longitudinalScale + 0.5f
-            : (x - 0.5f) / longitudinalScale + 0.5f;
-        const float v = vertical
-            ? (x - 0.5f) / transverseScale + 0.5f
-            : (y - 0.5f) / transverseScale + 0.5f;
-        if (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f)
-            return 0.018f;
-
-        if (opposing) {
-            const bool rightHalf = u >= 0.5f;
-            const float localU = rightHalf ? (u - 0.5f) * 2.0f : u * 2.0f;
-            const float headPosition = rightHalf ? 0.82f : 0.18f;
-            const float shaftDistance = std::fabs(v - 0.5f);
-            const bool shaft = localU >= 0.12f && localU <= 0.88f &&
-                shaftDistance < 0.12f;
-            const float headDistance = std::min(
-                lineDistance(localU, v, headPosition - 0.22f, 0.20f,
-                             headPosition, 0.50f),
-                lineDistance(localU, v, headPosition, 0.50f,
-                             headPosition - 0.22f, 0.80f));
-            const bool head = headDistance < 0.12f;
-            return (shaft || head) ? (0.72f + 0.28f *
-                (0.5f + 0.5f * std::sin(wavePhase + u * 5.0f))) : 0.018f;
+        const float stroke=std::max(0.075f,1.05f/static_cast<float>(std::max<uint16_t>(rows,1u)));
+        const auto drawChevron=[&](float cx,float cy,float angle,float scale,float opacity) {
+            const float dx=x-cx,dy=y-cy,cs=std::cos(angle),sn=std::sin(angle);
+            const float along=dx*cs+dy*sn,across=-dx*sn+dy*cs;
+            const float hl=0.145f*scale,hh=0.145f*scale;
+            const float d1=lineDistance(along,across,-hl,-hh,hl,0.0f);
+            const float d2=lineDistance(along,across,hl,0.0f,-hl,hh);
+            return clamp01(1.0f-std::min(d1,d2)/stroke)*opacity;
+        };
+        const float travel=fract(phase);
+        float intensity=0.0f;
+        const auto add=[&](float cx,float cy,float angle,float scale,float opacity) {
+            intensity=std::max(intensity,drawChevron(cx,cy,angle,scale,opacity));
+        };
+        if(pattern==LedMotionPattern::ChevronTeleportBurst) {
+            for(int i=0;i<8;++i) {
+                const float angle=static_cast<float>(i)*(PI2/8.0f),r=0.025f+0.48f*travel;
+                add(0.5f+std::cos(angle)*r,0.5f+std::sin(angle)*r,angle,0.92f,1.0f);
+            }
+        } else if(pattern==LedMotionPattern::ChevronSpiralVortex) {
+            for(int i=0;i<4;++i) {
+                const float angle=wavePhase+static_cast<float>(i)*(PI2/4.0f),r=0.07f+0.34f*travel;
+                add(0.5f+std::cos(angle)*r,0.5f+std::sin(angle)*r,
+                    angle+1.57079632679f,0.88f,1.0f);
+            }
+        } else if(pattern==LedMotionPattern::ArrowLeft||pattern==LedMotionPattern::ArrowRight||
+                  pattern==LedMotionPattern::ArrowUp||pattern==LedMotionPattern::ArrowDown) {
+            float cx=0.5f,cy=0.5f,angle=0.0f;
+            if(pattern==LedMotionPattern::ArrowRight)cx=-0.16f+1.32f*travel;
+            else if(pattern==LedMotionPattern::ArrowLeft){cx=1.16f-1.32f*travel;angle=3.14159265359f;}
+            else if(pattern==LedMotionPattern::ArrowDown){cy=-0.16f+1.32f*travel;angle=1.57079632679f;}
+            else {cy=1.16f-1.32f*travel;angle=-1.57079632679f;}
+            add(cx,cy,angle,1.0f,1.0f);
+        } else if(pattern==LedMotionPattern::OpposingArrows||
+                  pattern==LedMotionPattern::ChevronDoubleOpposingPair||
+                  pattern==LedMotionPattern::ChevronTripleOpposingPair) {
+            const int pairs=pattern==LedMotionPattern::OpposingArrows?1:
+                (pattern==LedMotionPattern::ChevronDoubleOpposingPair?2:3);
+            for(int i=0;i<pairs;++i) {
+                const float t=fract(travel-static_cast<float>(i)/static_cast<float>(pairs));
+                add(-0.16f+0.66f*t,0.5f,0.0f,0.92f,1.0f);
+                add(1.16f-0.66f*t,0.5f,3.14159265359f,0.92f,1.0f);
+            }
+        } else if(pattern==LedMotionPattern::ChevronFadeTrail) {
+            const float cx=-0.16f+1.32f*travel;
+            for(int i=3;i>=0;--i)add(cx-static_cast<float>(i)*0.105f,0.5f,0.0f,1.0f,1.0f-static_cast<float>(i)*0.22f);
+        } else if(pattern==LedMotionPattern::ChevronDelayedCascade) {
+            for(int i=0;i<3;++i) {
+                const float t=fract(travel-static_cast<float>(i)*0.22f);
+                add(-0.16f+1.32f*t,0.5f,0.0f,1.0f-static_cast<float>(i)*0.13f,
+                    1.0f-static_cast<float>(i)*0.12f);
+            }
+        } else {
+            const int count=pattern==LedMotionPattern::ChevronTripleRunner?3:
+                (pattern==LedMotionPattern::ChevronDoubleRunner?2:1);
+            for(int i=0;i<count;++i) {
+                const float t=fract(travel-static_cast<float>(i)/static_cast<float>(count));
+                add(-0.16f+1.32f*t,0.5f,0.0f,1.0f,1.0f);
+            }
         }
-
-        const float shapeU = pointsForward ? u : 1.0f - u;
-        const float shaftDistance = std::fabs(v - 0.5f);
-        const bool shaft = shapeU >= 0.12f && shapeU <= 0.68f &&
-            shaftDistance < 0.105f;
-        const float headDistance = std::min(
-            lineDistance(shapeU, v, 0.55f, 0.16f, 0.88f, 0.50f),
-            lineDistance(shapeU, v, 0.88f, 0.50f, 0.55f, 0.84f));
-        const bool head = headDistance < 0.115f;
-        if (!shaft && !head)
-            return 0.018f;
-
-        const float highlight = fract(shapeU * 1.35f - phase * 2.4f);
-        const float pulse = 0.76f + 0.24f *
-            (0.5f + 0.5f * std::sin(wavePhase));
-        return (highlight < 0.38f ? 1.0f : 0.70f) * pulse;
+        return 0.018f+0.982f*intensity;
     }
     }
     (void)columns;
