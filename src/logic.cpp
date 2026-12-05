@@ -1384,8 +1384,8 @@ static void RenderEditor() {
                 if (candidate == VLS::LedMotionPattern::Rolling ||
                     candidate == VLS::LedMotionPattern::AlternateRows ||
                     candidate == VLS::LedMotionPattern::AlternateColumns ||
-                    candidate == VLS::LedMotionPattern::TriangleConverge ||
                     candidate == VLS::LedMotionPattern::MultiAxisCenterBurst ||
+                    candidate == VLS::LedMotionPattern::MirrorDiagonalDiverge ||
                     candidate == VLS::LedMotionPattern::RetiredAdvancedMotionSlot)
                     continue;
                 visibleMotionNames.push_back(motionNames[i]);
@@ -1569,10 +1569,10 @@ static void RenderEditor() {
                         const VLS::LedMotionPattern candidate =
                             static_cast<VLS::LedMotionPattern>(i);
                         if (candidate == VLS::LedMotionPattern::Rolling ||
-                            candidate == VLS::LedMotionPattern::AlternateRows ||
-                            candidate == VLS::LedMotionPattern::AlternateColumns ||
-                            candidate == VLS::LedMotionPattern::TriangleConverge ||
-                            candidate == VLS::LedMotionPattern::MultiAxisCenterBurst)
+                    candidate == VLS::LedMotionPattern::AlternateRows ||
+                    candidate == VLS::LedMotionPattern::AlternateColumns ||
+                    candidate == VLS::LedMotionPattern::MultiAxisCenterBurst ||
+                    candidate == VLS::LedMotionPattern::MirrorDiagonalDiverge)
                             continue;
                         panelMotionNames.push_back(motionNames[i]);
                         panelMotionPatterns.push_back(candidate);
