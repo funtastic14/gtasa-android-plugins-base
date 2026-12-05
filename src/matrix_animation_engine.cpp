@@ -326,8 +326,7 @@ float EvaluatePanelMotion(
     // directional / independent motion may use a panel-specific offset.
     const float phase = Wrap01(frame.phase +
         (useGlobalCoordinates ? 0.0f : panel.phaseOffset));
-    const float elapsedCycles = static_cast<float>(frame.timeMs) *
-        effect.speed / 1800.0f;
+    const float elapsedCycles = frame.elapsedCycles;
     const float nextIntensity = EvaluateMotionIntensity(
         selectedPattern, x, y, phase, sampleColumn, sampleRow,
         sampleColumns, sampleRows, aspectX, aspectY, elapsedCycles,
@@ -2728,8 +2727,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
             ? static_cast<uint16_t>(canvasColumn) : column;
         const uint16_t sampleRow = matrix.canvasEnabled
             ? static_cast<uint16_t>(canvasRow) : row;
-        const float elapsedCycles = static_cast<float>(localMotionFrame.timeMs) *
-            effect.speed / 1800.0f;
+        const float elapsedCycles = localMotionFrame.elapsedCycles;
         const float nextIntensity = EvaluateMotionIntensity(
             activePattern, motionX, motionY, phase,
             sampleColumn, sampleRow, canvasColumns, canvasRows,
