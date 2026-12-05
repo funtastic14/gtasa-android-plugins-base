@@ -1952,25 +1952,19 @@ static uint32_t RenderNativeLightsBatched(
     bool dedicatedFrontPatchAvailable = false;
     bool dedicatedRearPatchAvailable = false;
     bool dedicatedInteriorPatchAvailable = false;
-    for (const DedicatedRgbNode& node : dedicatedNodes) {
-        for (const AtomicMesh& candidate : meshes) {
-            if (candidate.atomicIndex != node.atomicIndex ||
-                candidate.atomicIdentity != node.atomicIdentity ||
-                candidate.geometryIdentity != node.geometryIdentity ||
-                candidate.frameIdentity != node.frameIdentity ||
-                candidate.vertices.empty() ||
-                candidate.vehicleSpaceVertices.size() != candidate.vertices.size() ||
-                candidate.triangles.empty())
-                continue;
-            if (stats != nullptr) ++stats->dedicatedMeshesReady;
-            if (node.side == DedicatedRgbNodeSide::Front)
-                dedicatedFrontPatchAvailable = true;
-            else if (node.side == DedicatedRgbNodeSide::Rear)
-                dedicatedRearPatchAvailable = true;
-            else if (node.side == DedicatedRgbNodeSide::Interior)
-                dedicatedInteriorPatchAvailable = true;
-            break;
-        }
+    for (const AtomicMesh& mesh : meshes) {
+        if (!mesh.isDedicatedRgb ||
+            mesh.vertices.empty() ||
+            mesh.vehicleSpaceVertices.size() != mesh.vertices.size() ||
+            mesh.triangles.empty())
+            continue;
+        if (stats != nullptr) ++stats->dedicatedMeshesReady;
+        if (mesh.dedicatedRgbSide == DedicatedRgbNodeSide::Front)
+            dedicatedFrontPatchAvailable = true;
+        else if (mesh.dedicatedRgbSide == DedicatedRgbNodeSide::Rear)
+            dedicatedRearPatchAvailable = true;
+        else if (mesh.dedicatedRgbSide == DedicatedRgbNodeSide::Interior)
+            dedicatedInteriorPatchAvailable = true;
     }
 
     // One reusable batch replaces a separate RenderWare transform/draw call
@@ -2000,20 +1994,17 @@ static uint32_t RenderNativeLightsBatched(
     // the node itself, not a nearby texture or heuristic, owns the pixels.
     std::vector<SurfacePatch> renderPatches = patches;
     for (const DedicatedRgbNode& node : dedicatedNodes) {
-        const AtomicMesh* exactMesh = nullptr;
-        for (const AtomicMesh& candidate : meshes) {
-            if (candidate.atomicIndex == node.atomicIndex &&
-                candidate.atomicIdentity == node.atomicIdentity &&
-                candidate.geometryIdentity == node.geometryIdentity &&
-                candidate.frameIdentity == node.frameIdentity &&
-                !candidate.vertices.empty() &&
-                candidate.vehicleSpaceVertices.size() == candidate.vertices.size() &&
-                !candidate.triangles.empty()) {
-                exactMesh = &candidate;
-                break;
-            }
-        }
-        if (exactMesh == nullptr)
+        const auto meshIt = meshByAtomic.find(node.atomicIndex);
+        const AtomicMesh* exactMesh =
+            meshIt != meshByAtomic.end() ? meshIt->second : nullptr;
+        if (exactMesh == nullptr ||
+            !exactMesh->isDedicatedRgb ||
+            exactMesh->atomicIdentity != node.atomicIdentity ||
+            exactMesh->geometryIdentity != node.geometryIdentity ||
+            exactMesh->frameIdentity != node.frameIdentity ||
+            exactMesh->vertices.empty() ||
+            exactMesh->vehicleSpaceVertices.size() != exactMesh->vertices.size() ||
+            exactMesh->triangles.empty())
             continue; // This side remains eligible for legacy fallback.
         SurfacePatch exact;
         exact.atomicIndex = node.atomicIndex;
@@ -2107,27 +2098,22 @@ static uint32_t RenderNativeLightsBatched(
             patch, profile.nativeLights.frontAxisPositive,
             vehicleCenterY, vehicleLength);
 
-        bool isDedicatedFrontAtomic = false;
-        bool isDedicatedRearAtomic = false;
-        bool isDedicatedInteriorAtomic = false;
-        bool isDedicatedNodePatch = false;
-        for (const DedicatedRgbNode& node : dedicatedNodes) {
-            if (node.atomicIndex != patch.atomicIndex)
-                continue;
-            const auto identityIt = meshByAtomic.find(patch.atomicIndex);
-            const AtomicMesh* identityMesh = identityIt != meshByAtomic.end()
-                ? identityIt->second : nullptr;
-            if (identityMesh == nullptr ||
-                identityMesh->atomicIdentity != node.atomicIdentity ||
-                identityMesh->geometryIdentity != node.geometryIdentity ||
-                identityMesh->frameIdentity != node.frameIdentity)
-                continue;
-            isDedicatedFrontAtomic = node.side == DedicatedRgbNodeSide::Front;
-            isDedicatedRearAtomic = node.side == DedicatedRgbNodeSide::Rear;
-            isDedicatedInteriorAtomic = node.side == DedicatedRgbNodeSide::Interior;
-            isDedicatedNodePatch = patch.materialIndex == -2 && patch.frameName == node.frameName;
-            break;
-        }
+        const auto dedicatedMeshIt = meshByAtomic.find(patch.atomicIndex);
+        const AtomicMesh* dedicatedMesh =
+            dedicatedMeshIt != meshByAtomic.end() ? dedicatedMeshIt->second : nullptr;
+        const bool isDedicatedFrontAtomic =
+            dedicatedMesh != nullptr && dedicatedMesh->isDedicatedRgb &&
+            dedicatedMesh->dedicatedRgbSide == DedicatedRgbNodeSide::Front;
+        const bool isDedicatedRearAtomic =
+            dedicatedMesh != nullptr && dedicatedMesh->isDedicatedRgb &&
+            dedicatedMesh->dedicatedRgbSide == DedicatedRgbNodeSide::Rear;
+        const bool isDedicatedInteriorAtomic =
+            dedicatedMesh != nullptr && dedicatedMesh->isDedicatedRgb &&
+            dedicatedMesh->dedicatedRgbSide == DedicatedRgbNodeSide::Interior;
+        const bool isDedicatedNodePatch =
+            dedicatedMesh != nullptr && dedicatedMesh->isDedicatedRgb &&
+            patch.materialIndex == -2 &&
+            patch.frameName == dedicatedMesh->dedicatedRgbFrameName;
 
         // The synthetic sentinel patch is the sole render pass for a valid
         // dedicated node. Never render the old classified patch from that
