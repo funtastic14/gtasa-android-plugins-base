@@ -39,9 +39,9 @@ jobs:
           )
           s = s.replace(
               "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL",
-              "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL -Wl,-Map,$(LOCAL_PATH)/vls-diagnostic.map -Wl,--cref"
+              "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL -Wl,-Map,$(LOCAL_PATH)/vls-diagnostic-$(TARGET_ARCH_ABI).map -Wl,--cref"
           )
-          if "-g -fno-omit-frame-pointer" not in s or "vls-diagnostic.map" not in s:
+          if "-g -fno-omit-frame-pointer" not in s or "vls-diagnostic-$(TARGET_ARCH_ABI).map" not in s:
               raise SystemExit("Diagnostic flags could not be applied to Android.mk")
           p.write_text(s)
           PY
@@ -62,10 +62,11 @@ jobs:
           cp libs/armeabi-v7a/libVehicleLEDSystem.so diagnostic-output/binaries/libVehicleLEDSystem-armeabi-v7a.so
           cp libs/arm64-v8a/libVehicleLEDSystem.so diagnostic-output/binaries/libVehicleLEDSystem-arm64-v8a.so
           cp diagnostic-build.log diagnostic-output/
-          if [ -f vls-diagnostic.map ]; then
-            cp vls-diagnostic.map diagnostic-output/maps/
-          fi
           for abi in armeabi-v7a arm64-v8a; do
+            map="vls-diagnostic-${abi}.map"
+            if [ -f "$map" ]; then
+              cp "$map" "diagnostic-output/maps/"
+            fi
             if [ -d "obj/local/$abi/objs/VehicleLEDSystem" ]; then
               mkdir -p "diagnostic-output/objects/$abi"
               cp -R "obj/local/$abi/objs/VehicleLEDSystem/." "diagnostic-output/objects/$abi/"
