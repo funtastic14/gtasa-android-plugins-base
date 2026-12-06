@@ -67,9 +67,12 @@ jobs:
             if [ -f "$map" ]; then
               cp "$map" "diagnostic-output/maps/"
             fi
-            if [ -d "obj/local/$abi/objs/VehicleLEDSystem" ]; then
-              mkdir -p "diagnostic-output/objects/$abi"
-              cp -R "obj/local/$abi/objs/VehicleLEDSystem/." "diagnostic-output/objects/$abi/"
+            if [ -d "obj/local/$abi/objs" ]; then
+              while IFS= read -r -d '' obj; do
+                rel="${obj#obj/local/$abi/}"
+                mkdir -p "diagnostic-output/objects/$abi/$(dirname "$rel")"
+                cp "$obj" "diagnostic-output/objects/$abi/$rel"
+              done < <(find "obj/local/$abi/objs" -type f -name '*.o' -print0)
             fi
           done
           command -v readelf
