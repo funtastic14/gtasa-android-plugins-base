@@ -91,8 +91,10 @@ void DrawLauncher(float scale) {
     const bool hasImage = g_pButtonTexture && g_pButtonTexture->raster;
     const ImVec2 size = hasImage ? ImVec2(84.0f * scale, 84.0f * scale) : ImVec2(120.0f * scale, 58.0f * scale);
 
+    // Keep the launcher away from the bottom-center map/pause control.
+    // Place it toward the screen's inner-right area, scaled for the current resolution.
     ImGui::SetNextWindowPos(
-        ImVec2((RsGlobal.maximumWidth - size.x) * 0.5f, RsGlobal.maximumHeight - size.y - 18.0f * scale));
+        ImVec2((RsGlobal.maximumWidth - size.x) * 0.72f, (RsGlobal.maximumHeight - size.y) * 0.52f));
     ImGui::SetNextWindowSize(size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     if (ImGui::Begin("##Launcher", nullptr,
@@ -230,7 +232,12 @@ void DrawTrainerUI(float scale) {
 namespace Gui {
 void Draw() {
     const float scale = std::clamp(static_cast<float>(RsGlobal.maximumHeight) / 720.0f, 0.8f, 2.0f);
-    DrawLauncher(scale);
+    // The launcher is a gameplay control, not a main-menu overlay.
+    if (Logic::IsPlayerReady()) {
+        DrawLauncher(scale);
+    } else {
+        g_bMenuOpen = false;
+    }
 
     // First spawn in-game. Drawn with ImGui instead of CSprite2d/CFont so it can use the custom font.
     if (!g_bLoadedMessageShown && Logic::IsPlayerReady()) {
