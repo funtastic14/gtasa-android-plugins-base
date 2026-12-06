@@ -224,7 +224,10 @@ void DrawLauncher(float scale) {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.2f, 0.2f, 0.2f, 0.4f));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.4f, 0.4f, 0.4f, 0.6f));
-            pressed = ImGui::ImageButton("##LauncherImage", ImTextureRef(textureId), size);
+            // Only the in-game launcher icon is translucent; trainer/menu UI keeps its normal opacity.
+            pressed = ImGui::ImageButton("##LauncherImage", ImTextureRef(textureId), size,
+                                         ImVec2(0, 0), ImVec2(1, 1), ImVec4(0, 0, 0, 0),
+                                         ImVec4(1, 1, 1, 0.5f));
             ImGui::PopStyleColor(3);
             ImGui::PopStyleVar();
         } else {
