@@ -69,12 +69,17 @@ jobs:
               cp -R "obj/local/$abi/objs/VehicleLEDSystem/." "diagnostic-output/objects/$abi/"
             fi
           done
-          LLVM_BIN=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -type f -name llvm-readelf -print -quit | xargs dirname)
-          test -x "$LLVM_BIN/llvm-readelf"
+          LLVM_READelf=$(find /opt/hostedtoolcache/ndk -type f -name llvm-readelf -print -quit)
+          LLVM_NM=$(find /opt/hostedtoolcache/ndk -type f -name llvm-nm -print -quit)
+          if [ -z "$LLVM_READelf" ] || [ -z "$LLVM_NM" ]; then
+            echo "NDK LLVM inspection tools were not found"
+            find /opt/hostedtoolcache/ndk -maxdepth 7 -type f \\( -name 'llvm-readelf*' -o -name 'llvm-nm*' \\) -print
+            exit 1
+          fi
           for bin in diagnostic-output/binaries/*.so; do
             name=$(basename "$bin")
-            "$LLVM_BIN/llvm-readelf" -h -S -s "$bin" > "diagnostic-output/$name.readelf.txt"
-            "$LLVM_BIN/llvm-nm" -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
+            "$LLVM_READelf" -h -S -s "$bin" > "diagnostic-output/$name.readelf.txt"
+            "$LLVM_NM" -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
           done
           tar -czf VLS-MALI-DIAGNOSTIC-1100-symbols.tar.gz diagnostic-output
 
