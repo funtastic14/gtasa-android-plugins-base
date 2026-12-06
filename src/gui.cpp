@@ -210,7 +210,7 @@ void DrawLauncher(float scale) {
     // Keep the launcher away from the bottom-center map/pause control.
     // Place it toward the screen's inner-right area, scaled for the current resolution.
     ImGui::SetNextWindowPos(
-        ImVec2((RsGlobal.maximumWidth - size.x) * 0.72f, (RsGlobal.maximumHeight - size.y) * 0.52f));
+        ImVec2((RsGlobal.maximumWidth - size.x) * 0.72f + 200.0f, (RsGlobal.maximumHeight - size.y) * 0.52f - 50.0f));
     ImGui::SetNextWindowSize(size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     if (ImGui::Begin("##Launcher", nullptr,
