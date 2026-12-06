@@ -311,15 +311,10 @@ void Hooked_ShutdownRenderWare() {
 }
 
 void InstallProviderHooks() {
-    void *pTouchSym = (void *)aml->GetSym(GetMainLibrary(), "_Z14AND_TouchEventiiii");
-#ifndef AML64
-    if (!pTouchSym)
-        pTouchSym = reinterpret_cast<void *>(GetMainLibraryAddress() + 0x2697C0);
-#endif
-    if (pTouchSym) {
-        aml->Hook(pTouchSym, reinterpret_cast<void *>(&Hooked_AND_TouchEvent),
-                  reinterpret_cast<void **>(&orig_AND_TouchEvent));
-    }
+    // DIAGNOSTIC BUILD #8: do not install the AND_TouchEvent hook at all.
+    // Build #7 bypassed ProcessTouch() inside the hook, but the game still crashed.
+    // This isolates hook installation/trampoline interaction while preserving the
+    // RenderWare drawing, MobileMenu render, shutdown, ImGui, and LED engine paths.
 
     // Hook render loop (2D pass and pause menu)
     Events::drawingEvent.after += RenderFrame;
