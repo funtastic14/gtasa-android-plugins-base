@@ -7,6 +7,7 @@
 #include <plugin-sdk/game_sa/Events.h>
 #include <plugin-sdk/game_sa/base/Timer.h>
 #include <plugin-sdk/game_sa/engine/RsGlobal.h>
+#include <plugin-sdk/game_sa/other/Widgets.h>
 #include <plugin-sdk/game_sa/plugin.h>
 #include <plugin-sdk/gta_base/Rect.h>
 #include <plugin-sdk/renderware/RwImage.h>
@@ -58,7 +59,67 @@ std::vector<RwIm2DVertex> g_VertexBuffer;
 bool g_TouchDown = false;
 int g_TouchFinger = -1;
 float g_LastTouchY = 0.0f;
+float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
+
+void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
+    io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+    io.AddMousePosEvent(x, y);
+
+    if (type == 2 /* TOUCH_PUSH */) {
+        g_TouchDown = true;
+        g_TouchFinger = finger;
+        g_LastTouchX = x;
+        g_LastTouchY = y;
+        g_PendingTouchScroll = 0.0f;
+        io.AddMouseButtonEvent(0, true);
+    } else if (type == 3 /* TOUCH_MOVE */) {
+        if (g_TouchDown && finger == g_TouchFinger) {
+            const float deltaY = y - g_LastTouchY;
+            if (std::fabs(deltaY) >= 1.0f)
+                g_PendingTouchScroll += deltaY;
+            g_LastTouchX = x;
+            g_LastTouchY = y;
+        }
+    } else if (type == 1 /* TOUCH_POP */ || type == 4 /* TOUCH_CANCEL */) {
+        if (finger == g_TouchFinger) {
+            g_TouchDown = false;
+            g_TouchFinger = -1;
+        }
+        io.AddMouseButtonEvent(0, false);
+    }
+}
+
+// Build #8 intentionally leaves AND_TouchEvent unhooked. Poll the touch state
+// already maintained by GTA's CTouchInterface instead of installing another
+// hook on the Android input path.
+void PollGameTouch(ImGuiIO &io) {
+    if (g_TouchDown) {
+        if (!CTouchInterface::IsTouchDown(g_TouchFinger)) {
+            QueueTouchEvent(io, 1, g_TouchFinger, g_LastTouchX, g_LastTouchY);
+            return;
+        }
+
+        const CVector2D position = CTouchInterface::GetTouchPosition(g_TouchFinger);
+        if (std::isfinite(position.x) && std::isfinite(position.y) &&
+            (position.x != g_LastTouchX || position.y != g_LastTouchY))
+            QueueTouchEvent(io, 3, g_TouchFinger, position.x, position.y);
+        return;
+    }
+
+    // GTA SA Android exposes two pointer slots through its native input layer.
+    for (int finger = 0; finger < 2; ++finger) {
+        if (!CTouchInterface::IsTouchDown(finger))
+            continue;
+
+        const CVector2D position = CTouchInterface::GetTouchPosition(finger);
+        if (!std::isfinite(position.x) || !std::isfinite(position.y))
+            return;
+
+        QueueTouchEvent(io, 2, finger, position.x, position.y);
+        return;
+    }
+}
 
 bool CopyPixels(unsigned char *dst, int dstPitch, const unsigned char *src, int srcPitch, int width, int height) {
     if (!dst || !src || width <= 0 || height <= 0)
@@ -171,33 +232,13 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
     io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
     io.DeltaTime = deltaTime;
 
-    for (uint32_t i = 0; i < count; ++i) {
-        const ImGuiShared::Touch &ev = events[i];
-        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
-        io.AddMousePosEvent(ev.x, ev.y);
-
-        if (ev.type == 2 /* TOUCH_PUSH */) {
-            g_TouchDown = true;
-            g_TouchFinger = ev.finger;
-            g_LastTouchY = ev.y;
-            g_PendingTouchScroll = 0.0f;
-            io.AddMouseButtonEvent(0, true);
-        } else if (ev.type == 3 /* TOUCH_MOVE */) {
-            if (g_TouchDown && ev.finger == g_TouchFinger) {
-                const float deltaY = ev.y - g_LastTouchY;
-                // Ignore tiny finger jitter; larger vertical movement becomes a natural swipe scroll.
-                if (std::fabs(deltaY) >= 1.0f)
-                    g_PendingTouchScroll += deltaY;
-                g_LastTouchY = ev.y;
-            }
-        } else if (ev.type == 1 /* TOUCH_POP */ || ev.type == 4 /* TOUCH_CANCEL */) {
-            if (ev.finger == g_TouchFinger) {
-                g_TouchDown = false;
-                g_TouchFinger = -1;
-                // Keep any final movement for the post-frame control check below.
-            }
-            io.AddMouseButtonEvent(0, false);
+    if (count > 0) {
+        for (uint32_t i = 0; i < count; ++i) {
+            const ImGuiShared::Touch &ev = events[i];
+            QueueTouchEvent(io, ev.type, ev.finger, ev.x, ev.y);
         }
+    } else {
+        PollGameTouch(io);
     }
 
     // Queue touch scrolling before NewFrame so ImGui consumes the swipe in
@@ -240,6 +281,7 @@ void ClientReset(void *) {
     g_TouchDown = false;
     g_TouchFinger = -1;
     g_LastTouchY = 0.0f;
+    g_LastTouchX = 0.0f;
     g_PendingTouchScroll = 0.0f;
 
     // RenderWare is still alive while the shared coordinator dispatches Reset().
