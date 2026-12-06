@@ -123,7 +123,7 @@ void RestoreInputCapture(bool force) {
     }
 
     CPad *pad = CPad::GetPad(0);
-    if (pad && pad->DisablePlayerControls == 1)
+    if (pad && pad->DisablePlayerControls <= 1)
         pad->DisablePlayerControls = g_savedDisablePlayerControls;
 
     g_bInputCaptureActive = false;
@@ -132,10 +132,17 @@ void RestoreInputCapture(bool force) {
 }
 
 void UpdateInputCapture() {
-    if (g_bMenuOpen)
+    if (g_bMenuOpen) {
         BeginInputCapture();
-    else
-        RestoreInputCapture(false);
+        if (g_bInputCaptureActive) {
+            CPad *pad = CPad::GetPad(0);
+            if (pad && (pad->DisablePlayerControls == g_savedDisablePlayerControls ||
+                        pad->DisablePlayerControls == 0))
+                pad->DisablePlayerControls = 1;
+        }
+    } else {
+        RestoreInputCapture(!Logic::IsPlayerReady());
+    }
 }
 
 void LoadButtonTextureOnce() {
