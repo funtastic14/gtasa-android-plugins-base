@@ -49,7 +49,9 @@ jobs:
           grep -nE 'LOCAL_CFLAGS|LOCAL_CPPFLAGS|LOCAL_LDFLAGS|LOCAL_STRIP_MODULE' Android.mk
 
       - name: Build optimized diagnostic binaries
+        shell: bash
         run: |
+          set -o pipefail
           ndk-build -B V=1 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk NDK_DEBUG=0 2>&1 | tee diagnostic-build.log
 
       - name: Collect symbols, maps, and object files
@@ -67,10 +69,12 @@ jobs:
               cp -R "obj/local/$abi/objs/VehicleLEDSystem/." "diagnostic-output/objects/$abi/"
             fi
           done
+          LLVM_BIN=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -type f -name llvm-readelf -print -quit | xargs dirname)
+          test -x "$LLVM_BIN/llvm-readelf"
           for bin in diagnostic-output/binaries/*.so; do
             name=$(basename "$bin")
-            llvm-readelf -h -S -s "$bin" > "diagnostic-output/$name.readelf.txt"
-            llvm-nm -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
+            "$LLVM_BIN/llvm-readelf" -h -S -s "$bin" > "diagnostic-output/$name.readelf.txt"
+            "$LLVM_BIN/llvm-nm" -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
           done
           tar -czf VLS-MALI-DIAGNOSTIC-1100-symbols.tar.gz diagnostic-output
 
