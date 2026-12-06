@@ -521,8 +521,9 @@ static void DrawTouchKeyboard(
 
 static void RenderEditor() {
 
+    // Shift the launcher inward so it no longer sits over the map/pause control.
     ImGui::SetNextWindowPos(
-        ImVec2(20.0f, 100.0f),
+        ImVec2(90.0f, 100.0f),
         ImGuiCond_FirstUseEver
     );
 
