@@ -39,14 +39,14 @@ jobs:
           )
           s = s.replace(
               "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL",
-              "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL -Wl,-Map,$(LOCAL_PATH)/vls-diagnostic.map -Wl,--cref\nLOCAL_STRIP_MODULE := false"
+              "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL -Wl,-Map,$(LOCAL_PATH)/vls-diagnostic.map -Wl,--cref"
           )
           if "-g -fno-omit-frame-pointer" not in s or "vls-diagnostic.map" not in s:
               raise SystemExit("Diagnostic flags could not be applied to Android.mk")
           p.write_text(s)
           PY
           echo "Diagnostic-only changes:"
-          grep -nE 'LOCAL_CFLAGS|LOCAL_CPPFLAGS|LOCAL_LDFLAGS|LOCAL_STRIP_MODULE' Android.mk
+          grep -nE 'LOCAL_CFLAGS|LOCAL_CPPFLAGS|LOCAL_LDFLAGS' Android.mk
 
       - name: Build optimized diagnostic binaries
         shell: bash
@@ -62,24 +62,21 @@ jobs:
           cp libs/armeabi-v7a/libVehicleLEDSystem.so diagnostic-output/binaries/libVehicleLEDSystem-armeabi-v7a.so
           cp libs/arm64-v8a/libVehicleLEDSystem.so diagnostic-output/binaries/libVehicleLEDSystem-arm64-v8a.so
           cp diagnostic-build.log diagnostic-output/
-          find . -maxdepth 2 -name 'vls-diagnostic.map' -exec cp {} diagnostic-output/maps/ \;
+          if [ -f vls-diagnostic.map ]; then
+            cp vls-diagnostic.map diagnostic-output/maps/
+          fi
           for abi in armeabi-v7a arm64-v8a; do
             if [ -d "obj/local/$abi/objs/VehicleLEDSystem" ]; then
               mkdir -p "diagnostic-output/objects/$abi"
               cp -R "obj/local/$abi/objs/VehicleLEDSystem/." "diagnostic-output/objects/$abi/"
             fi
           done
-          LLVM_READelf=$(find /opt/hostedtoolcache/ndk -type f -name llvm-readelf -print -quit)
-          LLVM_NM=$(find /opt/hostedtoolcache/ndk -type f -name llvm-nm -print -quit)
-          if [ -z "$LLVM_READelf" ] || [ -z "$LLVM_NM" ]; then
-            echo "NDK LLVM inspection tools were not found"
-            find /opt/hostedtoolcache/ndk -maxdepth 7 -type f \\( -name 'llvm-readelf*' -o -name 'llvm-nm*' \\) -print
-            exit 1
-          fi
+          command -v readelf
+          command -v nm
           for bin in diagnostic-output/binaries/*.so; do
             name=$(basename "$bin")
-            "$LLVM_READelf" -h -S -s "$bin" > "diagnostic-output/$name.readelf.txt"
-            "$LLVM_NM" -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
+            readelf -h -S -s "$bin" > "diagnostic-output/$name.readelf.txt"
+            nm -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
           done
           tar -czf VLS-MALI-DIAGNOSTIC-1100-symbols.tar.gz diagnostic-output
 
