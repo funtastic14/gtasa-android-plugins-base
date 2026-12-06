@@ -261,10 +261,9 @@ void ClientReset(void *) {
 }
 
 void Hooked_AND_TouchEvent(int type, int finger, int x, int y) {
-    // shortcut: touch coordinates are taken as render pixels (true on tested devices); pass the view size as the
-    // last two arguments if a device renders at a different resolution than its screen.
-    if (!g_Coordinator.ProcessTouch(type, finger, static_cast<float>(x), static_cast<float>(y), 0, 0) &&
-        orig_AND_TouchEvent)
+    // DIAGNOSTIC ONLY: bypass the shared ImGui touch coordinator to test the Mali crash.
+    // Rendering and the LED engine remain enabled; VLS UI controls will not receive touch input.
+    if (orig_AND_TouchEvent)
         orig_AND_TouchEvent(type, finger, x, y);
 }
 
