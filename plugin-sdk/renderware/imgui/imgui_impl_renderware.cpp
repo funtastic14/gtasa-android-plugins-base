@@ -47,7 +47,6 @@ float *g_pfNearZ = nullptr;
 float *g_pfRecipNearClip = nullptr;
 
 // Hooks (provider only)
-void (*orig_AND_TouchEvent)(int, int, int, int) = nullptr;
 void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
 
@@ -302,13 +301,6 @@ void ClientReset(void *) {
     g_LastRenderTime = 0;
 }
 
-void Hooked_AND_TouchEvent(int type, int finger, int x, int y) {
-    // DIAGNOSTIC ONLY: bypass the shared ImGui touch coordinator to test the Mali crash.
-    // Rendering and the LED engine remain enabled; VLS UI controls will not receive touch input.
-    if (orig_AND_TouchEvent)
-        orig_AND_TouchEvent(type, finger, x, y);
-}
-
 void RenderFrame() {
     if (!g_ppEngine || !*g_ppEngine || !g_ppRenderQueue || !*g_ppRenderQueue)
         return;
@@ -353,10 +345,9 @@ void Hooked_ShutdownRenderWare() {
 }
 
 void InstallProviderHooks() {
-    // DIAGNOSTIC BUILD #8: do not install the AND_TouchEvent hook at all.
-    // Build #7 bypassed ProcessTouch() inside the hook, but the game still crashed.
-    // This isolates hook installation/trampoline interaction while preserving the
-    // RenderWare drawing, MobileMenu render, shutdown, ImGui, and LED engine paths.
+    // Keep AND_TouchEvent unhooked. VLS now polls the game's existing
+    // CTouchInterface state from ClientFrame, avoiding the Mali-sensitive
+    // Android touch hook while retaining interactive ImGui controls.
 
     // Hook render loop (2D pass and pause menu)
     Events::drawingEvent.after += RenderFrame;
