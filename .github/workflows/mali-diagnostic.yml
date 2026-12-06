@@ -1,0 +1,83 @@
+name: VLS Mali Diagnostic Build
+
+on:
+  push:
+    branches:
+      - diagnostic/mali-build1099
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout build #1099 baseline
+        uses: actions/checkout@v4
+
+      - name: Setup Android NDK r27c
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+
+      - name: Enable diagnostic symbols without changing optimization
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("Android.mk")
+          s = p.read_text()
+          s = s.replace(
+              "LOCAL_CFLAGS += -O2 -DNDEBUG -std=c++17",
+              "LOCAL_CFLAGS += -O2 -DNDEBUG -std=c++17 -g -fno-omit-frame-pointer"
+          )
+          s = s.replace(
+              "LOCAL_CPPFLAGS += -Wall -Wextra -Wno-unused-parameter -fvisibility=hidden -fvisibility-inlines-hidden",
+              "LOCAL_CPPFLAGS += -Wall -Wextra -Wno-unused-parameter -fvisibility=hidden -fvisibility-inlines-hidden -g -fno-omit-frame-pointer"
+          )
+          s = s.replace(
+              "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL",
+              "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL -Wl,-Map,$(LOCAL_PATH)/vls-diagnostic.map -Wl,--cref\nLOCAL_STRIP_MODULE := false"
+          )
+          if "-g -fno-omit-frame-pointer" not in s or "vls-diagnostic.map" not in s:
+              raise SystemExit("Diagnostic flags could not be applied to Android.mk")
+          p.write_text(s)
+          PY
+          echo "Diagnostic-only changes:"
+          grep -nE 'LOCAL_CFLAGS|LOCAL_CPPFLAGS|LOCAL_LDFLAGS|LOCAL_STRIP_MODULE' Android.mk
+
+      - name: Build optimized diagnostic binaries
+        run: |
+          ndk-build -B V=1 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk NDK_DEBUG=0 2>&1 | tee diagnostic-build.log
+
+      - name: Collect symbols, maps, and object files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostic-output/binaries diagnostic-output/maps diagnostic-output/objects
+          cp libs/armeabi-v7a/libVehicleLEDSystem.so diagnostic-output/binaries/libVehicleLEDSystem-armeabi-v7a.so
+          cp libs/arm64-v8a/libVehicleLEDSystem.so diagnostic-output/binaries/libVehicleLEDSystem-arm64-v8a.so
+          cp diagnostic-build.log diagnostic-output/
+          find . -maxdepth 2 -name 'vls-diagnostic.map' -exec cp {} diagnostic-output/maps/ \;
+          for abi in armeabi-v7a arm64-v8a; do
+            if [ -d "obj/local/$abi/objs/VehicleLEDSystem" ]; then
+              mkdir -p "diagnostic-output/objects/$abi"
+              cp -R "obj/local/$abi/objs/VehicleLEDSystem/." "diagnostic-output/objects/$abi/"
+            fi
+          done
+          for bin in diagnostic-output/binaries/*.so; do
+            name=$(basename "$bin")
+            llvm-readelf -h -S -s "$bin" > "diagnostic-output/$name.readelf.txt"
+            llvm-nm -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
+          done
+          tar -czf VLS-MALI-DIAGNOSTIC-1100-symbols.tar.gz diagnostic-output
+
+      - name: Upload diagnostic artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VLS-MALI-DIAGNOSTIC-1100
+          path: VLS-MALI-DIAGNOSTIC-1100-symbols.tar.gz
+          if-no-files-found: error
+          retention-days: 14
