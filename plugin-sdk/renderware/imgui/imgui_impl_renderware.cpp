@@ -122,18 +122,6 @@ bool ShouldFilterReleasedTouch(int finger) {
     return g_Coordinator.IsGameTouchCaptured(finger);
 }
 
-CVector2D Hooked_GetTouchPosition(int finger) {
-    if (!g_pfnOriginalGetTouchPosition)
-        return CVector2D(0.0f, 0.0f);
-
-    const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
-    if (finger >= 0 && finger < 2 && g_pfnOriginalIsTouchDown &&
-        g_pfnOriginalIsTouchDown(finger) &&
-        g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y))
-        return CVector2D(0.0f, 0.0f);
-    return position;
-}
-
 bool Hooked_IsTouchDown(int finger) {
     if (!g_pfnOriginalIsTouchDown)
         return false;
@@ -482,9 +470,9 @@ void InstallProviderHooks() {
         return *original != nullptr;
     };
 
-    bool touchHooksOk = installTouchQuery("_ZN15CTouchInterface16GetTouchPositionEi",
-        reinterpret_cast<void *>(&Hooked_GetTouchPosition),
-        reinterpret_cast<void **>(&g_pfnOriginalGetTouchPosition));
+    g_pfnOriginalGetTouchPosition = reinterpret_cast<GetTouchPositionFn>(
+        aml->GetSym(GetMainLibrary(), "_ZN15CTouchInterface16GetTouchPositionEi"));
+    bool touchHooksOk = g_pfnOriginalGetTouchPosition != nullptr;
     touchHooksOk = installTouchQuery("_ZN15CTouchInterface11IsTouchDownEi",
         reinterpret_cast<void *>(&Hooked_IsTouchDown),
         reinterpret_cast<void **>(&g_pfnOriginalIsTouchDown)) && touchHooksOk;
