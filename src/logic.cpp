@@ -149,10 +149,18 @@ static void BeginVlsInputCapture() {
             widget ? widget->m_bEnabled : false,
             widget ? widget->m_bCachedEnabled : false
         };
+
+        // The previous implementation only saved these flags; it never blocked
+        // the actual touch widgets. In particular WIDGET_LOOK / WIDGET_SHOOT_LOOK
+        // remained active and continued forwarding drag gestures to the camera.
+        if (widget) {
+            widget->m_bEnabled = false;
+            widget->m_bCachedEnabled = false;
+        }
     }
 
-    // Stop GTA gameplay controls while keeping CTouchInterface pointer polling
-    // available to the ImGui backend.
+    // Stop pad controls while keeping CTouchInterface pointer polling available
+    // to ImGui. The widget flags above block GTA's touch-driven camera/actions. 
     pad->DisablePlayerControls = 1;
     g_vlsInputCaptureActive = true;
     logger->Info("VLS editor gameplay touch isolation enabled");
@@ -190,6 +198,29 @@ static void UpdateVlsInputCapture() {
     if (g_editorOpen) {
         BeginVlsInputCapture();
         if (g_vlsInputCaptureActive) {
+            CWidget** widgets = GetVlsGameWidgetArray();
+            if (widgets) {
+                for (int i = 0; i < kVlsGameWidgetCount; ++i) {
+                    CWidget* widget = widgets[i];
+                    VlsWidgetInputSnapshot& snapshot = g_vlsWidgetSnapshot[i];
+
+                    // Re-snapshot a replacement widget before disabling it, so
+                    // a layout rebuild while the editor is open can be restored.
+                    if (snapshot.widget != widget) {
+                        snapshot = {
+                            widget,
+                            widget ? widget->m_bEnabled : false,
+                            widget ? widget->m_bCachedEnabled : false
+                        };
+                    }
+
+                    if (widget) {
+                        widget->m_bEnabled = false;
+                        widget->m_bCachedEnabled = false;
+                    }
+                }
+            }
+
             CPad* pad = CPad::GetPad(0);
             if (pad && (pad->DisablePlayerControls == g_vlsSavedDisablePlayerControls ||
                         pad->DisablePlayerControls == 0))
