@@ -93,9 +93,13 @@ static constexpr int kVlsGameWidgetCount = 190;
 
 struct VlsWidgetInputSnapshot {
     CWidget* widget = nullptr;
-    bool enabled = false;
-    bool cachedEnabled = false;
+    uint32_t flags = 0;
 };
+
+// CTouchInterface::IsTouched/IsReleased/IsHeldDown/IsPinchZooming and swipe
+// queries all gate input on CWidget::m_nFlags bit 3 (byte +0x80, mask 0x08).
+// m_bEnabled alone does NOT reject those touch queries on this GTA 2.00 build.
+static constexpr uint32_t kVlsWidgetTouchFlag = 0x8u;
 
 static std::array<VlsWidgetInputSnapshot, kVlsGameWidgetCount> g_vlsWidgetSnapshot{};
 static u16 g_vlsSavedDisablePlayerControls = 0;
@@ -146,17 +150,14 @@ static void BeginVlsInputCapture() {
         CWidget* widget = widgets[i];
         g_vlsWidgetSnapshot[i] = {
             widget,
-            widget ? widget->m_bEnabled : false,
-            widget ? widget->m_bCachedEnabled : false
+            widget ? widget->m_nFlags : 0u
         };
 
-        // The previous implementation only saved these flags; it never blocked
-        // the actual touch widgets. In particular WIDGET_LOOK / WIDGET_SHOOT_LOOK
-        // remained active and continued forwarding drag gestures to the camera.
-        if (widget) {
-            widget->m_bEnabled = false;
-            widget->m_bCachedEnabled = false;
-        }
+        // Disable GTA's touch-query gate without disabling widget rendering or
+        // changing unrelated widget state. ImGui still reads raw CTouchInterface
+        // pointer positions, while GTA widget queries return false.
+        if (widget)
+            widget->m_nFlags &= ~kVlsWidgetTouchFlag;
     }
 
     // Stop pad controls while keeping CTouchInterface pointer polling available
@@ -180,8 +181,11 @@ static void RestoreVlsInputCapture(bool force) {
             if (!snapshot.widget || widgets[i] != snapshot.widget)
                 continue;
 
-            widgets[i]->m_bEnabled = snapshot.enabled;
-            widgets[i]->m_bCachedEnabled = snapshot.cachedEnabled;
+            // Restore only the touch gate bit; preserve any unrelated
+            // flag changes made by GTA or another plugin while VLS was open.
+            widgets[i]->m_nFlags =
+                (widgets[i]->m_nFlags & ~kVlsWidgetTouchFlag) |
+                (snapshot.flags & kVlsWidgetTouchFlag);
         }
     }
 
@@ -209,15 +213,12 @@ static void UpdateVlsInputCapture() {
                     if (snapshot.widget != widget) {
                         snapshot = {
                             widget,
-                            widget ? widget->m_bEnabled : false,
-                            widget ? widget->m_bCachedEnabled : false
+                            widget ? widget->m_nFlags : 0u
                         };
                     }
 
-                    if (widget) {
-                        widget->m_bEnabled = false;
-                        widget->m_bCachedEnabled = false;
-                    }
+                    if (widget)
+                        widget->m_nFlags &= ~kVlsWidgetTouchFlag;
                 }
             }
 
