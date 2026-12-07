@@ -122,6 +122,16 @@ bool ShouldFilterReleasedTouch(int finger) {
     return g_Coordinator.IsGameTouchCaptured(finger);
 }
 
+CVector2D Hooked_GetTouchPosition(int finger) {
+    if (!g_pfnOriginalGetTouchPosition)
+        return CVector2D(0.0f, 0.0f);
+
+    const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
+    if (finger >= 0 && finger < 2 && g_Coordinator.IsGameTouchCaptured(finger))
+        return CVector2D(0.0f, 0.0f);
+    return position;
+}
+
 bool Hooked_IsTouchDown(int finger) {
     if (!g_pfnOriginalIsTouchDown)
         return false;
@@ -461,9 +471,6 @@ void Hooked_ShutdownRenderWare() {
 void InstallProviderHooks() {
     // Hook the small query function rather than Android's large event dispatcher.
     // This filters gameplay reads only; raw touch remains available to ImGui.
-    g_pfnOriginalGetTouchPosition = reinterpret_cast<GetTouchPositionFn>(
-        aml->GetSym(GetMainLibrary(), "_ZN15CTouchInterface16GetTouchPositionEi"));
-
     auto installTouchQuery = [](const char *symbol, void *hook, void **original) {
         void *target = aml->GetSym(GetMainLibrary(), symbol);
         if (!target)
@@ -472,7 +479,9 @@ void InstallProviderHooks() {
         return *original != nullptr;
     };
 
-    bool touchHooksOk = g_pfnOriginalGetTouchPosition != nullptr;
+    bool touchHooksOk = installTouchQuery("_ZN15CTouchInterface16GetTouchPositionEi",
+        reinterpret_cast<void *>(&Hooked_GetTouchPosition),
+        reinterpret_cast<void **>(&g_pfnOriginalGetTouchPosition));
     touchHooksOk = installTouchQuery("_ZN15CTouchInterface11IsTouchDownEi",
         reinterpret_cast<void *>(&Hooked_IsTouchDown),
         reinterpret_cast<void **>(&g_pfnOriginalIsTouchDown)) && touchHooksOk;
