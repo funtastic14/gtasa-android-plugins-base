@@ -112,7 +112,8 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
 // leaves the on-screen HUD widgets enabled and visible. ImGui reads the original
 // query directly so it continues receiving the same physical touch.
 bool ShouldFilterActiveTouch(int finger) {
-    if (finger < 0 || finger >= 2 || !g_pfnOriginalGetTouchPosition)
+    if (finger < 0 || finger >= 2 || !g_pfnOriginalIsTouchDown ||
+        !g_pfnOriginalGetTouchPosition || !g_pfnOriginalIsTouchDown(finger))
         return false;
     const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
     return g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y);
