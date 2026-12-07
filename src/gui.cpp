@@ -241,7 +241,6 @@ void DrawLauncher(float scale) {
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
-    ImGui::PopStyleVar();
 }
 
 void DrawTimeTab(float scale) {
