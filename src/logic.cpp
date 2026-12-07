@@ -18,9 +18,12 @@
 
 #include <plugin-sdk/game_sa/Events.h>
 #include <plugin-sdk/game_sa/base/Timer.h>
+#include <plugin-sdk/game_sa/engine/Pad.h>
+#include <plugin-sdk/game_sa/other/Widgets.h>
 #include <plugin-sdk/renderware/imgui/imgui_impl_renderware.h>
 
 #include <algorithm>
+#include <array>
 #include <unordered_set>
 #include <unordered_map>
 #include <vector>
@@ -80,6 +83,127 @@ static std::vector<CVehicle*> g_frameVehicles;
 static std::unordered_set<CVehicle*> g_frameVehicleSet;
 
 static constexpr uint32_t MAX_MATRIX_PIXELS = 4096;
+
+// ---------------------------------------------------------
+// Gameplay touch isolation while the VLS editor is open
+// ---------------------------------------------------------
+
+static constexpr int kVlsGameWidgetCount = 190;
+
+struct VlsWidgetInputSnapshot {
+    CWidget* widget = nullptr;
+    bool enabled = false;
+    bool cachedEnabled = false;
+};
+
+static std::array<VlsWidgetInputSnapshot, kVlsGameWidgetCount> g_vlsWidgetSnapshot{};
+static u16 g_vlsSavedDisablePlayerControls = 0;
+static bool g_vlsInputCaptureActive = false;
+static bool g_vlsInputCaptureWarningShown = false;
+
+static CWidget** GetVlsGameWidgetArray() {
+    const uintptr_t gameBase = GetMainLibraryAddress();
+    if (!gameBase)
+        return nullptr;
+
+    uintptr_t pointerSlot = 0;
+#if defined(__arm__) && !defined(__aarch64__)
+    const uint32_t fingerprint = *reinterpret_cast<const uint32_t*>(gameBase + 0x202020);
+    if (fingerprint == 0xE8BDB001u) {
+        // GTA SA 2.00 ARM32
+        pointerSlot = gameBase + 0x67947Cu;
+    } else if (fingerprint == 0x61766E49u) {
+        // GTA SA 2.10 ARM32
+        pointerSlot = gameBase + 0x679474u;
+    } else {
+        return nullptr;
+    }
+#else
+    // GTA SA 2.10 ARM64
+    pointerSlot = gameBase + 0x850910u;
+#endif
+
+    return *reinterpret_cast<CWidget***>(pointerSlot);
+}
+
+static void BeginVlsInputCapture() {
+    if (g_vlsInputCaptureActive)
+        return;
+
+    CPad* pad = CPad::GetPad(0);
+    CWidget** widgets = GetVlsGameWidgetArray();
+    if (!pad || !widgets) {
+        if (!g_vlsInputCaptureWarningShown) {
+            logger->Info("VLS editor input isolation unavailable: unsupported touch-widget layout");
+            g_vlsInputCaptureWarningShown = true;
+        }
+        return;
+    }
+
+    g_vlsSavedDisablePlayerControls = pad->DisablePlayerControls;
+    for (int i = 0; i < kVlsGameWidgetCount; ++i) {
+        CWidget* widget = widgets[i];
+        g_vlsWidgetSnapshot[i] = {
+            widget,
+            widget ? widget->m_bEnabled : false,
+            widget ? widget->m_bCachedEnabled : false
+        };
+    }
+
+    // Stop GTA gameplay controls while keeping CTouchInterface pointer polling
+    // available to the ImGui backend.
+    pad->DisablePlayerControls = 1;
+    g_vlsInputCaptureActive = true;
+    logger->Info("VLS editor gameplay touch isolation enabled");
+}
+
+static void RestoreVlsInputCapture(bool force) {
+    if (!g_vlsInputCaptureActive)
+        return;
+
+    if (!force && (CTouchInterface::IsTouchDown(0) || CTouchInterface::IsTouchDown(1)))
+        return;
+
+    CWidget** widgets = GetVlsGameWidgetArray();
+    if (widgets) {
+        for (int i = 0; i < kVlsGameWidgetCount; ++i) {
+            const VlsWidgetInputSnapshot& snapshot = g_vlsWidgetSnapshot[i];
+            if (!snapshot.widget || widgets[i] != snapshot.widget)
+                continue;
+
+            widgets[i]->m_bEnabled = snapshot.enabled;
+            widgets[i]->m_bCachedEnabled = snapshot.cachedEnabled;
+        }
+    }
+
+    CPad* pad = CPad::GetPad(0);
+    if (pad && pad->DisablePlayerControls <= 1)
+        pad->DisablePlayerControls = g_vlsSavedDisablePlayerControls;
+
+    g_vlsInputCaptureActive = false;
+    g_vlsWidgetSnapshot.fill({});
+    logger->Info("VLS editor gameplay touch isolation released");
+}
+
+static void UpdateVlsInputCapture() {
+    if (g_editorOpen) {
+        BeginVlsInputCapture();
+        if (g_vlsInputCaptureActive) {
+            CPad* pad = CPad::GetPad(0);
+            if (pad && (pad->DisablePlayerControls == g_vlsSavedDisablePlayerControls ||
+                        pad->DisablePlayerControls == 0))
+                pad->DisablePlayerControls = 1;
+        }
+    } else {
+        RestoreVlsInputCapture(false);
+    }
+}
+
+struct VlsInputCaptureFrameGuard {
+    ~VlsInputCaptureFrameGuard() {
+        UpdateVlsInputCapture();
+    }
+};
 
 
 // ---------------------------------------------------------
@@ -521,6 +645,10 @@ static void DrawTouchKeyboard(
 }
 
 static void RenderEditor() {
+    VlsInputCaptureFrameGuard inputCaptureFrameGuard;
+
+    // Engage capture immediately on frames where the editor is already open.
+    UpdateVlsInputCapture();
 
     // One opacity setting applies to both the launcher and the configuration window.
     // RAII guarantees the ImGui style stack is restored on every early return.
@@ -3135,6 +3263,8 @@ void Init() {
 // ---------------------------------------------------------
 
 void Shutdown() {
+    RestoreVlsInputCapture(true);
+
     logger->Info(
         "Saving Vehicle LED System profiles..."
     );
