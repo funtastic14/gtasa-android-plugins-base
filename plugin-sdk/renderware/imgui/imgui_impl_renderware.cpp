@@ -195,10 +195,10 @@ bool Hooked_IsDoubleTapped(int widget, bool enabled, int finger) {
 void PollGameTouch(ImGuiIO &io) {
     const auto isTouchDown = g_pfnOriginalIsTouchDown
         ? g_pfnOriginalIsTouchDown
-        : static_cast<IsTouchDownFn>(&CTouchInterface::IsTouchDown);
+        : CTouchInterface::IsTouchDown;
     const auto getTouchPosition = g_pfnOriginalGetTouchPosition
         ? g_pfnOriginalGetTouchPosition
-        : static_cast<GetTouchPositionFn>(&CTouchInterface::GetTouchPosition);
+        : CTouchInterface::GetTouchPosition;
 
     std::array<bool, 2> rawDown{};
     for (int finger = 0; finger < 2; ++finger) {
@@ -463,7 +463,7 @@ void InstallProviderHooks() {
     // Hook the small query function rather than Android's large event dispatcher.
     // This filters gameplay reads only; raw touch remains available to ImGui.
     auto installTouchQuery = [](const char *symbol, void *hook, void **original) {
-        void *target = aml->GetSym(GetMainLibrary(), symbol);
+        void *target = reinterpret_cast<void *>(aml->GetSym(GetMainLibrary(), symbol));
         if (!target)
             return false;
         aml->Hook(target, hook, original);
