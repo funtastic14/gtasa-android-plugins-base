@@ -270,24 +270,28 @@ static void ResetAnimationRuntime() {
     g_placementControllers.clear();
 }
 
-static void EnsureProfileLoaded(int modelId) {
+static void EnsureProfileLoaded(int modelId, bool retryBlocked = false) {
     if (modelId < 0)
+        return;
+
+    if (retryBlocked && g_profileManager.IsLoadBlocked(modelId))
+        g_profileLoadAttempted.erase(modelId);
+
+    if (g_profileManager.IsLoadBlocked(modelId) && !retryBlocked)
         return;
 
     if (!g_profileLoadAttempted.insert(modelId).second)
         return;
 
-    // An editor-created placeholder must not mask a persisted vehicle profile.
-    if (g_profileManager.Load(modelId)) {
-        logger->Info(
-            "Vehicle profile loaded: Model ID %d",
-            modelId
-        );
+    const VLS::ProfileLoadResult result =
+        g_profileManager.LoadDetailed(modelId);
+
+    if (result == VLS::ProfileLoadResult::Loaded) {
+        logger->Info("Vehicle profile loaded: Model ID %d", modelId);
+    } else if (result == VLS::ProfileLoadResult::Missing) {
+        logger->Info("No saved profile for model ID %d; a new profile may be created.", modelId);
     } else {
-        logger->Info(
-            "No saved profile for model ID %d.",
-            modelId
-        );
+        logger->Info("Profile load ERROR for model ID %d; editing and saving are blocked to protect existing data.", modelId);
     }
 }
 
@@ -302,8 +306,11 @@ static VLS::VehicleProfile* EnsureEditorProfile(int modelId) {
     if (modelId < 0)
         return nullptr;
 
-    // Load disk data before GetOrCreate can manufacture an empty placeholder.
-    EnsureProfileLoaded(modelId);
+    // Retry a previously blocked read only when the user explicitly opens the editor.
+    // Never manufacture a placeholder while an existing profile is unreadable.
+    EnsureProfileLoaded(modelId, true);
+    if (g_profileManager.IsLoadBlocked(modelId))
+        return nullptr;
 
     VLS::VehicleProfile* profile =
         g_profileManager.Find(modelId);
@@ -3262,10 +3269,12 @@ void Init() {
         );
     }
 
-    if (g_profileManager.Load(-1)) {
-        logger->Info(
-            "Default vehicle profile loaded."
-        );
+    const VLS::ProfileLoadResult defaultLoad =
+        g_profileManager.LoadDetailed(-1);
+    if (defaultLoad == VLS::ProfileLoadResult::Loaded) {
+        logger->Info("Default vehicle profile loaded.");
+    } else if (defaultLoad == VLS::ProfileLoadResult::Error) {
+        logger->Info("Default profile exists but could not be loaded; default profile saving is blocked for safety.");
     }
 
     if (!ImGui_ImplRenderWare_Init(RenderEditor)) {
