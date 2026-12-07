@@ -135,66 +135,57 @@ bool Hooked_IsTouchDown(int finger) {
 }
 
 bool Hooked_IsTouched(int widget, CVector2D *position, int finger) {
-    if (!g_pfnOriginalIsTouched)
+    if (ShouldFilterActiveTouch(finger) || !g_pfnOriginalIsTouched)
         return false;
-    const bool result = g_pfnOriginalIsTouched(widget, position, finger);
-    return result && !ShouldFilterActiveTouch(finger);
+    return g_pfnOriginalIsTouched(widget, position, finger);
 }
 
 bool Hooked_IsReleased(int widget, CVector2D *position, int finger) {
-    if (!g_pfnOriginalIsReleased)
+    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsReleased)
         return false;
-    const bool result = g_pfnOriginalIsReleased(widget, position, finger);
-    return result && !ShouldFilterReleasedTouch(finger);
+    return g_pfnOriginalIsReleased(widget, position, finger);
 }
 
 bool Hooked_IsPinchZooming(int widget, CVector2D *position, int finger) {
-    if (!g_pfnOriginalIsPinchZooming)
+    if (ShouldFilterActiveTouch(finger) || !g_pfnOriginalIsPinchZooming)
         return false;
-    const bool result = g_pfnOriginalIsPinchZooming(widget, position, finger);
-    return result && !ShouldFilterActiveTouch(finger);
+    return g_pfnOriginalIsPinchZooming(widget, position, finger);
 }
 
 bool Hooked_IsHeldDown(int widget, int finger) {
-    if (!g_pfnOriginalIsHeldDown)
+    if (ShouldFilterActiveTouch(finger) || !g_pfnOriginalIsHeldDown)
         return false;
-    const bool result = g_pfnOriginalIsHeldDown(widget, finger);
-    return result && !ShouldFilterActiveTouch(finger);
+    return g_pfnOriginalIsHeldDown(widget, finger);
 }
 
 bool Hooked_IsSwipedDown(int widget, int finger) {
-    if (!g_pfnOriginalIsSwipedDown)
+    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsSwipedDown)
         return false;
-    const bool result = g_pfnOriginalIsSwipedDown(widget, finger);
-    return result && !ShouldFilterReleasedTouch(finger);
+    return g_pfnOriginalIsSwipedDown(widget, finger);
 }
 
 bool Hooked_IsSwipedLeft(int widget, int finger) {
-    if (!g_pfnOriginalIsSwipedLeft)
+    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsSwipedLeft)
         return false;
-    const bool result = g_pfnOriginalIsSwipedLeft(widget, finger);
-    return result && !ShouldFilterReleasedTouch(finger);
+    return g_pfnOriginalIsSwipedLeft(widget, finger);
 }
 
 bool Hooked_IsSwipedRight(int widget, int finger) {
-    if (!g_pfnOriginalIsSwipedRight)
+    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsSwipedRight)
         return false;
-    const bool result = g_pfnOriginalIsSwipedRight(widget, finger);
-    return result && !ShouldFilterReleasedTouch(finger);
+    return g_pfnOriginalIsSwipedRight(widget, finger);
 }
 
 bool Hooked_IsSwipedUp(int widget, int finger) {
-    if (!g_pfnOriginalIsSwipedUp)
+    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsSwipedUp)
         return false;
-    const bool result = g_pfnOriginalIsSwipedUp(widget, finger);
-    return result && !ShouldFilterReleasedTouch(finger);
+    return g_pfnOriginalIsSwipedUp(widget, finger);
 }
 
 bool Hooked_IsDoubleTapped(int widget, bool enabled, int finger) {
-    if (!g_pfnOriginalIsDoubleTapped)
+    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsDoubleTapped)
         return false;
-    const bool result = g_pfnOriginalIsDoubleTapped(widget, enabled, finger);
-    return result && !ShouldFilterReleasedTouch(finger);
+    return g_pfnOriginalIsDoubleTapped(widget, enabled, finger);
 }
 
 // Poll the original GTA touch state, bypassing the gameplay filter above.
