@@ -8,6 +8,8 @@
 
 namespace VLS {
 
+enum class ProfileLoadResult { Loaded, Missing, Error };
+
 class VehicleProfileManager {
 public:
     // Membuat atau mengambil profil kendaraan.
@@ -40,6 +42,8 @@ public:
 
     // Memuat profil dari penyimpanan JSON.
     bool Load(int modelId);
+    ProfileLoadResult LoadDetailed(int modelId);
+    bool IsLoadBlocked(int modelId) const;
 
     // Menyimpan satu profil.
     bool Save(int modelId);
@@ -57,11 +61,13 @@ private:
     std::unordered_map<int, VehicleProfile> m_profiles;
 
     std::unordered_set<int> m_dirtyProfiles;
+    std::unordered_set<int> m_loadBlockedProfiles;
 
     VehicleProfile m_defaultProfile;
 
     bool m_hasDefaultProfile = false;
     bool m_defaultDirty = false;
+    bool m_defaultLoadBlocked = false;
 };
 
 } // namespace VLS
