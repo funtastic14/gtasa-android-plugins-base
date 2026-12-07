@@ -89,7 +89,6 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
         g_LastTouchX = x;
         g_LastTouchY = y;
         g_PendingTouchScroll = 0.0f;
-    g_RawTouchWasDown.fill(false);
         io.AddMouseButtonEvent(0, true);
     } else if (type == 3 /* TOUCH_MOVE */) {
         if (g_TouchDown && finger == g_TouchFinger) {
@@ -407,6 +406,7 @@ void ClientReset(void *) {
     g_LastTouchY = 0.0f;
     g_LastTouchX = 0.0f;
     g_PendingTouchScroll = 0.0f;
+    g_RawTouchWasDown.fill(false);
 
     // RenderWare is still alive while the shared coordinator dispatches Reset().
     // Release this client's GPU rasters, but keep its ImGui context and shared
