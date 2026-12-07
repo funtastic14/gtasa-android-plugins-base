@@ -116,8 +116,13 @@ ProfileLoadResult VehicleProfileManager::LoadDetailed(int modelId) {
     const ProfileStorage::ProfileFileState fileState =
         ProfileStorage::InspectProfileFile(storageModelId);
 
-    if (fileState == ProfileStorage::ProfileFileState::Missing)
+    if (fileState == ProfileStorage::ProfileFileState::Missing) {
+        if (storageModelId < 0)
+            m_defaultLoadBlocked = false;
+        else
+            m_loadBlockedProfiles.erase(storageModelId);
         return ProfileLoadResult::Missing;
+    }
     if (fileState != ProfileStorage::ProfileFileState::Present) {
         if (storageModelId < 0)
             m_defaultLoadBlocked = true;
@@ -238,6 +243,7 @@ bool VehicleProfileManager::SaveAll() {
 
 bool VehicleProfileManager::Remove(int modelId) {
     m_dirtyProfiles.erase(modelId);
+    m_loadBlockedProfiles.erase(modelId);
 
     return m_profiles.erase(modelId) > 0;
 }
