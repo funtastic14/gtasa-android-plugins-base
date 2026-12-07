@@ -35,6 +35,7 @@ namespace Logic {
 static bool g_enabled = true;
 static bool g_editorOpen = false;
 static bool g_imguiInitialized = false;
+static float g_uiOpacityPercent = 100.0f;
 
 static int g_brightness = 100;
 static float g_animationSpeed = 1.0f;
@@ -521,10 +522,21 @@ static void DrawTouchKeyboard(
 
 static void RenderEditor() {
 
-    // Shift the launcher inward so it no longer sits over the map/pause control.
+    // One opacity setting applies to both the launcher and the configuration window.
+    // RAII guarantees the ImGui style stack is restored on every early return.
+    struct ScopedVLSOpacity {
+        ScopedVLSOpacity() {
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, g_uiOpacityPercent / 100.0f);
+        }
+        ~ScopedVLSOpacity() {
+            ImGui::PopStyleVar();
+        }
+    } scopedOpacity;
+
+    // Original launcher position (90,100), shifted exactly +200px right and -50px up.
     ImGui::SetNextWindowPos(
-        ImVec2(90.0f, 100.0f),
-        ImGuiCond_FirstUseEver
+        ImVec2(290.0f, 50.0f),
+        ImGuiCond_Always
     );
 
     const ImGuiWindowFlags launcherFlags =
@@ -584,6 +596,14 @@ static void RenderEditor() {
     ImGui::Checkbox(
         "LED System Enabled",
         &g_enabled
+    );
+
+    ImGui::SliderFloat(
+        "UI Transparency",
+        &g_uiOpacityPercent,
+        10.0f,
+        100.0f,
+        "%.0f%%"
     );
 
     const int modelId =
