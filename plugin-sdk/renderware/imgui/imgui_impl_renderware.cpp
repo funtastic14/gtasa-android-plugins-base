@@ -17,6 +17,7 @@
 #include <mod/thirdparty/imgui/imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <memory>
