@@ -28,6 +28,9 @@ using ScissorFn = void (*)(CRect &);
 using DefinedState2dFn = void (*)();
 using IsTouchDownFn = bool (*)(int);
 using GetTouchPositionFn = CVector2D (*)(int);
+using WidgetVectorQueryFn = bool (*)(int, CVector2D *, int);
+using WidgetIndexQueryFn = bool (*)(int, int);
+using WidgetDoubleTapQueryFn = bool (*)(int, bool, int);
 
 // Client: this plugin's own ImGui context. Every plugin built from this template is a client.
 bool g_bInitialized = false;
@@ -53,6 +56,15 @@ void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
 IsTouchDownFn g_pfnOriginalIsTouchDown = nullptr;
 GetTouchPositionFn g_pfnOriginalGetTouchPosition = nullptr;
+WidgetVectorQueryFn g_pfnOriginalIsTouched = nullptr;
+WidgetVectorQueryFn g_pfnOriginalIsReleased = nullptr;
+WidgetVectorQueryFn g_pfnOriginalIsPinchZooming = nullptr;
+WidgetIndexQueryFn g_pfnOriginalIsHeldDown = nullptr;
+WidgetIndexQueryFn g_pfnOriginalIsSwipedDown = nullptr;
+WidgetIndexQueryFn g_pfnOriginalIsSwipedLeft = nullptr;
+WidgetIndexQueryFn g_pfnOriginalIsSwipedRight = nullptr;
+WidgetIndexQueryFn g_pfnOriginalIsSwipedUp = nullptr;
+WidgetDoubleTapQueryFn g_pfnOriginalIsDoubleTapped = nullptr;
 
 uint32_t g_LastRenderTime = 0;
 uint32_t g_LastRenderFrame = 0xFFFFFFFF;
@@ -96,6 +108,17 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
 // Filter only the game's touch-state query. Unlike DisablePlayerControls this
 // leaves the on-screen HUD widgets enabled and visible. ImGui reads the original
 // query directly so it continues receiving the same physical touch.
+bool ShouldFilterActiveTouch(int finger) {
+    if (finger < 0 || finger >= 2 || !g_pfnOriginalGetTouchPosition)
+        return false;
+    const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
+    return g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y);
+}
+
+bool ShouldFilterReleasedTouch(int finger) {
+    return g_Coordinator.IsGameTouchCaptured(finger);
+}
+
 bool Hooked_IsTouchDown(int finger) {
     if (!g_pfnOriginalIsTouchDown)
         return false;
@@ -108,12 +131,70 @@ bool Hooked_IsTouchDown(int finger) {
         g_Coordinator.ShouldConsumeGameTouch(finger, false, 0.0f, 0.0f);
         return false;
     }
+    return !ShouldFilterActiveTouch(finger);
+}
 
-    if (!g_pfnOriginalGetTouchPosition)
-        return down;
+bool Hooked_IsTouched(int widget, CVector2D *position, int finger) {
+    if (!g_pfnOriginalIsTouched)
+        return false;
+    const bool result = g_pfnOriginalIsTouched(widget, position, finger);
+    return result && !ShouldFilterActiveTouch(finger);
+}
 
-    const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
-    return !g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y);
+bool Hooked_IsReleased(int widget, CVector2D *position, int finger) {
+    if (!g_pfnOriginalIsReleased)
+        return false;
+    const bool result = g_pfnOriginalIsReleased(widget, position, finger);
+    return result && !ShouldFilterReleasedTouch(finger);
+}
+
+bool Hooked_IsPinchZooming(int widget, CVector2D *position, int finger) {
+    if (!g_pfnOriginalIsPinchZooming)
+        return false;
+    const bool result = g_pfnOriginalIsPinchZooming(widget, position, finger);
+    return result && !ShouldFilterActiveTouch(finger);
+}
+
+bool Hooked_IsHeldDown(int widget, int finger) {
+    if (!g_pfnOriginalIsHeldDown)
+        return false;
+    const bool result = g_pfnOriginalIsHeldDown(widget, finger);
+    return result && !ShouldFilterActiveTouch(finger);
+}
+
+bool Hooked_IsSwipedDown(int widget, int finger) {
+    if (!g_pfnOriginalIsSwipedDown)
+        return false;
+    const bool result = g_pfnOriginalIsSwipedDown(widget, finger);
+    return result && !ShouldFilterReleasedTouch(finger);
+}
+
+bool Hooked_IsSwipedLeft(int widget, int finger) {
+    if (!g_pfnOriginalIsSwipedLeft)
+        return false;
+    const bool result = g_pfnOriginalIsSwipedLeft(widget, finger);
+    return result && !ShouldFilterReleasedTouch(finger);
+}
+
+bool Hooked_IsSwipedRight(int widget, int finger) {
+    if (!g_pfnOriginalIsSwipedRight)
+        return false;
+    const bool result = g_pfnOriginalIsSwipedRight(widget, finger);
+    return result && !ShouldFilterReleasedTouch(finger);
+}
+
+bool Hooked_IsSwipedUp(int widget, int finger) {
+    if (!g_pfnOriginalIsSwipedUp)
+        return false;
+    const bool result = g_pfnOriginalIsSwipedUp(widget, finger);
+    return result && !ShouldFilterReleasedTouch(finger);
+}
+
+bool Hooked_IsDoubleTapped(int widget, bool enabled, int finger) {
+    if (!g_pfnOriginalIsDoubleTapped)
+        return false;
+    const bool result = g_pfnOriginalIsDoubleTapped(widget, enabled, finger);
+    return result && !ShouldFilterReleasedTouch(finger);
 }
 
 // Poll the original GTA touch state, bypassing the gameplay filter above.
@@ -378,19 +459,53 @@ void Hooked_ShutdownRenderWare() {
 void InstallProviderHooks() {
     // Hook the small query function rather than Android's large event dispatcher.
     // This filters gameplay reads only; raw touch remains available to ImGui.
-    void *pIsTouchDown = aml->GetSym(GetMainLibrary(), "_ZN15CTouchInterface11IsTouchDownEi");
     g_pfnOriginalGetTouchPosition = reinterpret_cast<GetTouchPositionFn>(
         aml->GetSym(GetMainLibrary(), "_ZN15CTouchInterface16GetTouchPositionEi"));
-    if (pIsTouchDown && g_pfnOriginalGetTouchPosition) {
-        aml->Hook(pIsTouchDown, reinterpret_cast<void *>(&Hooked_IsTouchDown),
-                  reinterpret_cast<void **>(&g_pfnOriginalIsTouchDown));
-        if (g_pfnOriginalIsTouchDown)
-            logger->Info("ImGui/RW: gameplay touch-query filter installed");
-        else
-            logger->Error("ImGui/RW: gameplay touch-query filter installation failed");
-    } else {
-        logger->Error("ImGui/RW: touch-query symbols unavailable; gameplay touch remains unfiltered");
-    }
+
+    auto installTouchQuery = [](const char *symbol, void *hook, void **original) {
+        void *target = aml->GetSym(GetMainLibrary(), symbol);
+        if (!target)
+            return false;
+        aml->Hook(target, hook, original);
+        return *original != nullptr;
+    };
+
+    bool touchHooksOk = g_pfnOriginalGetTouchPosition != nullptr;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface11IsTouchDownEi",
+        reinterpret_cast<void *>(&Hooked_IsTouchDown),
+        reinterpret_cast<void **>(&g_pfnOriginalIsTouchDown)) && touchHooksOk;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface9IsTouchedENS_9WidgetIDsEP9CVector2Di",
+        reinterpret_cast<void *>(&Hooked_IsTouched),
+        reinterpret_cast<void **>(&g_pfnOriginalIsTouched)) && touchHooksOk;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface10IsReleasedENS_9WidgetIDsEP9CVector2Di",
+        reinterpret_cast<void *>(&Hooked_IsReleased),
+        reinterpret_cast<void **>(&g_pfnOriginalIsReleased)) && touchHooksOk;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface14IsPinchZoomingENS_9WidgetIDsEP9CVector2Di",
+        reinterpret_cast<void *>(&Hooked_IsPinchZooming),
+        reinterpret_cast<void **>(&g_pfnOriginalIsPinchZooming)) && touchHooksOk;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface10IsHeldDownENS_9WidgetIDsEi",
+        reinterpret_cast<void *>(&Hooked_IsHeldDown),
+        reinterpret_cast<void **>(&g_pfnOriginalIsHeldDown)) && touchHooksOk;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface12IsSwipedDownENS_9WidgetIDsEi",
+        reinterpret_cast<void *>(&Hooked_IsSwipedDown),
+        reinterpret_cast<void **>(&g_pfnOriginalIsSwipedDown)) && touchHooksOk;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface12IsSwipedLeftENS_9WidgetIDsEi",
+        reinterpret_cast<void *>(&Hooked_IsSwipedLeft),
+        reinterpret_cast<void **>(&g_pfnOriginalIsSwipedLeft)) && touchHooksOk;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface13IsSwipedRightENS_9WidgetIDsEi",
+        reinterpret_cast<void *>(&Hooked_IsSwipedRight),
+        reinterpret_cast<void **>(&g_pfnOriginalIsSwipedRight)) && touchHooksOk;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface10IsSwipedUpENS_9WidgetIDsEi",
+        reinterpret_cast<void *>(&Hooked_IsSwipedUp),
+        reinterpret_cast<void **>(&g_pfnOriginalIsSwipedUp)) && touchHooksOk;
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface14IsDoubleTappedENS_9WidgetIDsEbi",
+        reinterpret_cast<void *>(&Hooked_IsDoubleTapped),
+        reinterpret_cast<void **>(&g_pfnOriginalIsDoubleTapped)) && touchHooksOk;
+
+    if (touchHooksOk)
+        logger->Info("ImGui/RW: gameplay touch-query filters installed");
+    else
+        logger->Error("ImGui/RW: one or more gameplay touch-query filters failed");
 
     // Keep AND_TouchEvent unhooked. VLS now polls the game's existing
     // CTouchInterface state from ClientFrame, avoiding the Mali-sensitive

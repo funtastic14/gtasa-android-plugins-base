@@ -42,6 +42,7 @@ class Coordinator {
     void SetRects(Handle id, const Rect *rects, uint32_t count);
     bool ProcessTouch(int type, int finger, float x, float y, int windowWidth, int windowHeight);
     bool ShouldConsumeGameTouch(int finger, bool down, float x, float y);
+    bool IsGameTouchCaptured(int finger);
     void Frame(int width, int height, float deltaTime);
     void Reset();
 
@@ -59,6 +60,7 @@ class Coordinator {
     std::array<bool, 32> captured{};
     std::array<bool, 2> polledTouchSeen{};
     std::array<bool, 2> polledTouchCaptured{};
+    std::array<bool, 2> polledTouchReleased{};
     Handle nextId = 1;
     int width = 0, height = 0;
 };

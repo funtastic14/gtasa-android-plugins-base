@@ -91,9 +91,16 @@ bool Coordinator::ShouldConsumeGameTouch(int finger, bool down, float x, float y
     const size_t slot = static_cast<size_t>(finger);
 
     if (!down) {
+        // Keep ownership through the release queries; reset only when the next
+        // physical press for this finger is observed.
+        polledTouchReleased[slot] = true;
+        return polledTouchCaptured[slot];
+    }
+
+    if (polledTouchReleased[slot]) {
         polledTouchSeen[slot] = false;
         polledTouchCaptured[slot] = false;
-        return false;
+        polledTouchReleased[slot] = false;
     }
 
     // Capture ownership only on the initial down edge. A gesture that starts
@@ -109,6 +116,13 @@ bool Coordinator::ShouldConsumeGameTouch(int finger, bool down, float x, float y
     }
 
     return polledTouchCaptured[slot];
+}
+
+bool Coordinator::IsGameTouchCaptured(int finger) {
+    if (finger < 0 || finger >= static_cast<int>(polledTouchCaptured.size()))
+        return false;
+    const std::lock_guard<std::mutex> lock(mutex);
+    return polledTouchCaptured[static_cast<size_t>(finger)];
 }
 
 void Coordinator::Frame(int newWidth, int newHeight, float deltaTime) {
@@ -142,6 +156,7 @@ void Coordinator::Reset() {
         const std::lock_guard<std::mutex> lock(mutex);
         polledTouchSeen.fill(false);
         polledTouchCaptured.fill(false);
+        polledTouchReleased.fill(false);
         for (auto &entry : entries) {
             entry.rects.clear();
             entry.events.clear();
