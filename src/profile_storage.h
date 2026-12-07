@@ -16,6 +16,13 @@ const char* GetNativeRgbDirectory();
 const char* GetNativeRgbTexturesDirectory();
 bool LoadNativeRgbVariantConfig(std::string& config, std::string& diagnostic);
 
+enum class ProfileFileState {
+    Missing,
+    Present,
+    Unavailable
+};
+
+ProfileFileState InspectProfileFile(int modelId);
 bool SaveProfileJson(int modelId, const std::string& json);
 bool LoadProfileJson(int modelId, std::string& json);
 bool LoadFontBitmap(const std::string& fontName, std::string& bitmap);
