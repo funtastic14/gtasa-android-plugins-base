@@ -10,6 +10,8 @@
 #include <cctype>
 #include <dirent.h>
 #include <unistd.h>
+#include <sys/stat.h>
+#include <cerrno>
 
 extern IAML* aml;
 
@@ -290,9 +292,17 @@ ProfileFileState InspectProfileFile(int modelId) {
     if (!BuildProfilePath(modelId, filePath, sizeof(filePath)))
         return ProfileFileState::Unavailable;
 
-    return aml->FileExists(filePath)
-        ? ProfileFileState::Present
-        : ProfileFileState::Missing;
+    struct stat fileInfo {};
+    if (::stat(filePath, &fileInfo) == 0)
+        return S_ISREG(fileInfo.st_mode)
+            ? ProfileFileState::Present
+            : ProfileFileState::Unavailable;
+
+    // Only a definite "not found" means a new profile may be created.
+    // Permission errors, I/O errors, and other failures must fail closed.
+    return errno == ENOENT
+        ? ProfileFileState::Missing
+        : ProfileFileState::Unavailable;
 }
 
 bool SaveProfileJson(
