@@ -76,6 +76,7 @@ int g_TouchFinger = -1;
 float g_LastTouchY = 0.0f;
 float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
+std::array<bool, 2> g_RawTouchWasDown{};
 
 void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
@@ -87,6 +88,7 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
         g_LastTouchX = x;
         g_LastTouchY = y;
         g_PendingTouchScroll = 0.0f;
+    g_RawTouchWasDown.fill(false);
         io.AddMouseButtonEvent(0, true);
     } else if (type == 3 /* TOUCH_MOVE */) {
         if (g_TouchDown && finger == g_TouchFinger) {
@@ -197,8 +199,16 @@ void PollGameTouch(ImGuiIO &io) {
         ? g_pfnOriginalGetTouchPosition
         : static_cast<GetTouchPositionFn>(&CTouchInterface::GetTouchPosition);
 
+    std::array<bool, 2> rawDown{};
+    for (int finger = 0; finger < 2; ++finger) {
+        rawDown[static_cast<size_t>(finger)] = isTouchDown(finger);
+        if (!rawDown[static_cast<size_t>(finger)] && g_RawTouchWasDown[static_cast<size_t>(finger)])
+            g_Coordinator.ShouldConsumeGameTouch(finger, false, 0.0f, 0.0f);
+        g_RawTouchWasDown[static_cast<size_t>(finger)] = rawDown[static_cast<size_t>(finger)];
+    }
+
     if (g_TouchDown) {
-        if (!isTouchDown(g_TouchFinger)) {
+        if (!rawDown[static_cast<size_t>(g_TouchFinger)]) {
             QueueTouchEvent(io, 1, g_TouchFinger, g_LastTouchX, g_LastTouchY);
             return;
         }
@@ -211,7 +221,7 @@ void PollGameTouch(ImGuiIO &io) {
     }
 
     for (int finger = 0; finger < 2; ++finger) {
-        if (!isTouchDown(finger))
+        if (!rawDown[static_cast<size_t>(finger)])
             continue;
 
         const CVector2D position = getTouchPosition(finger);
