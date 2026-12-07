@@ -209,9 +209,14 @@ void DrawLauncher(float scale) {
 
     // Keep the launcher away from the bottom-center map/pause control.
     // Place it toward the screen's inner-right area, scaled for the current resolution.
+    // Use ImGui's actual coordinate space and force the launcher position every frame.
+    const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos(
-        ImVec2((RsGlobal.maximumWidth - size.x) * 0.72f + 200.0f, (RsGlobal.maximumHeight - size.y) * 0.52f - 50.0f));
-    ImGui::SetNextWindowSize(size);
+        ImVec2((displaySize.x - size.x) * 0.72f + 200.0f, (displaySize.y - size.y) * 0.52f - 50.0f),
+        ImGuiCond_Always);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+    // Apply alpha to this launcher window only; the trainer/menu is drawn separately at full opacity.
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.5f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     if (ImGui::Begin("##Launcher", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
@@ -224,10 +229,8 @@ void DrawLauncher(float scale) {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.2f, 0.2f, 0.2f, 0.4f));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.4f, 0.4f, 0.4f, 0.6f));
-            // Only the in-game launcher icon is translucent; trainer/menu UI keeps its normal opacity.
-            pressed = ImGui::ImageButton("##LauncherImage", ImTextureRef(textureId), size,
-                                         ImVec2(0, 0), ImVec2(1, 1), ImVec4(0, 0, 0, 0),
-                                         ImVec4(1, 1, 1, 0.5f));
+            // Window alpha above controls launcher opacity consistently across render backends.
+            pressed = ImGui::ImageButton("##LauncherImage", ImTextureRef(textureId), size);
             ImGui::PopStyleColor(3);
             ImGui::PopStyleVar();
         } else {
@@ -237,6 +240,7 @@ void DrawLauncher(float scale) {
             g_bMenuOpen = !g_bMenuOpen;
     }
     ImGui::End();
+    ImGui::PopStyleVar(2);
     ImGui::PopStyleVar();
 }
 
