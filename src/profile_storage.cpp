@@ -282,6 +282,19 @@ bool LoadNativeRgbVariantConfig(std::string& config, std::string& diagnostic) {
     return true;
 }
 
+ProfileFileState InspectProfileFile(int modelId) {
+    if (!g_initialized || aml == nullptr)
+        return ProfileFileState::Unavailable;
+
+    char filePath[512];
+    if (!BuildProfilePath(modelId, filePath, sizeof(filePath)))
+        return ProfileFileState::Unavailable;
+
+    return aml->FileExists(filePath)
+        ? ProfileFileState::Present
+        : ProfileFileState::Missing;
+}
+
 bool SaveProfileJson(
     int modelId,
     const std::string& json
