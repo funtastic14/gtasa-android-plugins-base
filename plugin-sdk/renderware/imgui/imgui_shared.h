@@ -33,7 +33,8 @@ struct API {
 };
 
 // Cross-plugin draw order and touch routing. Add/Remove/SetRects/Frame/Reset run on the game's main thread;
-// ProcessTouch may run on the input thread. Callbacks are invoked without the lock held.
+// ProcessTouch may run on the input thread; polled gameplay-touch filtering runs on the game thread.
+// Callbacks are invoked without the lock held.
 class Coordinator {
   public:
     Handle Add(const Client &client);
