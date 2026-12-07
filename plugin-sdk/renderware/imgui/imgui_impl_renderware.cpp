@@ -26,6 +26,8 @@ namespace {
 using DrawIndexedFn = RwBool (*)(i32, RwIm2DVertex *, i32, RwImVertexIndex *, i32);
 using ScissorFn = void (*)(CRect &);
 using DefinedState2dFn = void (*)();
+using IsTouchDownFn = bool (*)(int);
+using GetTouchPositionFn = CVector2D (*)(int);
 
 // Client: this plugin's own ImGui context. Every plugin built from this template is a client.
 bool g_bInitialized = false;
@@ -49,6 +51,8 @@ float *g_pfRecipNearClip = nullptr;
 // Hooks (provider only)
 void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
+IsTouchDownFn g_pfnOriginalIsTouchDown = nullptr;
+GetTouchPositionFn g_pfnOriginalGetTouchPosition = nullptr;
 
 uint32_t g_LastRenderTime = 0;
 uint32_t g_LastRenderFrame = 0xFFFFFFFF;
@@ -89,29 +93,56 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     }
 }
 
-// Build #8 intentionally leaves AND_TouchEvent unhooked. Poll the touch state
-// already maintained by GTA's CTouchInterface instead of installing another
-// hook on the Android input path.
+// Filter only the game's touch-state query. Unlike DisablePlayerControls this
+// leaves the on-screen HUD widgets enabled and visible. ImGui reads the original
+// query directly so it continues receiving the same physical touch.
+bool Hooked_IsTouchDown(int finger) {
+    if (!g_pfnOriginalIsTouchDown)
+        return false;
+
+    const bool down = g_pfnOriginalIsTouchDown(finger);
+    if (finger < 0 || finger >= 2)
+        return down;
+
+    if (!down) {
+        g_Coordinator.ShouldConsumeGameTouch(finger, false, 0.0f, 0.0f);
+        return false;
+    }
+
+    if (!g_pfnOriginalGetTouchPosition)
+        return down;
+
+    const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
+    return !g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y);
+}
+
+// Poll the original GTA touch state, bypassing the gameplay filter above.
 void PollGameTouch(ImGuiIO &io) {
+    const auto isTouchDown = g_pfnOriginalIsTouchDown
+        ? g_pfnOriginalIsTouchDown
+        : static_cast<IsTouchDownFn>(&CTouchInterface::IsTouchDown);
+    const auto getTouchPosition = g_pfnOriginalGetTouchPosition
+        ? g_pfnOriginalGetTouchPosition
+        : static_cast<GetTouchPositionFn>(&CTouchInterface::GetTouchPosition);
+
     if (g_TouchDown) {
-        if (!CTouchInterface::IsTouchDown(g_TouchFinger)) {
+        if (!isTouchDown(g_TouchFinger)) {
             QueueTouchEvent(io, 1, g_TouchFinger, g_LastTouchX, g_LastTouchY);
             return;
         }
 
-        const CVector2D position = CTouchInterface::GetTouchPosition(g_TouchFinger);
+        const CVector2D position = getTouchPosition(g_TouchFinger);
         if (std::isfinite(position.x) && std::isfinite(position.y) &&
             (position.x != g_LastTouchX || position.y != g_LastTouchY))
             QueueTouchEvent(io, 3, g_TouchFinger, position.x, position.y);
         return;
     }
 
-    // GTA SA Android exposes two pointer slots through its native input layer.
     for (int finger = 0; finger < 2; ++finger) {
-        if (!CTouchInterface::IsTouchDown(finger))
+        if (!isTouchDown(finger))
             continue;
 
-        const CVector2D position = CTouchInterface::GetTouchPosition(finger);
+        const CVector2D position = getTouchPosition(finger);
         if (!std::isfinite(position.x) || !std::isfinite(position.y))
             return;
 
@@ -345,6 +376,22 @@ void Hooked_ShutdownRenderWare() {
 }
 
 void InstallProviderHooks() {
+    // Hook the small query function rather than Android's large event dispatcher.
+    // This filters gameplay reads only; raw touch remains available to ImGui.
+    void *pIsTouchDown = aml->GetSym(GetMainLibrary(), "_ZN15CTouchInterface11IsTouchDownEi");
+    g_pfnOriginalGetTouchPosition = reinterpret_cast<GetTouchPositionFn>(
+        aml->GetSym(GetMainLibrary(), "_ZN15CTouchInterface16GetTouchPositionEi"));
+    if (pIsTouchDown && g_pfnOriginalGetTouchPosition) {
+        aml->Hook(pIsTouchDown, reinterpret_cast<void *>(&Hooked_IsTouchDown),
+                  reinterpret_cast<void **>(&g_pfnOriginalIsTouchDown));
+        if (g_pfnOriginalIsTouchDown)
+            logger->Info("ImGui/RW: gameplay touch-query filter installed");
+        else
+            logger->Error("ImGui/RW: gameplay touch-query filter installation failed");
+    } else {
+        logger->Error("ImGui/RW: touch-query symbols unavailable; gameplay touch remains unfiltered");
+    }
+
     // Keep AND_TouchEvent unhooked. VLS now polls the game's existing
     // CTouchInterface state from ClientFrame, avoiding the Mali-sensitive
     // Android touch hook while retaining interactive ImGui controls.

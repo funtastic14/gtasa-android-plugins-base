@@ -83,6 +83,34 @@ bool Coordinator::ProcessTouch(int type, int finger, float x, float y, int windo
     return consumed;
 }
 
+bool Coordinator::ShouldConsumeGameTouch(int finger, bool down, float x, float y) {
+    if (finger < 0 || finger >= static_cast<int>(polledTouchSeen.size()))
+        return false;
+
+    const std::lock_guard<std::mutex> lock(mutex);
+    const size_t slot = static_cast<size_t>(finger);
+
+    if (!down) {
+        polledTouchSeen[slot] = false;
+        polledTouchCaptured[slot] = false;
+        return false;
+    }
+
+    // Capture ownership only on the initial down edge. A gesture that starts
+    // inside ImGui remains captured even if the finger later leaves the window.
+    if (!polledTouchSeen[slot]) {
+        polledTouchSeen[slot] = true;
+        polledTouchCaptured[slot] = std::isfinite(x) && std::isfinite(y) &&
+            std::any_of(entries.begin(), entries.end(), [x, y](const Entry &entry) {
+                return std::any_of(entry.rects.begin(), entry.rects.end(), [x, y](const Rect &r) {
+                    return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+                });
+            });
+    }
+
+    return polledTouchCaptured[slot];
+}
+
 void Coordinator::Frame(int newWidth, int newHeight, float deltaTime) {
     if (newWidth <= 0 || newHeight <= 0)
         return;
@@ -112,6 +140,8 @@ void Coordinator::Reset() {
     std::vector<Client> clients;
     {
         const std::lock_guard<std::mutex> lock(mutex);
+        polledTouchSeen.fill(false);
+        polledTouchCaptured.fill(false);
         for (auto &entry : entries) {
             entry.rects.clear();
             entry.events.clear();

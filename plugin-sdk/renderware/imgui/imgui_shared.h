@@ -40,6 +40,7 @@ class Coordinator {
     void Remove(Handle id);
     void SetRects(Handle id, const Rect *rects, uint32_t count);
     bool ProcessTouch(int type, int finger, float x, float y, int windowWidth, int windowHeight);
+    bool ShouldConsumeGameTouch(int finger, bool down, float x, float y);
     void Frame(int width, int height, float deltaTime);
     void Reset();
 
@@ -55,6 +56,8 @@ class Coordinator {
     std::vector<Entry> entries; // Back-to-front draw order.
     std::array<Handle, 32> owners{};
     std::array<bool, 32> captured{};
+    std::array<bool, 2> polledTouchSeen{};
+    std::array<bool, 2> polledTouchCaptured{};
     Handle nextId = 1;
     int width = 0, height = 0;
 };

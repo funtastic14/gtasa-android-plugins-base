@@ -6,12 +6,9 @@
 #include <mod/music_player.h>
 #include <mod/texture_loader.h>
 #include <plugin-sdk/game_sa/engine/RsGlobal.h>
-#include <plugin-sdk/game_sa/engine/Pad.h>
-#include <plugin-sdk/game_sa/other/Widgets.h>
 #include <plugin-sdk/renderware/imgui/imgui_impl_renderware.h>
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <string>
 
@@ -32,118 +29,6 @@ bool g_bButtonLoadTried = false;
 
 ImFont *g_pFont = nullptr; // Owned by this plugin's ImGui font atlas.
 bool g_bFontLoadTried = false;
-
-constexpr int kGameWidgetCount = 190;
-
-struct WidgetInputSnapshot {
-    CWidget *widget = nullptr;
-    bool enabled = false;
-    bool cachedEnabled = false;
-};
-
-std::array<WidgetInputSnapshot, kGameWidgetCount> g_widgetInputSnapshot{};
-u16 g_savedDisablePlayerControls = 0;
-bool g_bInputCaptureActive = false;
-bool g_bInputCaptureWarningShown = false;
-
-CWidget **GetGameWidgetArray() {
-    const uintptr_t gameBase = GetMainLibraryAddress();
-    if (!gameBase)
-        return nullptr;
-
-    uintptr_t pointerSlot = 0;
-#if defined(__arm__) && !defined(__aarch64__)
-    const uint32_t gameFingerprint = *reinterpret_cast<const uint32_t *>(gameBase + 0x202020);
-    if (gameFingerprint == 0xE8BDB001u) {
-        // GTA SA 2.00 ARM32
-        pointerSlot = gameBase + 0x67947Cu;
-    } else if (gameFingerprint == 0x61766E49u) {
-        // GTA SA 2.10 ARM32
-        pointerSlot = gameBase + 0x679474u;
-    } else {
-        return nullptr;
-    }
-#else
-    // GTA SA 2.10 ARM64
-    pointerSlot = gameBase + 0x850910u;
-#endif
-
-    return *reinterpret_cast<CWidget ***>(pointerSlot);
-}
-
-void BeginInputCapture() {
-    if (g_bInputCaptureActive)
-        return;
-
-    CPad *pad = CPad::GetPad(0);
-    CWidget **widgets = GetGameWidgetArray();
-    if (!pad || !widgets) {
-        if (!g_bInputCaptureWarningShown) {
-            logger->Info("VLS menu input capture unavailable: unsupported touch-widget layout");
-            g_bInputCaptureWarningShown = true;
-        }
-        return;
-    }
-
-    g_savedDisablePlayerControls = pad->DisablePlayerControls;
-
-    for (int i = 0; i < kGameWidgetCount; ++i) {
-        CWidget *widget = widgets[i];
-        g_widgetInputSnapshot[i] = {
-            widget,
-            widget ? widget->m_bEnabled : false,
-            widget ? widget->m_bCachedEnabled : false
-        };
-    }
-
-    // GTA's own touch interface stops dispatching gameplay widgets while this
-    // flag is set. Raw pointer coordinates remain available for ImGui polling.
-    pad->DisablePlayerControls = 1;
-    g_bInputCaptureActive = true;
-    logger->Info("VLS menu input capture enabled");
-}
-
-void RestoreInputCapture(bool force) {
-    if (!g_bInputCaptureActive)
-        return;
-
-    if (!force && (CTouchInterface::IsTouchDown(0) || CTouchInterface::IsTouchDown(1)))
-        return;
-
-    CWidget **widgets = GetGameWidgetArray();
-    if (widgets) {
-        for (int i = 0; i < kGameWidgetCount; ++i) {
-            const WidgetInputSnapshot &snapshot = g_widgetInputSnapshot[i];
-            if (!snapshot.widget || widgets[i] != snapshot.widget)
-                continue;
-
-            widgets[i]->m_bEnabled = snapshot.enabled;
-            widgets[i]->m_bCachedEnabled = snapshot.cachedEnabled;
-        }
-    }
-
-    CPad *pad = CPad::GetPad(0);
-    if (pad && pad->DisablePlayerControls <= 1)
-        pad->DisablePlayerControls = g_savedDisablePlayerControls;
-
-    g_bInputCaptureActive = false;
-    g_widgetInputSnapshot.fill({});
-    logger->Info("VLS menu input capture released");
-}
-
-void UpdateInputCapture() {
-    if (g_bMenuOpen) {
-        BeginInputCapture();
-        if (g_bInputCaptureActive) {
-            CPad *pad = CPad::GetPad(0);
-            if (pad && (pad->DisablePlayerControls == g_savedDisablePlayerControls ||
-                        pad->DisablePlayerControls == 0))
-                pad->DisablePlayerControls = 1;
-        }
-    } else {
-        RestoreInputCapture(!Logic::IsPlayerReady());
-    }
-}
 
 void LoadButtonTextureOnce() {
     if (g_bButtonLoadTried)
@@ -374,11 +259,9 @@ void Draw() {
         DrawTrainerUI(scale);
     ImGui::PopFont();
 
-    UpdateInputCapture();
 }
 
 void Shutdown() {
-    RestoreInputCapture(true);
 
     if (g_pButtonTexture)
         RwTextureDestroy(g_pButtonTexture);
