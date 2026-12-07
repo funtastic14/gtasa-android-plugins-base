@@ -127,7 +127,9 @@ CVector2D Hooked_GetTouchPosition(int finger) {
         return CVector2D(0.0f, 0.0f);
 
     const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
-    if (finger >= 0 && finger < 2 && g_Coordinator.IsGameTouchCaptured(finger))
+    if (finger >= 0 && finger < 2 && g_pfnOriginalIsTouchDown &&
+        g_pfnOriginalIsTouchDown(finger) &&
+        g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y))
         return CVector2D(0.0f, 0.0f);
     return position;
 }
