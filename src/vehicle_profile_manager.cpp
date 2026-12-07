@@ -54,6 +54,8 @@ const VehicleProfile& VehicleProfileManager::GetProfileOrDefault(
 }
 
 VehicleProfile* VehicleProfileManager::GetEditable(int modelId) {
+    if (IsLoadBlocked(modelId))
+        return nullptr;
     if (modelId < 0) {
         return GetEditableDefault();
     }
@@ -66,6 +68,8 @@ VehicleProfile* VehicleProfileManager::GetEditable(int modelId) {
 }
 
 VehicleProfile* VehicleProfileManager::GetEditableDefault() {
+    if (m_defaultLoadBlocked)
+        return nullptr;
     m_hasDefaultProfile = true;
     m_defaultDirty = true;
     m_defaultProfile.modelId = -1;
@@ -84,6 +88,8 @@ void VehicleProfileManager::SetDefaultProfile(
 }
 
 void VehicleProfileManager::MarkDirty(int modelId) {
+    if (IsLoadBlocked(modelId))
+        return;
     if (modelId < 0) {
         m_hasDefaultProfile = true;
         m_defaultDirty = true;
@@ -102,40 +108,68 @@ bool VehicleProfileManager::IsDirty(int modelId) const {
 }
 
 bool VehicleProfileManager::Load(int modelId) {
+    return LoadDetailed(modelId) == ProfileLoadResult::Loaded;
+}
+
+ProfileLoadResult VehicleProfileManager::LoadDetailed(int modelId) {
     const int storageModelId = modelId < 0 ? -1 : modelId;
+    const ProfileStorage::ProfileFileState fileState =
+        ProfileStorage::InspectProfileFile(storageModelId);
+
+    if (fileState == ProfileStorage::ProfileFileState::Missing)
+        return ProfileLoadResult::Missing;
+    if (fileState != ProfileStorage::ProfileFileState::Present) {
+        if (storageModelId < 0)
+            m_defaultLoadBlocked = true;
+        else
+            m_loadBlockedProfiles.insert(storageModelId);
+        return ProfileLoadResult::Error;
+    }
 
     std::string json;
-
     if (!ProfileStorage::LoadProfileJson(storageModelId, json)) {
-        return false;
+        if (storageModelId < 0)
+            m_defaultLoadBlocked = true;
+        else
+            m_loadBlockedProfiles.insert(storageModelId);
+        return ProfileLoadResult::Error;
     }
 
     VehicleProfile profile;
-
-    if (!ProfileJson::Deserialize(json, profile)) {
-        return false;
-    }
-
-    if (profile.modelId != storageModelId) {
-        return false;
+    if (!ProfileJson::Deserialize(json, profile) ||
+        profile.modelId != storageModelId) {
+        if (storageModelId < 0)
+            m_defaultLoadBlocked = true;
+        else
+            m_loadBlockedProfiles.insert(storageModelId);
+        return ProfileLoadResult::Error;
     }
 
     if (storageModelId < 0) {
         m_defaultProfile = profile;
         m_defaultProfile.modelId = -1;
-
         m_hasDefaultProfile = true;
         m_defaultDirty = false;
+        m_defaultLoadBlocked = false;
     } else {
         m_profiles[storageModelId] = profile;
         m_dirtyProfiles.erase(storageModelId);
+        m_loadBlockedProfiles.erase(storageModelId);
     }
 
-    return true;
+    return ProfileLoadResult::Loaded;
+}
+
+bool VehicleProfileManager::IsLoadBlocked(int modelId) const {
+    if (modelId < 0)
+        return m_defaultLoadBlocked;
+    return m_loadBlockedProfiles.find(modelId) != m_loadBlockedProfiles.end();
 }
 
 bool VehicleProfileManager::Save(int modelId) {
     const int storageModelId = modelId < 0 ? -1 : modelId;
+    if (IsLoadBlocked(storageModelId))
+        return false;
 
     const VehicleProfile* profile = nullptr;
 
@@ -211,6 +245,8 @@ bool VehicleProfileManager::Remove(int modelId) {
 void VehicleProfileManager::Clear() {
     m_profiles.clear();
     m_dirtyProfiles.clear();
+    m_loadBlockedProfiles.clear();
+    m_defaultLoadBlocked = false;
 }
 
 } // namespace VLS
