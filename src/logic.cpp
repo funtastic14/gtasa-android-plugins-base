@@ -13,6 +13,7 @@
 #include "vehicle_profile.h"
 #include "matrix_animation_engine.h"
 
+#include <mod/amlmod.h>
 #include <mod/config.h>
 #include <mod/logger.h>
 
