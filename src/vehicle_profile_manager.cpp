@@ -243,7 +243,6 @@ bool VehicleProfileManager::SaveAll() {
 
 bool VehicleProfileManager::Remove(int modelId) {
     m_dirtyProfiles.erase(modelId);
-    m_loadBlockedProfiles.erase(modelId);
 
     return m_profiles.erase(modelId) > 0;
 }
