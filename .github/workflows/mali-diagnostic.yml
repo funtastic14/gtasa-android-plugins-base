@@ -1,4 +1,5 @@
 name: VLS Mali Diagnostic Build
+# Push to diagnostic branches builds automatically; manual dispatch is optional.
 
 on:
   push:
