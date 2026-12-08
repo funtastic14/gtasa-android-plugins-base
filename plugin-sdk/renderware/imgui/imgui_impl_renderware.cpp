@@ -56,6 +56,7 @@ void (*orig_ShutdownRenderWare)() = nullptr;
 uint32_t g_LastRenderTime = 0;
 uint32_t g_LastRenderFrame = 0xFFFFFFFF;
 std::vector<RwIm2DVertex> g_VertexBuffer;
+std::array<bool, 32> g_AndTouchActive{};
 
 // Touch-to-scroll state. The coordinator already guarantees that these events belong to this plugin.
 bool g_TouchDown = false;
@@ -91,13 +92,32 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     }
 }
 
-// Claim touches at GTA's normalized input entry point, before the game updates
-// touch state consumed by camera and HUD widgets.
-void Hooked_AND_TouchEvent(int type, int finger, int x, int y) {
-    const bool consumed = g_Coordinator.ProcessTouch(
-        type, finger, static_cast<float>(x), static_cast<float>(y), 0, 0);
+// AND_TouchEvent's first argument is GTA's action code, not ImGuiShared's
+// touch enum. The binary accepts 1/4 as active-position updates and 2 as release;
+// normalize those into PUSH/MOVE/POP so capture remains latched for the gesture.
+void Hooked_AND_TouchEvent(int action, int finger, int x, int y) {
+    if (finger < 0 || finger >= static_cast<int>(g_AndTouchActive.size())) {
+        if (orig_AND_TouchEvent)
+            orig_AND_TouchEvent(action, finger, x, y);
+        return;
+    }
+
+    int touchType = 0;
+    if (action == 1 || action == 4) {
+        touchType = g_AndTouchActive[static_cast<size_t>(finger)] ? 3 : 2;
+        g_AndTouchActive[static_cast<size_t>(finger)] = true;
+    } else if (action == 2) {
+        touchType = 1;
+        g_AndTouchActive[static_cast<size_t>(finger)] = false;
+    } else if (action == 3) {
+        touchType = 4;
+        g_AndTouchActive[static_cast<size_t>(finger)] = false;
+    }
+
+    const bool consumed = touchType != 0 && g_Coordinator.ProcessTouch(
+        touchType, finger, static_cast<float>(x), static_cast<float>(y), 0, 0);
     if (!consumed && orig_AND_TouchEvent)
-        orig_AND_TouchEvent(type, finger, x, y);
+        orig_AND_TouchEvent(action, finger, x, y);
 }
 
 bool CopyPixels(unsigned char *dst, int dstPitch, const unsigned char *src, int srcPitch, int width, int height) {
@@ -255,6 +275,7 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
 }
 
 void ClientReset(void *) {
+    g_AndTouchActive.fill(false);
     g_TouchDown = false;
     g_TouchFinger = -1;
     g_LastTouchY = 0.0f;
