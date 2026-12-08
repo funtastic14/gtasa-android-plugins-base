@@ -275,6 +275,8 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
         // Otherwise every captured MOVE would look like a fresh DOWN and lose
         // capture as soon as the finger moved outside the ImGui window.
         const int32_t physicalAction = routedAction;
+        const float physicalX = x[finger];
+        const float physicalY = y[finger];
         if (consumed) {
             routedAction = VLS_NV_MULTITOUCH_UP;
             x[finger] = 0.0f;
@@ -283,10 +285,10 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
 
         action[finger] = routedAction;
         g_NVLastAction[static_cast<size_t>(finger)] = physicalAction;
-        g_NVLastX[static_cast<size_t>(finger)] = (physicalAction == VLS_NV_MULTITOUCH_UP)
-            ? g_NVLastX[static_cast<size_t>(finger)] : x[finger];
-        g_NVLastY[static_cast<size_t>(finger)] = (physicalAction == VLS_NV_MULTITOUCH_UP)
-            ? g_NVLastY[static_cast<size_t>(finger)] : y[finger];
+        if (physicalAction != VLS_NV_MULTITOUCH_UP) {
+            g_NVLastX[static_cast<size_t>(finger)] = physicalX;
+            g_NVLastY[static_cast<size_t>(finger)] = physicalY;
+        }
     }
 
     event->data.multi.action = action[0] | (action[1] << 8);
