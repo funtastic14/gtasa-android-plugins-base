@@ -56,6 +56,7 @@ float *g_pfRecipNearClip = nullptr;
 void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
 void (*orig_AND_TouchEvent)(int, int, int, int) = nullptr;
+bool g_bRawTouchRouterInstalled = false;
 IsTouchDownFn g_pfnOriginalIsTouchDown = nullptr;
 GetTouchPositionFn g_pfnOriginalGetTouchPosition = nullptr;
 WidgetVectorQueryFn g_pfnOriginalIsTouched = nullptr;
@@ -364,7 +365,8 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
             const ImGuiShared::Touch &ev = events[i];
             QueueTouchEvent(io, ev.type, ev.finger, ev.x, ev.y);
         }
-    } else {
+    } else if (!g_bRawTouchRouterInstalled) {
+        // Legacy polling is only a fallback if the raw dispatcher hook could not be installed.
         PollGameTouch(io);
     }
 
@@ -531,7 +533,8 @@ void InstallProviderHooks() {
         aml->Hook(pTouchEvent, reinterpret_cast<void *>(&Hooked_AND_TouchEvent),
                   reinterpret_cast<void **>(&orig_AND_TouchEvent));
     }
-    if (orig_AND_TouchEvent)
+    g_bRawTouchRouterInstalled = orig_AND_TouchEvent != nullptr;
+    if (g_bRawTouchRouterInstalled)
         logger->Info("ImGui/RW: raw Android touch router installed");
     else
         logger->Error("ImGui/RW: raw Android touch router unavailable; gameplay isolation is not active");
