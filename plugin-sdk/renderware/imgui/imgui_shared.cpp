@@ -77,7 +77,9 @@ bool Coordinator::ProcessTouch(int type, int finger, float x, float y, int windo
     if (type == 1 || type == 4) {
         if (entry != entries.end() && entry->primary == finger)
             entry->primary = -1;
-        captured[finger] = false;
+        // Keep the raw-event ownership latched through release. Gameplay may
+        // query CTouchInterface after NVEventGetNextEvent has already delivered
+        // UP/CANCEL. Clear it only on the next physical DOWN.
         owners[finger] = 0;
     }
     return consumed;
@@ -89,6 +91,12 @@ bool Coordinator::ShouldConsumeGameTouch(int finger, bool down, float x, float y
 
     const std::lock_guard<std::mutex> lock(mutex);
     const size_t slot = static_cast<size_t>(finger);
+
+    // Raw NVEvent capture and polled CTouchInterface queries must share one
+    // ownership decision. If the queue path captured this finger, never let
+    // the polling fallback classify the same gesture as gameplay input.
+    if (captured[slot])
+        return true;
 
     if (!down) {
         // Keep ownership through the release queries; reset only when the next
@@ -122,7 +130,8 @@ bool Coordinator::IsGameTouchCaptured(int finger) {
     if (finger < 0 || finger >= static_cast<int>(polledTouchCaptured.size()))
         return false;
     const std::lock_guard<std::mutex> lock(mutex);
-    return polledTouchCaptured[static_cast<size_t>(finger)];
+    const size_t slot = static_cast<size_t>(finger);
+    return captured[slot] || polledTouchCaptured[slot];
 }
 
 void Coordinator::Frame(int newWidth, int newHeight, float deltaTime) {
@@ -157,6 +166,8 @@ void Coordinator::Reset() {
         polledTouchSeen.fill(false);
         polledTouchCaptured.fill(false);
         polledTouchReleased.fill(false);
+        captured.fill(false);
+        owners.fill(0);
         for (auto &entry : entries) {
             entry.rects.clear();
             entry.events.clear();
