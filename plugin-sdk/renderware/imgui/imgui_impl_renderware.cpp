@@ -92,30 +92,12 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     }
 }
 
-// AND_TouchEvent's first argument is GTA's action code, not ImGuiShared's
-// touch enum. The binary accepts 1/4 as active-position updates and 2 as release;
-// normalize those into PUSH/MOVE/POP so capture remains latched for the gesture.
+// Keep GTA's native action values unchanged. Coordinator::ProcessTouch uses
+// the same event contract: 2=DOWN, 3=MOVE, 1=UP, 4=CANCEL.
+// Do not infer a new state machine from the binary's internal touch flags.
 void Hooked_AND_TouchEvent(int action, int finger, int x, int y) {
-    if (finger < 0 || finger >= static_cast<int>(g_AndTouchActive.size())) {
-        if (orig_AND_TouchEvent)
-            orig_AND_TouchEvent(action, finger, x, y);
-        return;
-    }
-
-    int touchType = 0;
-    if (action == 1 || action == 4) {
-        touchType = g_AndTouchActive[static_cast<size_t>(finger)] ? 3 : 2;
-        g_AndTouchActive[static_cast<size_t>(finger)] = true;
-    } else if (action == 2) {
-        touchType = 1;
-        g_AndTouchActive[static_cast<size_t>(finger)] = false;
-    } else if (action == 3) {
-        touchType = 4;
-        g_AndTouchActive[static_cast<size_t>(finger)] = false;
-    }
-
-    const bool consumed = touchType != 0 && g_Coordinator.ProcessTouch(
-        touchType, finger, static_cast<float>(x), static_cast<float>(y), 0, 0);
+    const bool consumed = g_Coordinator.ProcessTouch(
+        action, finger, static_cast<float>(x), static_cast<float>(y), 0, 0);
     if (!consumed && orig_AND_TouchEvent)
         orig_AND_TouchEvent(action, finger, x, y);
 }
