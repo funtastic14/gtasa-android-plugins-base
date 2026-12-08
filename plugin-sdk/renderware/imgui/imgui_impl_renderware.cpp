@@ -33,27 +33,34 @@ using WidgetVectorQueryFn = bool (*)(int, CVector2D *, int);
 using WidgetIndexQueryFn = bool (*)(int, int);
 using WidgetDoubleTapQueryFn = bool (*)(int, bool, int);
 
-// NVIDIA NVEvent queue layout (GTA SA Android 2.00). We intercept the queued
-// multitouch packet before ProcessEvents converts it into AND_TouchEvent calls.
+// NVIDIA NvEventQueueActivity JNI payload (GTA SA Android 2.00):
+// touchEvent(action, x, y) and multiTouchEvent(action, count, x0, y0, x1, y1).
+// MotionEvent action values are Android ACTION_* values, not 1-based custom states.
 struct VLS_NVEventMultiTouch {
     int32_t action;
-    float x1, y1, x2, y2;
+    int32_t count;
+    int32_t x0, y0, x1, y1;
 };
 struct VLS_NVEvent {
     int32_t type;
     union {
-        struct { int32_t action; float x, y; } touch;
+        struct { int32_t action; int32_t x, y; } touch;
         VLS_NVEventMultiTouch multi;
-        uint8_t raw[20];
+        uint8_t raw[24];
     } data;
 };
 using NVEventGetNextEventFn = int32_t (*)(VLS_NVEvent *, int);
 constexpr int32_t VLS_NV_EVENT_TOUCH = 4;
 constexpr int32_t VLS_NV_EVENT_MULTITOUCH = 5;
-constexpr int32_t VLS_NV_MULTITOUCH_UP = 1;
-constexpr int32_t VLS_NV_MULTITOUCH_DOWN = 2;
-constexpr int32_t VLS_NV_MULTITOUCH_MOVE = 3;
-constexpr int32_t VLS_NV_MULTITOUCH_CANCEL = 4;
+constexpr int32_t VLS_ACTION_MASK = 0xFF;
+constexpr int32_t VLS_ACTION_INDEX_MASK = 0xFF00;
+constexpr int32_t VLS_ACTION_INDEX_SHIFT = 8;
+constexpr int32_t VLS_ACTION_DOWN = 0;
+constexpr int32_t VLS_ACTION_UP = 1;
+constexpr int32_t VLS_ACTION_MOVE = 2;
+constexpr int32_t VLS_ACTION_CANCEL = 3;
+constexpr int32_t VLS_ACTION_POINTER_DOWN = 5;
+constexpr int32_t VLS_ACTION_POINTER_UP = 6;
 
 
 // Client: this plugin's own ImGui context. Every plugin built from this template is a client.
@@ -81,9 +88,6 @@ void (*orig_ShutdownRenderWare)() = nullptr;
 IsTouchDownFn g_pfnOriginalIsTouchDown = nullptr;
 GetTouchPositionFn g_pfnOriginalGetTouchPosition = nullptr;
 NVEventGetNextEventFn g_pfnOriginalNVEventGetNextEvent = nullptr;
-std::array<int32_t, 2> g_NVLastAction{VLS_NV_MULTITOUCH_UP, VLS_NV_MULTITOUCH_UP};
-std::array<float, 2> g_NVLastX{};
-std::array<float, 2> g_NVLastY{};
 WidgetVectorQueryFn g_pfnOriginalIsTouched = nullptr;
 WidgetVectorQueryFn g_pfnOriginalIsReleased = nullptr;
 WidgetVectorQueryFn g_pfnOriginalIsPinchZooming = nullptr;
@@ -235,85 +239,92 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
     if (!received || !event)
         return received;
 
-    // GTA commonly receives ordinary one-finger taps as NV_EVENT_TOUCH.
-    // NV_EVENT_MULTITOUCH is a separate packet type and must be filtered too.
     const bool singleTouch = event->type == VLS_NV_EVENT_TOUCH;
     const bool multiTouch = event->type == VLS_NV_EVENT_MULTITOUCH;
     if (!singleTouch && !multiTouch)
         return received;
 
-    int32_t action[2] = {
-        singleTouch ? event->data.touch.action : (event->data.multi.action & 0xFF),
-        singleTouch ? VLS_NV_MULTITOUCH_UP : ((event->data.multi.action >> 8) & 0xFF)
-    };
-    float x[2] = {
-        singleTouch ? event->data.touch.x : event->data.multi.x1,
-        singleTouch ? 0.0f : event->data.multi.x2
-    };
-    float y[2] = {
-        singleTouch ? event->data.touch.y : event->data.multi.y1,
-        singleTouch ? 0.0f : event->data.multi.y2
-    };
-    const int fingerCount = singleTouch ? 1 : 2;
     const int width = std::max(1, static_cast<int>(RsGlobal.maximumWidth));
     const int height = std::max(1, static_cast<int>(RsGlobal.maximumHeight));
-
-    for (int finger = 0; finger < fingerCount; ++finger) {
-        int32_t routedAction = action[finger];
-        if (routedAction == VLS_NV_MULTITOUCH_UP &&
-            x[finger] == 0.0f && y[finger] == 0.0f) {
-            x[finger] = g_NVLastX[static_cast<size_t>(finger)];
-            y[finger] = g_NVLastY[static_cast<size_t>(finger)];
-        }
-
-        int touchType = 0;
-        if (routedAction == VLS_NV_MULTITOUCH_DOWN) {
-            touchType = 2;
-        } else if (routedAction == VLS_NV_MULTITOUCH_MOVE) {
-            if (g_NVLastAction[static_cast<size_t>(finger)] != VLS_NV_MULTITOUCH_DOWN &&
-                g_NVLastAction[static_cast<size_t>(finger)] != VLS_NV_MULTITOUCH_MOVE) {
-                routedAction = VLS_NV_MULTITOUCH_DOWN;
-                touchType = 2;
-            } else {
-                touchType = 3;
-            }
-        } else if (routedAction == VLS_NV_MULTITOUCH_UP) {
-            touchType = 1;
-        } else if (routedAction == VLS_NV_MULTITOUCH_CANCEL) {
-            touchType = 4;
-        }
-
-        const bool consumed = touchType != 0 &&
-            g_Coordinator.ProcessTouch(touchType, finger, x[finger], y[finger], width, height);
-
-        // Preserve the physical gesture state even after sanitizing the packet.
-        const int32_t physicalAction = routedAction;
-        const float physicalX = x[finger];
-        const float physicalY = y[finger];
-        if (consumed) {
-            routedAction = VLS_NV_MULTITOUCH_UP;
-            x[finger] = 0.0f;
-            y[finger] = 0.0f;
-        }
-
-        action[finger] = routedAction;
-        g_NVLastAction[static_cast<size_t>(finger)] = physicalAction;
-        if (physicalAction != VLS_NV_MULTITOUCH_UP) {
-            g_NVLastX[static_cast<size_t>(finger)] = physicalX;
-            g_NVLastY[static_cast<size_t>(finger)] = physicalY;
-        }
-    }
+    bool consumed = false;
 
     if (singleTouch) {
-        event->data.touch.action = action[0];
-        event->data.touch.x = x[0];
-        event->data.touch.y = y[0];
-    } else {
-        event->data.multi.action = action[0] | (action[1] << 8);
-        event->data.multi.x1 = x[0];
-        event->data.multi.y1 = y[0];
-        event->data.multi.x2 = x[1];
-        event->data.multi.y2 = y[1];
+        const int32_t action = event->data.touch.action;
+        const int32_t maskedAction = action & VLS_ACTION_MASK;
+        int touchType = 0;
+        if (maskedAction == VLS_ACTION_DOWN)
+            touchType = 2; // ImGuiShared::TOUCH_PUSH
+        else if (maskedAction == VLS_ACTION_MOVE)
+            touchType = 3; // ImGuiShared::TOUCH_MOVE
+        else if (maskedAction == VLS_ACTION_UP)
+            touchType = 1; // ImGuiShared::TOUCH_POP
+        else if (maskedAction == VLS_ACTION_CANCEL)
+            touchType = 4; // ImGuiShared::TOUCH_CANCEL
+
+        if (touchType != 0)
+            consumed = g_Coordinator.ProcessTouch(touchType, 0,
+                static_cast<float>(event->data.touch.x), static_cast<float>(event->data.touch.y),
+                width, height);
+
+        // Send CANCEL to GTA when this gesture belongs to ImGui. That clears any
+        // stale game-side pointer state without delivering the menu gesture to camera/HUD.
+        if (consumed) {
+            event->data.touch.action = VLS_ACTION_CANCEL;
+            event->data.touch.x = 0;
+            event->data.touch.y = 0;
+        }
+        return received;
+    }
+
+    // multiTouchEvent carries one Android action plus an explicit pointer count;
+    // action is NOT two packed per-finger action bytes.
+    const int count = std::clamp(event->data.multi.count, 0, 2);
+    const int32_t action = event->data.multi.action;
+    const int32_t maskedAction = action & VLS_ACTION_MASK;
+    const int actionIndex = (action & VLS_ACTION_INDEX_MASK) >> VLS_ACTION_INDEX_SHIFT;
+    const int32_t px[2] = {event->data.multi.x0, event->data.multi.x1};
+    const int32_t py[2] = {event->data.multi.y0, event->data.multi.y1};
+
+    auto routeFinger = [&](int finger, int touchType) {
+        if (finger < 0 || finger >= count || touchType == 0)
+            return;
+        if (g_Coordinator.ProcessTouch(touchType, finger,
+                static_cast<float>(px[finger]), static_cast<float>(py[finger]), width, height))
+            consumed = true;
+    };
+
+    switch (maskedAction) {
+    case VLS_ACTION_DOWN:
+        routeFinger(0, 2);
+        break;
+    case VLS_ACTION_POINTER_DOWN:
+        routeFinger(actionIndex, 2);
+        break;
+    case VLS_ACTION_MOVE:
+        for (int finger = 0; finger < count; ++finger)
+            routeFinger(finger, 3);
+        break;
+    case VLS_ACTION_POINTER_UP:
+        routeFinger(actionIndex, 1);
+        break;
+    case VLS_ACTION_UP:
+        routeFinger(0, 1);
+        break;
+    case VLS_ACTION_CANCEL:
+        for (int finger = 0; finger < count; ++finger)
+            routeFinger(finger, 4);
+        break;
+    default:
+        break;
+    }
+
+    if (consumed) {
+        // The NvEvent multi-touch packet is atomic: do not let a partial pointer
+        // packet reach GTA after one of its pointers has been claimed by ImGui.
+        event->data.multi.action = VLS_ACTION_CANCEL;
+        event->data.multi.count = 0;
+        event->data.multi.x0 = event->data.multi.y0 = 0;
+        event->data.multi.x1 = event->data.multi.y1 = 0;
     }
     return received;
 }
@@ -530,9 +541,6 @@ void ClientReset(void *) {
     g_LastTouchX = 0.0f;
     g_PendingTouchScroll = 0.0f;
     g_RawTouchWasDown.fill(false);
-    g_NVLastAction = {VLS_NV_MULTITOUCH_UP, VLS_NV_MULTITOUCH_UP};
-    g_NVLastX.fill(0.0f);
-    g_NVLastY.fill(0.0f);
 
     // RenderWare is still alive while the shared coordinator dispatches Reset().
     // Release this client's GPU rasters, but keep its ImGui context and shared
