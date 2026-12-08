@@ -30,7 +30,6 @@ struct API {
     Handle (*add)(void *, const Client *);
     void (*remove)(void *, Handle);
     void (*setRects)(void *, Handle, const Rect *, uint32_t);
-    bool (*processTouch)(void *, int, int, float, float, int, int);
 };
 
 // Cross-plugin draw order and touch routing. Add/Remove/SetRects/Frame/Reset run on the game's main thread;
