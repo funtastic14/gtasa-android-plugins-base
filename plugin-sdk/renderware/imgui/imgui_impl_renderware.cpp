@@ -33,6 +33,28 @@ using WidgetVectorQueryFn = bool (*)(int, CVector2D *, int);
 using WidgetIndexQueryFn = bool (*)(int, int);
 using WidgetDoubleTapQueryFn = bool (*)(int, bool, int);
 
+// NVIDIA NVEvent queue layout (GTA SA Android 2.00). We intercept the queued
+// multitouch packet before ProcessEvents converts it into AND_TouchEvent calls.
+struct VLS_NVEventMultiTouch {
+    int32_t action;
+    float x1, y1, x2, y2;
+};
+struct VLS_NVEvent {
+    int32_t type;
+    union {
+        struct { int32_t action; float x, y; } touch;
+        VLS_NVEventMultiTouch multi;
+        uint8_t raw[20];
+    } data;
+};
+using NVEventGetNextEventFn = int32_t (*)(VLS_NVEvent *, int);
+constexpr int32_t VLS_NV_EVENT_MULTITOUCH = 5;
+constexpr int32_t VLS_NV_MULTITOUCH_UP = 1;
+constexpr int32_t VLS_NV_MULTITOUCH_DOWN = 2;
+constexpr int32_t VLS_NV_MULTITOUCH_MOVE = 3;
+constexpr int32_t VLS_NV_MULTITOUCH_CANCEL = 4;
+
+
 // Client: this plugin's own ImGui context. Every plugin built from this template is a client.
 bool g_bInitialized = false;
 ImGuiContext *g_pImGuiContext = nullptr;
@@ -57,6 +79,10 @@ void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
 IsTouchDownFn g_pfnOriginalIsTouchDown = nullptr;
 GetTouchPositionFn g_pfnOriginalGetTouchPosition = nullptr;
+NVEventGetNextEventFn g_pfnOriginalNVEventGetNextEvent = nullptr;
+std::array<int32_t, 2> g_NVLastAction{VLS_NV_MULTITOUCH_UP, VLS_NV_MULTITOUCH_UP};
+std::array<float, 2> g_NVLastX{};
+std::array<float, 2> g_NVLastY{};
 WidgetVectorQueryFn g_pfnOriginalIsTouched = nullptr;
 WidgetVectorQueryFn g_pfnOriginalIsReleased = nullptr;
 WidgetVectorQueryFn g_pfnOriginalIsPinchZooming = nullptr;
@@ -195,6 +221,77 @@ bool Hooked_IsSwipedUp(int widget, int finger) {
     if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsSwipedUp)
         return false;
     return g_pfnOriginalIsSwipedUp(widget, finger);
+}
+
+
+// Intercept the NVIDIA event queue, not AND_TouchEvent. The latter is also
+// patched by other game components on some devices and caused hook-chain
+// recursion on Mali even when ProcessTouch was bypassed.
+int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
+    if (!g_pfnOriginalNVEventGetNextEvent)
+        return 0;
+    const int32_t received = g_pfnOriginalNVEventGetNextEvent(event, waitMSecs);
+    if (!received || !event || event->type != VLS_NV_EVENT_MULTITOUCH)
+        return received;
+
+    int32_t action[2] = {
+        event->data.multi.action & 0xFF,
+        (event->data.multi.action >> 8) & 0xFF
+    };
+    float x[2] = {event->data.multi.x1, event->data.multi.x2};
+    float y[2] = {event->data.multi.y1, event->data.multi.y2};
+    const int width = std::max(1, static_cast<int>(RsGlobal.maximumWidth));
+    const int height = std::max(1, static_cast<int>(RsGlobal.maximumHeight));
+
+    for (int finger = 0; finger < 2; ++finger) {
+        int32_t routedAction = action[finger];
+        if (routedAction == VLS_NV_MULTITOUCH_UP &&
+            x[finger] == 0.0f && y[finger] == 0.0f) {
+            x[finger] = g_NVLastX[static_cast<size_t>(finger)];
+            y[finger] = g_NVLastY[static_cast<size_t>(finger)];
+        }
+
+        int touchType = 0;
+        if (routedAction == VLS_NV_MULTITOUCH_DOWN) {
+            touchType = 2;
+        } else if (routedAction == VLS_NV_MULTITOUCH_MOVE) {
+            if (g_NVLastAction[static_cast<size_t>(finger)] != VLS_NV_MULTITOUCH_DOWN &&
+                g_NVLastAction[static_cast<size_t>(finger)] != VLS_NV_MULTITOUCH_MOVE) {
+                routedAction = VLS_NV_MULTITOUCH_DOWN;
+                touchType = 2;
+            } else {
+                touchType = 3;
+            }
+        } else if (routedAction == VLS_NV_MULTITOUCH_UP) {
+            touchType = 1;
+        } else if (routedAction == VLS_NV_MULTITOUCH_CANCEL) {
+            touchType = 4;
+        }
+
+        const bool consumed = touchType != 0 &&
+            g_Coordinator.ProcessTouch(touchType, finger, x[finger], y[finger], width, height);
+
+        // Keep the non-captured pointer untouched. A captured pointer is
+        // rewritten to UP so GTA's ProcessEvents never forwards it to
+        // AND_TouchEvent; ImGui receives the original queued coordinates above.
+        if (consumed) {
+            routedAction = VLS_NV_MULTITOUCH_UP;
+            x[finger] = 0.0f;
+            y[finger] = 0.0f;
+        }
+
+        action[finger] = routedAction;
+        g_NVLastAction[static_cast<size_t>(finger)] = routedAction;
+        g_NVLastX[static_cast<size_t>(finger)] = x[finger];
+        g_NVLastY[static_cast<size_t>(finger)] = y[finger];
+    }
+
+    event->data.multi.action = action[0] | (action[1] << 8);
+    event->data.multi.x1 = x[0];
+    event->data.multi.y1 = y[0];
+    event->data.multi.x2 = x[1];
+    event->data.multi.y2 = y[1];
+    return received;
 }
 
 bool Hooked_IsDoubleTapped(int widget, bool enabled, int finger) {
@@ -409,6 +506,9 @@ void ClientReset(void *) {
     g_LastTouchX = 0.0f;
     g_PendingTouchScroll = 0.0f;
     g_RawTouchWasDown.fill(false);
+    g_NVLastAction = {VLS_NV_MULTITOUCH_UP, VLS_NV_MULTITOUCH_UP};
+    g_NVLastX.fill(0.0f);
+    g_NVLastY.fill(0.0f);
 
     // RenderWare is still alive while the shared coordinator dispatches Reset().
     // Release this client's GPU rasters, but keep its ImGui context and shared
@@ -513,6 +613,22 @@ void InstallProviderHooks() {
     touchHooksOk = installTouchQuery("_ZN15CTouchInterface14IsDoubleTappedENS_9WidgetIDsEbi",
         reinterpret_cast<void *>(&Hooked_IsDoubleTapped),
         reinterpret_cast<void **>(&g_pfnOriginalIsDoubleTapped)) && touchHooksOk;
+
+    // Hook NVEventGetNextEvent so touch packets are filtered before GTA's
+    // ProcessEvents converts them into AND_TouchEvent. Do not hook AND_TouchEvent:
+    // that function participates in a conflicting hook chain on Mali devices.
+    void *pGetNextEvent = reinterpret_cast<void *>(
+        aml->GetSym(GetMainLibrary(), "_Z19NVEventGetNextEventP7NVEventi"));
+    if (pGetNextEvent) {
+        aml->Hook(pGetNextEvent, reinterpret_cast<void *>(&Hooked_NVEventGetNextEvent),
+                  reinterpret_cast<void **>(&g_pfnOriginalNVEventGetNextEvent));
+        if (g_pfnOriginalNVEventGetNextEvent)
+            logger->Info("ImGui/RW: NVEvent multitouch queue filter installed");
+        else
+            logger->Error("ImGui/RW: NVEvent multitouch queue hook failed");
+    } else {
+        logger->Error("ImGui/RW: NVEventGetNextEvent symbol not found; raw touch routing unavailable");
+    }
 
     // Filter the coordinate getter instead of hooking Android's input dispatcher.
     // ImGui keeps the original pointer; gameplay receives an off-screen position only
