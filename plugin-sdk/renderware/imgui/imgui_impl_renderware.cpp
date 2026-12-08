@@ -55,8 +55,6 @@ float *g_pfRecipNearClip = nullptr;
 // Hooks (provider only)
 void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
-void (*orig_AND_TouchEvent)(int, int, int, int) = nullptr;
-bool g_bRawTouchRouterInstalled = false;
 IsTouchDownFn g_pfnOriginalIsTouchDown = nullptr;
 GetTouchPositionFn g_pfnOriginalGetTouchPosition = nullptr;
 WidgetVectorQueryFn g_pfnOriginalIsTouched = nullptr;
@@ -122,6 +120,16 @@ bool ShouldFilterActiveTouch(int finger) {
 
 bool ShouldFilterReleasedTouch(int finger) {
     return g_Coordinator.IsGameTouchCaptured(finger);
+}
+
+CVector2D Hooked_GetTouchPosition(int finger) {
+    if (!g_pfnOriginalGetTouchPosition)
+        return CVector2D{0.0f, 0.0f};
+
+    const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
+    if (ShouldFilterActiveTouch(finger))
+        return CVector2D{-10000.0f, -10000.0f};
+    return position;
 }
 
 bool Hooked_IsTouchDown(int finger) {
@@ -191,19 +199,6 @@ bool Hooked_IsDoubleTapped(int widget, bool enabled, int finger) {
     if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsDoubleTapped)
         return false;
     return g_pfnOriginalIsDoubleTapped(widget, enabled, finger);
-}
-
-// Route Android touch events before GTA processes them. A captured gesture is delivered
-// to the shared ImGui coordinator and never reaches camera, radar, or HUD widget handlers.
-void Hooked_AND_TouchEvent(int actionType, int trackNum, int x, int y) {
-    if (g_pSharedAPI && g_pSharedAPI->processTouch &&
-        g_pSharedAPI->processTouch(g_pSharedAPI->state, actionType, trackNum,
-                                   static_cast<float>(x), static_cast<float>(y),
-                                   RsGlobal.maximumWidth, RsGlobal.maximumHeight))
-        return;
-
-    if (orig_AND_TouchEvent)
-        orig_AND_TouchEvent(actionType, trackNum, x, y);
 }
 
 // Poll the original GTA touch state, bypassing the gameplay filter above.
@@ -365,8 +360,7 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
             const ImGuiShared::Touch &ev = events[i];
             QueueTouchEvent(io, ev.type, ev.finger, ev.x, ev.y);
         }
-    } else if (!g_bRawTouchRouterInstalled) {
-        // Legacy polling is only a fallback if the raw dispatcher hook could not be installed.
+    } else {
         PollGameTouch(io);
     }
 
@@ -486,9 +480,7 @@ void InstallProviderHooks() {
         return *original != nullptr;
     };
 
-    g_pfnOriginalGetTouchPosition = reinterpret_cast<GetTouchPositionFn>(
-        aml->GetSym(GetMainLibrary(), "_ZN15CTouchInterface16GetTouchPositionEi"));
-    bool touchHooksOk = g_pfnOriginalGetTouchPosition != nullptr;
+    bool touchHooksOk = true;
     touchHooksOk = installTouchQuery("_ZN15CTouchInterface11IsTouchDownEi",
         reinterpret_cast<void *>(&Hooked_IsTouchDown),
         reinterpret_cast<void **>(&g_pfnOriginalIsTouchDown)) && touchHooksOk;
@@ -525,19 +517,12 @@ void InstallProviderHooks() {
     else
         logger->Error("ImGui/RW: one or more gameplay touch-query filters failed");
 
-    // Intercept the raw Android touch dispatcher before GTA updates its touch state.
-    // This is the only layer that can prevent the same physical press reaching
-    // both ImGui and gameplay systems such as camera/radar/HUD.
-    void *pTouchEvent = reinterpret_cast<void *>(aml->GetSym(GetMainLibrary(), "_Z14AND_TouchEventiiii"));
-    if (pTouchEvent) {
-        aml->Hook(pTouchEvent, reinterpret_cast<void *>(&Hooked_AND_TouchEvent),
-                  reinterpret_cast<void **>(&orig_AND_TouchEvent));
-    }
-    g_bRawTouchRouterInstalled = orig_AND_TouchEvent != nullptr;
-    if (g_bRawTouchRouterInstalled)
-        logger->Info("ImGui/RW: raw Android touch router installed");
-    else
-        logger->Error("ImGui/RW: raw Android touch router unavailable; gameplay isolation is not active");
+    // Filter the coordinate getter instead of hooking Android's input dispatcher.
+    // ImGui keeps the original pointer; gameplay receives an off-screen position only
+    // for gestures that began inside an ImGui window.
+    touchHooksOk = installTouchQuery("_ZN15CTouchInterface16GetTouchPositionEi",
+        reinterpret_cast<void *>(&Hooked_GetTouchPosition),
+        reinterpret_cast<void **>(&g_pfnOriginalGetTouchPosition)) && touchHooksOk;
 
     // Hook render loop (2D pass and pause menu)
     Events::drawingEvent.after += RenderFrame;
@@ -566,12 +551,6 @@ void SharedSetRects(void *state, ImGuiShared::Handle id, const ImGuiShared::Rect
     static_cast<ImGuiShared::Coordinator *>(state)->SetRects(id, rects, count);
 }
 
-bool SharedProcessTouch(void *state, int type, int finger, float x, float y, int width, int height) {
-    return static_cast<ImGuiShared::Coordinator *>(state)->ProcessTouch(
-        type, finger, x, y, width, height
-    );
-}
-
 // The first plugin to initialize publishes its coordinator through AML and installs the hooks; later plugins
 // join it, so the touched plugin's windows draw on top of the others. AML cannot unhook or unregister an
 // interface, so the provider plugin must stay loaded for the whole session.
@@ -582,7 +561,7 @@ const ImGuiShared::API *AcquireSharedAPI() {
         if (existing && existing->version == version && existing->bytes >= sizeof(API))
             return existing;
 
-        static API local{version, sizeof(API), &g_Coordinator, SharedAdd, SharedRemove, SharedSetRects, SharedProcessTouch};
+        static API local{version, sizeof(API), &g_Coordinator, SharedAdd, SharedRemove, SharedSetRects};
         if (existing)
             logger->Error("ImGui/RW: shared ImGui interface v%u is incompatible; windows will not share focus",
                           existing->version);
