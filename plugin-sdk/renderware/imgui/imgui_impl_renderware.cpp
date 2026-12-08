@@ -55,6 +55,7 @@ float *g_pfRecipNearClip = nullptr;
 // Hooks (provider only)
 void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
+void (*orig_AND_TouchEvent)(int, int, int, int) = nullptr;
 IsTouchDownFn g_pfnOriginalIsTouchDown = nullptr;
 GetTouchPositionFn g_pfnOriginalGetTouchPosition = nullptr;
 WidgetVectorQueryFn g_pfnOriginalIsTouched = nullptr;
@@ -189,6 +190,19 @@ bool Hooked_IsDoubleTapped(int widget, bool enabled, int finger) {
     if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsDoubleTapped)
         return false;
     return g_pfnOriginalIsDoubleTapped(widget, enabled, finger);
+}
+
+// Route Android touch events before GTA processes them. A captured gesture is delivered
+// to the shared ImGui coordinator and never reaches camera, radar, or HUD widget handlers.
+void Hooked_AND_TouchEvent(int actionType, int trackNum, int x, int y) {
+    if (g_pSharedAPI && g_pSharedAPI->processTouch &&
+        g_pSharedAPI->processTouch(g_pSharedAPI->state, actionType, trackNum,
+                                   static_cast<float>(x), static_cast<float>(y),
+                                   RsGlobal.maximumWidth, RsGlobal.maximumHeight))
+        return;
+
+    if (orig_AND_TouchEvent)
+        orig_AND_TouchEvent(actionType, trackNum, x, y);
 }
 
 // Poll the original GTA touch state, bypassing the gameplay filter above.
@@ -509,9 +523,18 @@ void InstallProviderHooks() {
     else
         logger->Error("ImGui/RW: one or more gameplay touch-query filters failed");
 
-    // Keep AND_TouchEvent unhooked. VLS now polls the game's existing
-    // CTouchInterface state from ClientFrame, avoiding the Mali-sensitive
-    // Android touch hook while retaining interactive ImGui controls.
+    // Intercept the raw Android touch dispatcher before GTA updates its touch state.
+    // This is the only layer that can prevent the same physical press reaching
+    // both ImGui and gameplay systems such as camera/radar/HUD.
+    void *pTouchEvent = reinterpret_cast<void *>(aml->GetSym(GetMainLibrary(), "_Z14AND_TouchEventiiii"));
+    if (pTouchEvent) {
+        aml->Hook(pTouchEvent, reinterpret_cast<void *>(&Hooked_AND_TouchEvent),
+                  reinterpret_cast<void **>(&orig_AND_TouchEvent));
+    }
+    if (orig_AND_TouchEvent)
+        logger->Info("ImGui/RW: raw Android touch router installed");
+    else
+        logger->Error("ImGui/RW: raw Android touch router unavailable; gameplay isolation is not active");
 
     // Hook render loop (2D pass and pause menu)
     Events::drawingEvent.after += RenderFrame;
