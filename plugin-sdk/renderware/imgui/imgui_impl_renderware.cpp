@@ -92,12 +92,39 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     }
 }
 
-// Keep GTA's native action values unchanged. Coordinator::ProcessTouch uses
-// the same event contract: 2=DOWN, 3=MOVE, 1=UP, 4=CANCEL.
-// Do not infer a new state machine from the binary's internal touch flags.
+// Translate the native AND_TouchEvent action protocol into the coordinator's
+// ImGui protocol. Verified from libGTASA.so:
+//   native 3 allocates a new finger and emits the native press event;
+//   native 1 and 4 update the active finger position;
+//   native 2 clears the finger and emits the native release event.
+// Coordinator/QueueTouchEvent use 2=DOWN, 3=MOVE, 1=UP, 4=CANCEL.
+bool NormalizeNativeTouchAction(int nativeAction, int &touchType) {
+    switch (nativeAction) {
+    case 3: // Native finger-down / new finger allocation.
+        touchType = 2; // TOUCH_PUSH
+        return true;
+    case 1: // Native active-finger position update.
+    case 4: // Native active-finger position update.
+        touchType = 3; // TOUCH_MOVE
+        return true;
+    case 2: // Native finger release / clear.
+        touchType = 1; // TOUCH_POP
+        return true;
+    default:
+        return false;
+    }
+}
+
 void Hooked_AND_TouchEvent(int action, int finger, int x, int y) {
+    int touchType = 0;
+    if (!NormalizeNativeTouchAction(action, touchType)) {
+        if (orig_AND_TouchEvent)
+            orig_AND_TouchEvent(action, finger, x, y);
+        return;
+    }
+
     const bool consumed = g_Coordinator.ProcessTouch(
-        action, finger, static_cast<float>(x), static_cast<float>(y), 0, 0);
+        touchType, finger, static_cast<float>(x), static_cast<float>(y), 0, 0);
     if (!consumed && orig_AND_TouchEvent)
         orig_AND_TouchEvent(action, finger, x, y);
 }
