@@ -6,8 +6,8 @@
 #include <vector>
 
 namespace ImGuiShared {
-inline constexpr char interfaceName[] = "AML.RenderWare.ImGui.v1";
-inline constexpr uint32_t version = 1;
+inline constexpr char interfaceName[] = "AML.RenderWare.ImGui.v2";
+inline constexpr uint32_t version = 2;
 using Handle = uint64_t;
 
 struct Rect {
@@ -30,10 +30,11 @@ struct API {
     Handle (*add)(void *, const Client *);
     void (*remove)(void *, Handle);
     void (*setRects)(void *, Handle, const Rect *, uint32_t);
+    bool (*processTouch)(void *, int, int, float, float, int, int);
 };
 
 // Cross-plugin draw order and touch routing. Add/Remove/SetRects/Frame/Reset run on the game's main thread;
-// ProcessTouch may run on the input thread; polled gameplay-touch filtering runs on the game thread.
+// ProcessTouch may run on the input thread; it routes raw touch events before GTA receives them.
 // Callbacks are invoked without the lock held. Touch capture is scoped to the ImGui window rectangles.
 class Coordinator {
   public:
