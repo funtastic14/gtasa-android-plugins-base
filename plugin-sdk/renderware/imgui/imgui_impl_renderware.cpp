@@ -271,9 +271,10 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
         const bool consumed = touchType != 0 &&
             g_Coordinator.ProcessTouch(touchType, finger, x[finger], y[finger], width, height);
 
-        // Keep the non-captured pointer untouched. A captured pointer is
-        // rewritten to UP so GTA's ProcessEvents never forwards it to
-        // AND_TouchEvent; ImGui receives the original queued coordinates above.
+        // Track the physical gesture separately from the sanitized event.
+        // Otherwise every captured MOVE would look like a fresh DOWN and lose
+        // capture as soon as the finger moved outside the ImGui window.
+        const int32_t physicalAction = routedAction;
         if (consumed) {
             routedAction = VLS_NV_MULTITOUCH_UP;
             x[finger] = 0.0f;
@@ -281,9 +282,11 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
         }
 
         action[finger] = routedAction;
-        g_NVLastAction[static_cast<size_t>(finger)] = routedAction;
-        g_NVLastX[static_cast<size_t>(finger)] = x[finger];
-        g_NVLastY[static_cast<size_t>(finger)] = y[finger];
+        g_NVLastAction[static_cast<size_t>(finger)] = physicalAction;
+        g_NVLastX[static_cast<size_t>(finger)] = (physicalAction == VLS_NV_MULTITOUCH_UP)
+            ? g_NVLastX[static_cast<size_t>(finger)] : x[finger];
+        g_NVLastY[static_cast<size_t>(finger)] = (physicalAction == VLS_NV_MULTITOUCH_UP)
+            ? g_NVLastY[static_cast<size_t>(finger)] : y[finger];
     }
 
     event->data.multi.action = action[0] | (action[1] << 8);
