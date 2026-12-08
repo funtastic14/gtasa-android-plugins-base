@@ -27,40 +27,6 @@ namespace {
 using DrawIndexedFn = RwBool (*)(i32, RwIm2DVertex *, i32, RwImVertexIndex *, i32);
 using ScissorFn = void (*)(CRect &);
 using DefinedState2dFn = void (*)();
-using IsTouchDownFn = bool (*)(int);
-using GetTouchPositionFn = CVector2D (*)(int);
-using WidgetVectorQueryFn = bool (*)(int, CVector2D *, int);
-using WidgetIndexQueryFn = bool (*)(int, int);
-using WidgetDoubleTapQueryFn = bool (*)(int, bool, int);
-
-// NVIDIA NvEventQueueActivity JNI payload (GTA SA Android 2.00):
-// touchEvent(action, x, y) and multiTouchEvent(action, count, x0, y0, x1, y1).
-// MotionEvent action values are Android ACTION_* values, not 1-based custom states.
-struct VLS_NVEventMultiTouch {
-    int32_t action;
-    int32_t count;
-    int32_t x0, y0, x1, y1;
-};
-struct VLS_NVEvent {
-    int32_t type;
-    union {
-        struct { int32_t action; int32_t x, y; } touch;
-        VLS_NVEventMultiTouch multi;
-        uint8_t raw[24];
-    } data;
-};
-using NVEventGetNextEventFn = int32_t (*)(VLS_NVEvent *, int);
-constexpr int32_t VLS_NV_EVENT_TOUCH = 4;
-constexpr int32_t VLS_NV_EVENT_MULTITOUCH = 5;
-constexpr int32_t VLS_ACTION_MASK = 0xFF;
-constexpr int32_t VLS_ACTION_INDEX_MASK = 0xFF00;
-constexpr int32_t VLS_ACTION_INDEX_SHIFT = 8;
-constexpr int32_t VLS_ACTION_DOWN = 0;
-constexpr int32_t VLS_ACTION_UP = 1;
-constexpr int32_t VLS_ACTION_MOVE = 2;
-constexpr int32_t VLS_ACTION_CANCEL = 3;
-constexpr int32_t VLS_ACTION_POINTER_DOWN = 5;
-constexpr int32_t VLS_ACTION_POINTER_UP = 6;
 
 
 // Client: this plugin's own ImGui context. Every plugin built from this template is a client.
@@ -83,20 +49,9 @@ float *g_pfNearZ = nullptr;
 float *g_pfRecipNearClip = nullptr;
 
 // Hooks (provider only)
+void (*orig_AND_TouchEvent)(int, int, int, int) = nullptr;
 void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
-IsTouchDownFn g_pfnOriginalIsTouchDown = nullptr;
-GetTouchPositionFn g_pfnOriginalGetTouchPosition = nullptr;
-NVEventGetNextEventFn g_pfnOriginalNVEventGetNextEvent = nullptr;
-WidgetVectorQueryFn g_pfnOriginalIsTouched = nullptr;
-WidgetVectorQueryFn g_pfnOriginalIsReleased = nullptr;
-WidgetVectorQueryFn g_pfnOriginalIsPinchZooming = nullptr;
-WidgetIndexQueryFn g_pfnOriginalIsHeldDown = nullptr;
-WidgetIndexQueryFn g_pfnOriginalIsSwipedDown = nullptr;
-WidgetIndexQueryFn g_pfnOriginalIsSwipedLeft = nullptr;
-WidgetIndexQueryFn g_pfnOriginalIsSwipedRight = nullptr;
-WidgetIndexQueryFn g_pfnOriginalIsSwipedUp = nullptr;
-WidgetDoubleTapQueryFn g_pfnOriginalIsDoubleTapped = nullptr;
 
 uint32_t g_LastRenderTime = 0;
 uint32_t g_LastRenderFrame = 0xFFFFFFFF;
@@ -108,8 +63,6 @@ int g_TouchFinger = -1;
 float g_LastTouchY = 0.0f;
 float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
-std::array<bool, 2> g_RawTouchWasDown{};
-
 void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
     io.AddMousePosEvent(x, y);
@@ -138,244 +91,13 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     }
 }
 
-// Filter only the game's touch-state query. Unlike DisablePlayerControls this
-// leaves the on-screen HUD widgets enabled and visible. ImGui reads the original
-// query directly so it continues receiving the same physical touch.
-bool ShouldFilterActiveTouch(int finger) {
-    if (finger < 0 || finger >= 2 || !g_pfnOriginalIsTouchDown ||
-        !g_pfnOriginalGetTouchPosition || !g_pfnOriginalIsTouchDown(finger))
-        return false;
-    const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
-    return g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y);
-}
-
-bool ShouldFilterReleasedTouch(int finger) {
-    return g_Coordinator.IsGameTouchCaptured(finger);
-}
-
-CVector2D Hooked_GetTouchPosition(int finger) {
-    if (!g_pfnOriginalGetTouchPosition)
-        return CVector2D{0.0f, 0.0f};
-
-    const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
-    if (finger >= 0 && finger < 2 && g_pfnOriginalIsTouchDown &&
-        g_pfnOriginalIsTouchDown(finger) &&
-        g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y))
-        return CVector2D{-10000.0f, -10000.0f};
-    return position;
-}
-
-bool Hooked_IsTouchDown(int finger) {
-    if (!g_pfnOriginalIsTouchDown)
-        return false;
-
-    const bool down = g_pfnOriginalIsTouchDown(finger);
-    if (finger < 0 || finger >= 2)
-        return down;
-
-    if (!down) {
-        g_Coordinator.ShouldConsumeGameTouch(finger, false, 0.0f, 0.0f);
-        return false;
-    }
-    return !ShouldFilterActiveTouch(finger);
-}
-
-bool Hooked_IsTouched(int widget, CVector2D *position, int finger) {
-    if (ShouldFilterActiveTouch(finger) || !g_pfnOriginalIsTouched)
-        return false;
-    return g_pfnOriginalIsTouched(widget, position, finger);
-}
-
-bool Hooked_IsReleased(int widget, CVector2D *position, int finger) {
-    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsReleased)
-        return false;
-    return g_pfnOriginalIsReleased(widget, position, finger);
-}
-
-bool Hooked_IsPinchZooming(int widget, CVector2D *position, int finger) {
-    if (ShouldFilterActiveTouch(finger) || !g_pfnOriginalIsPinchZooming)
-        return false;
-    return g_pfnOriginalIsPinchZooming(widget, position, finger);
-}
-
-bool Hooked_IsHeldDown(int widget, int finger) {
-    if (ShouldFilterActiveTouch(finger) || !g_pfnOriginalIsHeldDown)
-        return false;
-    return g_pfnOriginalIsHeldDown(widget, finger);
-}
-
-bool Hooked_IsSwipedDown(int widget, int finger) {
-    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsSwipedDown)
-        return false;
-    return g_pfnOriginalIsSwipedDown(widget, finger);
-}
-
-bool Hooked_IsSwipedLeft(int widget, int finger) {
-    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsSwipedLeft)
-        return false;
-    return g_pfnOriginalIsSwipedLeft(widget, finger);
-}
-
-bool Hooked_IsSwipedRight(int widget, int finger) {
-    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsSwipedRight)
-        return false;
-    return g_pfnOriginalIsSwipedRight(widget, finger);
-}
-
-bool Hooked_IsSwipedUp(int widget, int finger) {
-    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsSwipedUp)
-        return false;
-    return g_pfnOriginalIsSwipedUp(widget, finger);
-}
-
-
-// Intercept the NVIDIA event queue, not AND_TouchEvent. The latter is also
-// patched by other game components on some devices and caused hook-chain
-// recursion on Mali even when ProcessTouch was bypassed.
-int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
-    if (!g_pfnOriginalNVEventGetNextEvent)
-        return 0;
-    const int32_t received = g_pfnOriginalNVEventGetNextEvent(event, waitMSecs);
-    if (!received || !event)
-        return received;
-
-    const bool singleTouch = event->type == VLS_NV_EVENT_TOUCH;
-    const bool multiTouch = event->type == VLS_NV_EVENT_MULTITOUCH;
-    if (!singleTouch && !multiTouch)
-        return received;
-
-    const int width = std::max(1, static_cast<int>(RsGlobal.maximumWidth));
-    const int height = std::max(1, static_cast<int>(RsGlobal.maximumHeight));
-    bool consumed = false;
-
-    if (singleTouch) {
-        const int32_t action = event->data.touch.action;
-        const int32_t maskedAction = action & VLS_ACTION_MASK;
-        int touchType = 0;
-        if (maskedAction == VLS_ACTION_DOWN)
-            touchType = 2; // ImGuiShared::TOUCH_PUSH
-        else if (maskedAction == VLS_ACTION_MOVE)
-            touchType = 3; // ImGuiShared::TOUCH_MOVE
-        else if (maskedAction == VLS_ACTION_UP)
-            touchType = 1; // ImGuiShared::TOUCH_POP
-        else if (maskedAction == VLS_ACTION_CANCEL)
-            touchType = 4; // ImGuiShared::TOUCH_CANCEL
-
-        if (touchType != 0)
-            consumed = g_Coordinator.ProcessTouch(touchType, 0,
-                static_cast<float>(event->data.touch.x), static_cast<float>(event->data.touch.y),
-                width, height);
-
-        // Send CANCEL to GTA when this gesture belongs to ImGui. That clears any
-        // stale game-side pointer state without delivering the menu gesture to camera/HUD.
-        if (consumed) {
-            event->data.touch.action = VLS_ACTION_CANCEL;
-            event->data.touch.x = 0;
-            event->data.touch.y = 0;
-        }
-        return received;
-    }
-
-    // multiTouchEvent carries one Android action plus an explicit pointer count;
-    // action is NOT two packed per-finger action bytes.
-    const int count = std::clamp(event->data.multi.count, 0, 2);
-    const int32_t action = event->data.multi.action;
-    const int32_t maskedAction = action & VLS_ACTION_MASK;
-    const int actionIndex = (action & VLS_ACTION_INDEX_MASK) >> VLS_ACTION_INDEX_SHIFT;
-    const int32_t px[2] = {event->data.multi.x0, event->data.multi.x1};
-    const int32_t py[2] = {event->data.multi.y0, event->data.multi.y1};
-
-    auto routeFinger = [&](int finger, int touchType) {
-        if (finger < 0 || finger >= count || touchType == 0)
-            return;
-        if (g_Coordinator.ProcessTouch(touchType, finger,
-                static_cast<float>(px[finger]), static_cast<float>(py[finger]), width, height))
-            consumed = true;
-    };
-
-    switch (maskedAction) {
-    case VLS_ACTION_DOWN:
-        routeFinger(0, 2);
-        break;
-    case VLS_ACTION_POINTER_DOWN:
-        routeFinger(actionIndex, 2);
-        break;
-    case VLS_ACTION_MOVE:
-        for (int finger = 0; finger < count; ++finger)
-            routeFinger(finger, 3);
-        break;
-    case VLS_ACTION_POINTER_UP:
-        routeFinger(actionIndex, 1);
-        break;
-    case VLS_ACTION_UP:
-        routeFinger(0, 1);
-        break;
-    case VLS_ACTION_CANCEL:
-        for (int finger = 0; finger < count; ++finger)
-            routeFinger(finger, 4);
-        break;
-    default:
-        break;
-    }
-
-    if (consumed) {
-        // The NvEvent multi-touch packet is atomic: do not let a partial pointer
-        // packet reach GTA after one of its pointers has been claimed by ImGui.
-        event->data.multi.action = VLS_ACTION_CANCEL;
-        event->data.multi.count = 0;
-        event->data.multi.x0 = event->data.multi.y0 = 0;
-        event->data.multi.x1 = event->data.multi.y1 = 0;
-    }
-    return received;
-}
-
-bool Hooked_IsDoubleTapped(int widget, bool enabled, int finger) {
-    if (ShouldFilterReleasedTouch(finger) || !g_pfnOriginalIsDoubleTapped)
-        return false;
-    return g_pfnOriginalIsDoubleTapped(widget, enabled, finger);
-}
-
-// Poll the original GTA touch state, bypassing the gameplay filter above.
-void PollGameTouch(ImGuiIO &io) {
-    const auto isTouchDown = g_pfnOriginalIsTouchDown
-        ? g_pfnOriginalIsTouchDown
-        : CTouchInterface::IsTouchDown;
-    const auto getTouchPosition = g_pfnOriginalGetTouchPosition
-        ? g_pfnOriginalGetTouchPosition
-        : CTouchInterface::GetTouchPosition;
-
-    std::array<bool, 2> rawDown{};
-    for (int finger = 0; finger < 2; ++finger) {
-        rawDown[static_cast<size_t>(finger)] = isTouchDown(finger);
-        if (!rawDown[static_cast<size_t>(finger)] && g_RawTouchWasDown[static_cast<size_t>(finger)])
-            g_Coordinator.ShouldConsumeGameTouch(finger, false, 0.0f, 0.0f);
-        g_RawTouchWasDown[static_cast<size_t>(finger)] = rawDown[static_cast<size_t>(finger)];
-    }
-
-    if (g_TouchDown) {
-        if (!rawDown[static_cast<size_t>(g_TouchFinger)]) {
-            QueueTouchEvent(io, 1, g_TouchFinger, g_LastTouchX, g_LastTouchY);
-            return;
-        }
-
-        const CVector2D position = getTouchPosition(g_TouchFinger);
-        if (std::isfinite(position.x) && std::isfinite(position.y) &&
-            (position.x != g_LastTouchX || position.y != g_LastTouchY))
-            QueueTouchEvent(io, 3, g_TouchFinger, position.x, position.y);
-        return;
-    }
-
-    for (int finger = 0; finger < 2; ++finger) {
-        if (!rawDown[static_cast<size_t>(finger)])
-            continue;
-
-        const CVector2D position = getTouchPosition(finger);
-        if (!std::isfinite(position.x) || !std::isfinite(position.y))
-            return;
-
-        QueueTouchEvent(io, 2, finger, position.x, position.y);
-        return;
-    }
+// Claim touches at GTA's normalized input entry point, before the game updates
+// touch state consumed by camera and HUD widgets.
+void Hooked_AND_TouchEvent(int type, int finger, int x, int y) {
+    const bool consumed = g_Coordinator.ProcessTouch(
+        type, finger, static_cast<float>(x), static_cast<float>(y), 0, 0);
+    if (!consumed && orig_AND_TouchEvent)
+        orig_AND_TouchEvent(type, finger, x, y);
 }
 
 bool CopyPixels(unsigned char *dst, int dstPitch, const unsigned char *src, int srcPitch, int width, int height) {
@@ -494,8 +216,6 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
             const ImGuiShared::Touch &ev = events[i];
             QueueTouchEvent(io, ev.type, ev.finger, ev.x, ev.y);
         }
-    } else {
-        PollGameTouch(io);
     }
 
     // Queue touch scrolling before NewFrame so ImGui consumes the swipe in
@@ -540,8 +260,6 @@ void ClientReset(void *) {
     g_LastTouchY = 0.0f;
     g_LastTouchX = 0.0f;
     g_PendingTouchScroll = 0.0f;
-    g_RawTouchWasDown.fill(false);
-
     // RenderWare is still alive while the shared coordinator dispatches Reset().
     // Release this client's GPU rasters, but keep its ImGui context and shared
     // coordinator registration. Calling Shutdown() here removed the client
@@ -604,77 +322,21 @@ void Hooked_ShutdownRenderWare() {
 }
 
 void InstallProviderHooks() {
-    // Hook the small query function rather than Android's large event dispatcher.
-    // This filters gameplay reads only; raw touch remains available to ImGui.
-    auto installTouchQuery = [](const char *symbol, void *hook, void **original) {
-        void *target = reinterpret_cast<void *>(aml->GetSym(GetMainLibrary(), symbol));
-        if (!target)
-            return false;
-        aml->Hook(target, hook, original);
-        return *original != nullptr;
-    };
-
-    bool touchHooksOk = true;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface11IsTouchDownEi",
-        reinterpret_cast<void *>(&Hooked_IsTouchDown),
-        reinterpret_cast<void **>(&g_pfnOriginalIsTouchDown)) && touchHooksOk;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface9IsTouchedENS_9WidgetIDsEP9CVector2Di",
-        reinterpret_cast<void *>(&Hooked_IsTouched),
-        reinterpret_cast<void **>(&g_pfnOriginalIsTouched)) && touchHooksOk;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface10IsReleasedENS_9WidgetIDsEP9CVector2Di",
-        reinterpret_cast<void *>(&Hooked_IsReleased),
-        reinterpret_cast<void **>(&g_pfnOriginalIsReleased)) && touchHooksOk;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface14IsPinchZoomingENS_9WidgetIDsEP9CVector2Di",
-        reinterpret_cast<void *>(&Hooked_IsPinchZooming),
-        reinterpret_cast<void **>(&g_pfnOriginalIsPinchZooming)) && touchHooksOk;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface10IsHeldDownENS_9WidgetIDsEi",
-        reinterpret_cast<void *>(&Hooked_IsHeldDown),
-        reinterpret_cast<void **>(&g_pfnOriginalIsHeldDown)) && touchHooksOk;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface12IsSwipedDownENS_9WidgetIDsEi",
-        reinterpret_cast<void *>(&Hooked_IsSwipedDown),
-        reinterpret_cast<void **>(&g_pfnOriginalIsSwipedDown)) && touchHooksOk;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface12IsSwipedLeftENS_9WidgetIDsEi",
-        reinterpret_cast<void *>(&Hooked_IsSwipedLeft),
-        reinterpret_cast<void **>(&g_pfnOriginalIsSwipedLeft)) && touchHooksOk;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface13IsSwipedRightENS_9WidgetIDsEi",
-        reinterpret_cast<void *>(&Hooked_IsSwipedRight),
-        reinterpret_cast<void **>(&g_pfnOriginalIsSwipedRight)) && touchHooksOk;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface10IsSwipedUpENS_9WidgetIDsEi",
-        reinterpret_cast<void *>(&Hooked_IsSwipedUp),
-        reinterpret_cast<void **>(&g_pfnOriginalIsSwipedUp)) && touchHooksOk;
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface14IsDoubleTappedENS_9WidgetIDsEbi",
-        reinterpret_cast<void *>(&Hooked_IsDoubleTapped),
-        reinterpret_cast<void **>(&g_pfnOriginalIsDoubleTapped)) && touchHooksOk;
-
-    // Hook NVEventGetNextEvent so touch packets are filtered before GTA's
-    // ProcessEvents converts them into AND_TouchEvent. Do not hook AND_TouchEvent:
-    // that function participates in a conflicting hook chain on Mali devices.
-    void *pGetNextEvent = reinterpret_cast<void *>(
-        aml->GetSym(GetMainLibrary(), "_Z19NVEventGetNextEventP7NVEventi"));
-    if (pGetNextEvent) {
-        aml->Hook(pGetNextEvent, reinterpret_cast<void *>(&Hooked_NVEventGetNextEvent),
-                  reinterpret_cast<void **>(&g_pfnOriginalNVEventGetNextEvent));
-        if (g_pfnOriginalNVEventGetNextEvent)
-            logger->Info("ImGui/RW: NVEvent multitouch queue filter installed");
+    // Use the same normalized game input entry point as the previously working
+    // implementation. Resolve the exported Thumb symbol; never guess a raw offset.
+    void *pTouchSym = reinterpret_cast<void *>(
+        aml->GetSym(GetMainLibrary(), "_Z14AND_TouchEventiiii"));
+    if (pTouchSym) {
+        aml->Hook(pTouchSym, reinterpret_cast<void *>(&Hooked_AND_TouchEvent),
+                  reinterpret_cast<void **>(&orig_AND_TouchEvent));
+        if (orig_AND_TouchEvent)
+            logger->Info("ImGui/RW: AND_TouchEvent ownership filter installed");
         else
-            logger->Error("ImGui/RW: NVEvent multitouch queue hook failed");
+            logger->Error("ImGui/RW: AND_TouchEvent hook failed to return original");
     } else {
-        logger->Error("ImGui/RW: NVEventGetNextEvent symbol not found; raw touch routing unavailable");
+        logger->Error("ImGui/RW: AND_TouchEvent symbol missing; touch isolation disabled");
     }
 
-    // Filter the coordinate getter instead of hooking Android's input dispatcher.
-    // ImGui keeps the original pointer; gameplay receives an off-screen position only
-    // for gestures that began inside an ImGui window.
-    touchHooksOk = installTouchQuery("_ZN15CTouchInterface16GetTouchPositionEi",
-        reinterpret_cast<void *>(&Hooked_GetTouchPosition),
-        reinterpret_cast<void **>(&g_pfnOriginalGetTouchPosition)) && touchHooksOk;
-
-    if (touchHooksOk)
-        logger->Info("ImGui/RW: gameplay touch-query and coordinate filters installed");
-    else
-        logger->Error("ImGui/RW: one or more gameplay touch filters failed");
-
-    // Hook render loop (2D pass and pause menu)
     Events::drawingEvent.after += RenderFrame;
 
     void *pMobileMenuRender = reinterpret_cast<void *>(aml->GetSym(GetMainLibrary(), "_ZN10MobileMenu6RenderEv"));
