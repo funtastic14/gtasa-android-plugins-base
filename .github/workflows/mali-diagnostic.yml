@@ -1,5 +1,6 @@
 name: VLS Mali Diagnostic Build
 # Push to diagnostic branches builds automatically; manual dispatch is optional.
+# Raw touch router candidate: compile both ABIs and validate the new ImGui v2 API.
 
 on:
   push:
