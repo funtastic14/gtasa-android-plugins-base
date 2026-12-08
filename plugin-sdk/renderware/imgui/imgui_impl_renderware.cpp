@@ -48,6 +48,7 @@ struct VLS_NVEvent {
     } data;
 };
 using NVEventGetNextEventFn = int32_t (*)(VLS_NVEvent *, int);
+constexpr int32_t VLS_NV_EVENT_TOUCH = 4;
 constexpr int32_t VLS_NV_EVENT_MULTITOUCH = 5;
 constexpr int32_t VLS_NV_MULTITOUCH_UP = 1;
 constexpr int32_t VLS_NV_MULTITOUCH_DOWN = 2;
@@ -231,19 +232,33 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
     if (!g_pfnOriginalNVEventGetNextEvent)
         return 0;
     const int32_t received = g_pfnOriginalNVEventGetNextEvent(event, waitMSecs);
-    if (!received || !event || event->type != VLS_NV_EVENT_MULTITOUCH)
+    if (!received || !event)
+        return received;
+
+    // GTA commonly receives ordinary one-finger taps as NV_EVENT_TOUCH.
+    // NV_EVENT_MULTITOUCH is a separate packet type and must be filtered too.
+    const bool singleTouch = event->type == VLS_NV_EVENT_TOUCH;
+    const bool multiTouch = event->type == VLS_NV_EVENT_MULTITOUCH;
+    if (!singleTouch && !multiTouch)
         return received;
 
     int32_t action[2] = {
-        event->data.multi.action & 0xFF,
-        (event->data.multi.action >> 8) & 0xFF
+        singleTouch ? event->data.touch.action : (event->data.multi.action & 0xFF),
+        singleTouch ? VLS_NV_MULTITOUCH_UP : ((event->data.multi.action >> 8) & 0xFF)
     };
-    float x[2] = {event->data.multi.x1, event->data.multi.x2};
-    float y[2] = {event->data.multi.y1, event->data.multi.y2};
+    float x[2] = {
+        singleTouch ? event->data.touch.x : event->data.multi.x1,
+        singleTouch ? 0.0f : event->data.multi.x2
+    };
+    float y[2] = {
+        singleTouch ? event->data.touch.y : event->data.multi.y1,
+        singleTouch ? 0.0f : event->data.multi.y2
+    };
+    const int fingerCount = singleTouch ? 1 : 2;
     const int width = std::max(1, static_cast<int>(RsGlobal.maximumWidth));
     const int height = std::max(1, static_cast<int>(RsGlobal.maximumHeight));
 
-    for (int finger = 0; finger < 2; ++finger) {
+    for (int finger = 0; finger < fingerCount; ++finger) {
         int32_t routedAction = action[finger];
         if (routedAction == VLS_NV_MULTITOUCH_UP &&
             x[finger] == 0.0f && y[finger] == 0.0f) {
@@ -271,9 +286,7 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
         const bool consumed = touchType != 0 &&
             g_Coordinator.ProcessTouch(touchType, finger, x[finger], y[finger], width, height);
 
-        // Track the physical gesture separately from the sanitized event.
-        // Otherwise every captured MOVE would look like a fresh DOWN and lose
-        // capture as soon as the finger moved outside the ImGui window.
+        // Preserve the physical gesture state even after sanitizing the packet.
         const int32_t physicalAction = routedAction;
         const float physicalX = x[finger];
         const float physicalY = y[finger];
@@ -291,11 +304,17 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
         }
     }
 
-    event->data.multi.action = action[0] | (action[1] << 8);
-    event->data.multi.x1 = x[0];
-    event->data.multi.y1 = y[0];
-    event->data.multi.x2 = x[1];
-    event->data.multi.y2 = y[1];
+    if (singleTouch) {
+        event->data.touch.action = action[0];
+        event->data.touch.x = x[0];
+        event->data.touch.y = y[0];
+    } else {
+        event->data.multi.action = action[0] | (action[1] << 8);
+        event->data.multi.x1 = x[0];
+        event->data.multi.y1 = y[0];
+        event->data.multi.x2 = x[1];
+        event->data.multi.y2 = y[1];
+    }
     return received;
 }
 
