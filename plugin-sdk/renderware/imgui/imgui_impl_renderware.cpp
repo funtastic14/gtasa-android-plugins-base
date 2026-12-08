@@ -127,7 +127,9 @@ CVector2D Hooked_GetTouchPosition(int finger) {
         return CVector2D{0.0f, 0.0f};
 
     const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
-    if (ShouldFilterActiveTouch(finger))
+    if (finger >= 0 && finger < 2 && g_pfnOriginalIsTouchDown &&
+        g_pfnOriginalIsTouchDown(finger) &&
+        g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y))
         return CVector2D{-10000.0f, -10000.0f};
     return position;
 }
@@ -512,17 +514,17 @@ void InstallProviderHooks() {
         reinterpret_cast<void *>(&Hooked_IsDoubleTapped),
         reinterpret_cast<void **>(&g_pfnOriginalIsDoubleTapped)) && touchHooksOk;
 
-    if (touchHooksOk)
-        logger->Info("ImGui/RW: gameplay touch-query filters installed");
-    else
-        logger->Error("ImGui/RW: one or more gameplay touch-query filters failed");
-
     // Filter the coordinate getter instead of hooking Android's input dispatcher.
     // ImGui keeps the original pointer; gameplay receives an off-screen position only
     // for gestures that began inside an ImGui window.
     touchHooksOk = installTouchQuery("_ZN15CTouchInterface16GetTouchPositionEi",
         reinterpret_cast<void *>(&Hooked_GetTouchPosition),
         reinterpret_cast<void **>(&g_pfnOriginalGetTouchPosition)) && touchHooksOk;
+
+    if (touchHooksOk)
+        logger->Info("ImGui/RW: gameplay touch-query and coordinate filters installed");
+    else
+        logger->Error("ImGui/RW: one or more gameplay touch filters failed");
 
     // Hook render loop (2D pass and pause menu)
     Events::drawingEvent.after += RenderFrame;
