@@ -563,6 +563,12 @@ void SharedSetRects(void *state, ImGuiShared::Handle id, const ImGuiShared::Rect
     static_cast<ImGuiShared::Coordinator *>(state)->SetRects(id, rects, count);
 }
 
+bool SharedProcessTouch(void *state, int type, int finger, float x, float y, int width, int height) {
+    return static_cast<ImGuiShared::Coordinator *>(state)->ProcessTouch(
+        type, finger, x, y, width, height
+    );
+}
+
 // The first plugin to initialize publishes its coordinator through AML and installs the hooks; later plugins
 // join it, so the touched plugin's windows draw on top of the others. AML cannot unhook or unregister an
 // interface, so the provider plugin must stay loaded for the whole session.
@@ -573,7 +579,7 @@ const ImGuiShared::API *AcquireSharedAPI() {
         if (existing && existing->version == version && existing->bytes >= sizeof(API))
             return existing;
 
-        static API local{version, sizeof(API), &g_Coordinator, SharedAdd, SharedRemove, SharedSetRects};
+        static API local{version, sizeof(API), &g_Coordinator, SharedAdd, SharedRemove, SharedSetRects, SharedProcessTouch};
         if (existing)
             logger->Error("ImGui/RW: shared ImGui interface v%u is incompatible; windows will not share focus",
                           existing->version);
