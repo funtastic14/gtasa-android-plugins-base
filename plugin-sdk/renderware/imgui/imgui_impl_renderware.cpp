@@ -109,6 +109,27 @@ float g_LastTouchY = 0.0f;
 float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
 std::array<bool, 2> g_PolledTouchCaptured{};
+std::atomic<uint32_t> g_ImGuiButtonTraceCount{0};
+void TraceImGuiButtonState(const char *stage, const ImGuiIO &io) {
+    if (!g_TouchDown && !io.MouseDown[0] && !io.MouseClicked[0] && !io.MouseReleased[0])
+        return;
+    const uint32_t sequence = g_ImGuiButtonTraceCount.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (sequence > 160) return;
+    char line[224];
+    const int length = std::snprintf(line, sizeof(line),
+        "VLS_IMGUI_BUTTON_TRACE #%u stage=%s touchDown=%d finger=%d captured=%d/%d mouseDown=%d clicked=%d released=%d pos=%.1f,%.1f\\n",
+        sequence, stage, g_TouchDown ? 1 : 0, g_TouchFinger,
+        g_PolledTouchCaptured[0] ? 1 : 0, g_PolledTouchCaptured[1] ? 1 : 0,
+        io.MouseDown[0] ? 1 : 0, io.MouseClicked[0] ? 1 : 0, io.MouseReleased[0] ? 1 : 0,
+        io.MousePos.x, io.MousePos.y);
+    if (length > 0 && static_cast<size_t>(length) < sizeof(line))
+        VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(line, static_cast<size_t>(length)));
+    logger->Info("VLS_IMGUI_BUTTON_TRACE #%u stage=%s touchDown=%d finger=%d captured=%d/%d mouseDown=%d clicked=%d released=%d pos=%.1f,%.1f",
+        sequence, stage, g_TouchDown ? 1 : 0, g_TouchFinger,
+        g_PolledTouchCaptured[0] ? 1 : 0, g_PolledTouchCaptured[1] ? 1 : 0,
+        io.MouseDown[0] ? 1 : 0, io.MouseClicked[0] ? 1 : 0, io.MouseReleased[0] ? 1 : 0,
+        io.MousePos.x, io.MousePos.y);
+}
 // Temporary input trace: bounded so logcat remains readable during a short diagnostic session.
 CVector2D ToScreenTouchPosition(CVector2D position) {
     const int width = std::max(1, static_cast<int>(RsGlobal.maximumWidth));
@@ -617,6 +638,7 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
 
     // Feed ImGui from original CTouchInterface state before NewFrame().
     PollGameTouch(io, width, height);
+    TraceImGuiButtonState("PRE_NEWFRAME", io);
 
     if (count > 0) {
         for (uint32_t i = 0; i < count; ++i) {
@@ -664,6 +686,7 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
     ImGui::GetCurrentContext()->WindowsBorderHoverPadding = 28.0f * uiScale;
 
     ImGui::NewFrame();
+    TraceImGuiButtonState("POST_NEWFRAME", io);
 
     if (g_UserRenderCallback)
         g_UserRenderCallback();
