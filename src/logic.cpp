@@ -579,7 +579,7 @@ static void RenderEditor() {
         char launcherDiagnostic[384];
         const int launcherDiagnosticLength = std::snprintf(
             launcherDiagnostic, sizeof(launcherDiagnostic),
-            "VLS_LAUNCHER_TRACE frame=%u window=(%.1f,%.1f %.1fx%.1f) button=(%.1f,%.1f)-(%.1f,%.1f) mouse=(%.1f,%.1f) down=%d clicked=%d hovered=%d active=%d pressed=%d\\n",
+            "VLS_LAUNCHER_TRACE frame=%u window=(%.1f,%.1f %.1fx%.1f) button=(%.1f,%.1f)-(%.1f,%.1f) mouse=(%.1f,%.1f) down=%d clicked=%d hovered=%d active=%d pressed=%d\n",
             launcherTraceFrame, windowPos.x, windowPos.y, windowSize.x, windowSize.y,
             launcherMin.x, launcherMin.y, launcherMax.x, launcherMax.y,
             io.MousePos.x, io.MousePos.y, io.MouseDown[0] ? 1 : 0,
