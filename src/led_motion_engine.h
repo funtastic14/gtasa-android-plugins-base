@@ -1095,7 +1095,7 @@ inline float EvaluateMotionIntensity(
             // dims and disappears in sequence, with all streams gone at 54%.
             const float fadeStart = 0.48f + static_cast<float>(beam) * 0.012f;
             const float fadeDuration = 0.06f - static_cast<float>(beam) * 0.012f;
-            const float beamFade = phase < fadeStart ? 1.0f :
+            const float beamFade = (phase < fadeStart || phase >= 0.54f) ? 1.0f :
                 clamp01(1.0f - (phase - fadeStart) / fadeDuration);
             result = std::max(result, beamResult * beamFade);
         }
