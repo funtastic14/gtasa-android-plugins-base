@@ -1441,8 +1441,8 @@ static void RenderEditor() {
             "Chevron Fade Trail", "Chevron Delayed Cascade",
             "Chevron Teleport Burst", "Chevron Spiral Vortex",
             "Fireworks Burst", "Lightning Storm", "Spark Fountain",
-            "Prism Shatter", "Prism Facet Pulse", "Pixel Confetti",
-            "Pixel Confetti - Falling", "Aurora Flame Dance"
+            "Prism Shatter", "Pulse Rings", "Aurora Curtain",
+            "Plasma Arc", "Pixel Confetti"
         };
         static std::vector<const char*> visibleMotionNames;
         static std::vector<VLS::LedMotionPattern> visibleMotionPatterns;
