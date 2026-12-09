@@ -290,20 +290,17 @@ void DrawInterfaceTab(float scale) {
     }
     if (g_pUIOpacity && ImGui::IsItemDeactivatedAfterEdit() && cfg)
         cfg->Save();
-    // Keep the position controls immediately below opacity and compact enough
-    // to remain visible in the trainer's short mobile viewport.
+    // Stack every position control vertically so none can be clipped
+    // by the narrow mobile trainer window.
     ImGui::Separator();
     ImGui::TextUnformatted("Launcher position (moves both windows)");
-    const ImVec2 positionButtonSize(58.0f * scale, 38.0f * scale);
+    const ImVec2 positionButtonSize(-1.0f, 38.0f * scale);
     if (ImGui::Button("X -", positionButtonSize))
         NudgeInterfacePosition(-10.0f * scale, 0.0f, scale);
-    ImGui::SameLine();
     if (ImGui::Button("X +", positionButtonSize))
         NudgeInterfacePosition(10.0f * scale, 0.0f, scale);
-    ImGui::SameLine();
     if (ImGui::Button("Y -", positionButtonSize))
         NudgeInterfacePosition(0.0f, -10.0f * scale, scale);
-    ImGui::SameLine();
     if (ImGui::Button("Y +", positionButtonSize))
         NudgeInterfacePosition(0.0f, 10.0f * scale, scale);
     if (ImGui::Button("Reset position", ImVec2(-1, 34.0f * scale))) {
