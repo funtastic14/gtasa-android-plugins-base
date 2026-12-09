@@ -110,6 +110,17 @@ float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
 std::array<bool, 2> g_PolledTouchCaptured{};
 // Temporary input trace: bounded so logcat remains readable during a short diagnostic session.
+CVector2D ToScreenTouchPosition(CVector2D position) {
+    const int width = std::max(1, static_cast<int>(RsGlobal.maximumWidth));
+    const int height = std::max(1, static_cast<int>(RsGlobal.maximumHeight));
+    if (std::isfinite(position.x) && std::isfinite(position.y) &&
+        position.x >= 0.0f && position.x <= 1.0f &&
+        position.y >= 0.0f && position.y <= 1.0f) {
+        position.x *= static_cast<float>(width);
+        position.y *= static_cast<float>(height);
+    }
+    return position;
+}
 std::atomic<uint32_t> g_TouchTraceCount{0};
 void TraceTouch(const char *stage, int finger, int action, float x, float y, bool consumed) {
     const uint32_t sequence = g_TouchTraceCount.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -159,7 +170,7 @@ bool ShouldFilterActiveTouch(int finger) {
     if (finger < 0 || finger >= 2 || !g_pfnOriginalIsTouchDown ||
         !g_pfnOriginalGetTouchPosition || !g_pfnOriginalIsTouchDown(finger))
         return false;
-    const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
+    const CVector2D position = ToScreenTouchPosition(g_pfnOriginalGetTouchPosition(finger));
     const bool consumed = g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y);
     if (consumed) TraceTouch("TOUCH_QUERY", finger, 2, position.x, position.y, true);
     return consumed;
@@ -174,9 +185,10 @@ CVector2D Hooked_GetTouchPosition(int finger) {
         return CVector2D{0.0f, 0.0f};
 
     const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
+    const CVector2D screenPosition = ToScreenTouchPosition(position);
     if (finger >= 0 && finger < 2 && g_pfnOriginalIsTouchDown &&
         g_pfnOriginalIsTouchDown(finger) &&
-        g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y))
+        g_Coordinator.ShouldConsumeGameTouch(finger, true, screenPosition.x, screenPosition.y))
         return CVector2D{-10000.0f, -10000.0f};
     return position;
 }
@@ -382,13 +394,10 @@ void PollGameTouch(ImGuiIO &io, int width, int height) {
     for (int finger = 0; finger < 2; ++finger) {
         down[static_cast<size_t>(finger)] = g_pfnOriginalIsTouchDown(finger);
         if (down[static_cast<size_t>(finger)]) {
-            position[static_cast<size_t>(finger)] = g_pfnOriginalGetTouchPosition(finger);
+            position[static_cast<size_t>(finger)] =
+                ToScreenTouchPosition(g_pfnOriginalGetTouchPosition(finger));
             float &x = position[static_cast<size_t>(finger)].x;
             float &y = position[static_cast<size_t>(finger)].y;
-            if (x >= 0.0f && x <= 1.0f && y >= 0.0f && y <= 1.0f) {
-                x *= static_cast<float>(width);
-                y *= static_cast<float>(height);
-            }
             if (!std::isfinite(x) || !std::isfinite(y) || x < 0.0f || y < 0.0f ||
                 x >= static_cast<float>(width) || y >= static_cast<float>(height))
                 down[static_cast<size_t>(finger)] = false;
