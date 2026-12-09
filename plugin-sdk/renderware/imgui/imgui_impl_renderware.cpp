@@ -113,7 +113,14 @@ std::atomic<uint32_t> g_TouchTraceCount{0};
 void TraceTouch(const char *stage, int finger, int action, float x, float y, bool consumed) {
     const uint32_t sequence = g_TouchTraceCount.fetch_add(1, std::memory_order_relaxed) + 1;
     if (sequence > 400) return;
-    logger->Info("VLS_TOUCH_TRACE #%u %s finger=%d action=%d x=%.1f y=%.1f consumed=%d", sequence, stage, finger, action, x, y, consumed ? 1 : 0);
+    char line[256];
+    const int length = std::snprintf(line, sizeof(line),
+        "VLS_TOUCH_TRACE #%u %s finger=%d action=%d x=%.1f y=%.1f consumed=%d\\n",
+        sequence, stage, finger, action, x, y, consumed ? 1 : 0);
+    if (length > 0 && static_cast<size_t>(length) < sizeof(line))
+        VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(line, static_cast<size_t>(length)));
+    logger->Info("VLS_TOUCH_TRACE #%u %s finger=%d action=%d x=%.1f y=%.1f consumed=%d",
+                 sequence, stage, finger, action, x, y, consumed ? 1 : 0);
 }
 void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
@@ -253,8 +260,17 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
     if (!singleTouch && !multiTouch)
         return received;
 
+    // NV_EVENT_TOUCH uses Android MotionEvent action values (DOWN=0, UP=1,
+    // MOVE=2, CANCEL=3). NV_EVENT_MULTITOUCH uses the GTA queue's 1..4 values.
+    // Normalize both packet types to the coordinator's internal 1..4 actions.
+    const int32_t rawSingleAction = singleTouch ? event->data.touch.action : -1;
     int32_t action[2] = {
-        singleTouch ? event->data.touch.action : (event->data.multi.action & 0xFF),
+        singleTouch
+            ? (rawSingleAction == 0 ? VLS_NV_MULTITOUCH_DOWN :
+               rawSingleAction == 1 ? VLS_NV_MULTITOUCH_UP :
+               rawSingleAction == 2 ? VLS_NV_MULTITOUCH_MOVE :
+               rawSingleAction == 3 ? VLS_NV_MULTITOUCH_CANCEL : 0)
+            : (event->data.multi.action & 0xFF),
         singleTouch ? VLS_NV_MULTITOUCH_UP : ((event->data.multi.action >> 8) & 0xFF)
     };
     float x[2] = {
@@ -268,6 +284,7 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
     const int fingerCount = singleTouch ? 1 : 2;
     const int width = std::max(1, static_cast<int>(RsGlobal.maximumWidth));
     const int height = std::max(1, static_cast<int>(RsGlobal.maximumHeight));
+    bool consumedFinger[2] = {false, false};
 
     for (int finger = 0; finger < fingerCount; ++finger) {
         int32_t routedAction = action[finger];
@@ -277,16 +294,19 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
             y[finger] = g_NVLastY[static_cast<size_t>(finger)];
         }
 
-        // Record the original queue action before translating it. In particular,
-        // a raw action value of zero must remain visible even if this router does
-        // not recognize it as one of the custom NVEvent action constants.
-        TraceTouch("NVEVENT_RAW", finger, routedAction, x[finger], y[finger], false);
+        TraceTouch("NVEVENT_RAW", finger,
+                   singleTouch ? rawSingleAction : routedAction,
+                   x[finger], y[finger], false);
 
         int touchType = 0;
         if (routedAction == VLS_NV_MULTITOUCH_DOWN) {
             touchType = 2;
         } else if (routedAction == VLS_NV_MULTITOUCH_MOVE) {
-            if (g_NVLastAction[static_cast<size_t>(finger)] != VLS_NV_MULTITOUCH_DOWN &&
+            // A single-touch MOVE cannot establish ownership: only the physical
+            // DOWN edge may claim the gesture. Keep the legacy recovery behavior
+            // for the two-slot multitouch packet.
+            if (!singleTouch &&
+                g_NVLastAction[static_cast<size_t>(finger)] != VLS_NV_MULTITOUCH_DOWN &&
                 g_NVLastAction[static_cast<size_t>(finger)] != VLS_NV_MULTITOUCH_MOVE) {
                 routedAction = VLS_NV_MULTITOUCH_DOWN;
                 touchType = 2;
@@ -301,10 +321,10 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
 
         const bool consumed = touchType != 0 &&
             g_Coordinator.ProcessTouch(touchType, finger, x[finger], y[finger], width, height);
+        consumedFinger[finger] = consumed;
         if (touchType != 0)
             TraceTouch("NVEVENT", finger, touchType, x[finger], y[finger], consumed);
 
-        // Preserve the physical gesture state even after sanitizing the packet.
         const int32_t physicalAction = routedAction;
         const float physicalX = x[finger];
         const float physicalY = y[finger];
@@ -323,9 +343,14 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
     }
 
     if (singleTouch) {
-        event->data.touch.action = action[0];
-        event->data.touch.x = x[0];
-        event->data.touch.y = y[0];
+        // Preserve the game's original Android action unchanged for gameplay
+        // touches. A captured touch is rewritten to Android ACTION_UP (1) so
+        // the game never receives its DOWN/MOVE sequence.
+        if (consumedFinger[0]) {
+            event->data.touch.action = 1;
+            event->data.touch.x = 0.0f;
+            event->data.touch.y = 0.0f;
+        }
     } else {
         event->data.multi.action = action[0] | (action[1] << 8);
         event->data.multi.x1 = x[0];
