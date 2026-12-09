@@ -39,6 +39,10 @@ bool SaveDiagnosticText(
     const std::string& fileName,
     const std::string& text
 );
+bool AppendDiagnosticText(
+    const std::string& fileName,
+    const std::string& text
+);
 
 }
 }
