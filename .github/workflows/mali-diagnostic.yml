@@ -104,3 +104,12 @@ jobs:
           path: VLS-MALI-NO-AND-TOUCH-TEST.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload diagnostic files separately
+        uses: actions/upload-artifact@v4
+        with:
+          name: VLS-MALI-DIAGNOSTIC-FILES
+          path: diagnostic-output/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 14
