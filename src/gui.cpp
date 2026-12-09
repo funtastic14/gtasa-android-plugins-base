@@ -126,6 +126,7 @@ void DrawLauncher(float scale) {
     if (ImGui::Begin("##Launcher", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
                          ImGuiWindowFlags_NoSavedSettings)) {
+        const ImVec2 pMin = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("##LauncherDrag", size);
         const ImVec2 mouse = ImGui::GetIO().MousePos;
 
@@ -148,7 +149,6 @@ void DrawLauncher(float scale) {
             }
         }
 
-        const ImVec2 pMin = ImGui::GetCursorScreenPos();
         const ImVec2 pMax(pMin.x + size.x, pMin.y + size.y);
         if (hasImage) {
             const auto id = static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(g_pButtonTexture->raster));
