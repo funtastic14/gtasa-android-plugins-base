@@ -221,7 +221,9 @@ enum class LedMotionPattern : uint8_t {
     DotSpiral, TwinDotVortex, DoubleCoreDotVortex,
     // Paired and quad streams with visible dotted tails.
     TwinStreamSerpentine, QuadStreamSerpentine,
-    TwinStreamCurvedPull, QuadStreamCurvedPull
+    TwinStreamCurvedPull, QuadStreamCurvedPull,
+    // Distinct gravitational absorption effect, not a spiral or vortex.
+    BlackHole
 };
 
 
