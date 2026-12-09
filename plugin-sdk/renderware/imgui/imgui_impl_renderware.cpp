@@ -106,6 +106,13 @@ float g_LastTouchY = 0.0f;
 float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
 std::array<bool, 2> g_RawTouchWasDown{};
+// Temporary input trace: bounded so logcat remains readable during a short diagnostic session.
+uint32_t g_TouchTraceCount = 0;
+void TraceTouch(const char *stage, int finger, int action, float x, float y, bool consumed) {
+    if (g_TouchTraceCount >= 400) return;
+    ++g_TouchTraceCount;
+    logger->Info("VLS_TOUCH_TRACE #%u %s finger=%d action=%d x=%.1f y=%.1f consumed=%d", g_TouchTraceCount, stage, finger, action, x, y, consumed ? 1 : 0);
+}
 void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
     io.AddMousePosEvent(x, y);
@@ -142,7 +149,9 @@ bool ShouldFilterActiveTouch(int finger) {
         !g_pfnOriginalGetTouchPosition || !g_pfnOriginalIsTouchDown(finger))
         return false;
     const CVector2D position = g_pfnOriginalGetTouchPosition(finger);
-    return g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y);
+    const bool consumed = g_Coordinator.ShouldConsumeGameTouch(finger, true, position.x, position.y);
+    if (consumed) TraceTouch("TOUCH_QUERY", finger, 2, position.x, position.y, true);
+    return consumed;
 }
 
 bool ShouldFilterReleasedTouch(int finger) {
@@ -285,6 +294,8 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
 
         const bool consumed = touchType != 0 &&
             g_Coordinator.ProcessTouch(touchType, finger, x[finger], y[finger], width, height);
+        if (touchType != 0)
+            TraceTouch("NVEVENT", finger, touchType, x[finger], y[finger], consumed);
 
         // Preserve the physical gesture state even after sanitizing the packet.
         const int32_t physicalAction = routedAction;
@@ -516,6 +527,11 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
             rects.push_back({win->Pos.x, win->Pos.y, win->Pos.x + win->Size.x, win->Pos.y + win->Size.y});
     }
     g_pSharedAPI->setRects(g_pSharedAPI->state, g_hClient, rects.data(), static_cast<uint32_t>(rects.size()));
+    static uint32_t lastRectCount = 0xFFFFFFFF;
+    if (lastRectCount != rects.size()) {
+        logger->Info("VLS_TOUCH_TRACE RECTANGLES count=%u screen=%dx%d", static_cast<unsigned>(rects.size()), width, height);
+        lastRectCount = static_cast<uint32_t>(rects.size());
+    }
 
     ImGui::Render();
     ImGui_ImplRenderWare_RenderDrawData(ImGui::GetDrawData());
