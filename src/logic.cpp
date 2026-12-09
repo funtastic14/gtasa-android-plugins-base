@@ -1442,7 +1442,8 @@ static void RenderEditor() {
             "Chevron Teleport Burst", "Chevron Spiral Vortex",
             "LED Dot Spiral", "Twin Dot Vortex", "Double-Core Dot Vortex",
             "Twin Stream - Serpentine", "Quad Stream - Serpentine",
-            "Twin Stream - Curved Pull", "Quad Stream - Curved Pull"
+            "Twin Stream - Curved Pull", "Quad Stream - Curved Pull",
+            "Black Hole - Gravitational Absorption"
         };
         static std::vector<const char*> visibleMotionNames;
         static std::vector<VLS::LedMotionPattern> visibleMotionPatterns;
