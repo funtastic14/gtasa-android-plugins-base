@@ -290,22 +290,23 @@ void DrawInterfaceTab(float scale) {
     }
     if (g_pUIOpacity && ImGui::IsItemDeactivatedAfterEdit() && cfg)
         cfg->Save();
-    ImGui::TextWrapped("Applies to both the launcher and this window.");
+    // Keep the position controls immediately below opacity and compact enough
+    // to remain visible in the trainer's short mobile viewport.
     ImGui::Separator();
-    ImGui::TextUnformatted("Manual position (moves both windows)");
-    ImGui::TextUnformatted("X position");
-    if (ImGui::Button("X -")) NudgeInterfacePosition(-10.0f * scale, 0.0f, scale);
+    ImGui::TextUnformatted("Launcher position (moves both windows)");
+    const ImVec2 positionButtonSize(58.0f * scale, 38.0f * scale);
+    if (ImGui::Button("X -", positionButtonSize))
+        NudgeInterfacePosition(-10.0f * scale, 0.0f, scale);
     ImGui::SameLine();
-    if (ImGui::Button("X +")) NudgeInterfacePosition(10.0f * scale, 0.0f, scale);
+    if (ImGui::Button("X +", positionButtonSize))
+        NudgeInterfacePosition(10.0f * scale, 0.0f, scale);
     ImGui::SameLine();
-    ImGui::Text("Offset: %+.0f px", g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f);
-    ImGui::TextUnformatted("Y position");
-    if (ImGui::Button("Y -")) NudgeInterfacePosition(0.0f, -10.0f * scale, scale);
+    if (ImGui::Button("Y -", positionButtonSize))
+        NudgeInterfacePosition(0.0f, -10.0f * scale, scale);
     ImGui::SameLine();
-    if (ImGui::Button("Y +")) NudgeInterfacePosition(0.0f, 10.0f * scale, scale);
-    ImGui::SameLine();
-    ImGui::Text("Offset: %+.0f px", g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() - 150.0f : 0.0f);
-    if (ImGui::Button("Reset position", ImVec2(-1, 36.0f * scale))) {
+    if (ImGui::Button("Y +", positionButtonSize))
+        NudgeInterfacePosition(0.0f, 10.0f * scale, scale);
+    if (ImGui::Button("Reset position", ImVec2(-1, 34.0f * scale))) {
         if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(0.0f);
         if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(150.0f);
         if (g_pTrainerPosX) g_pTrainerPosX->SetFloat(-1.0f);
