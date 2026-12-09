@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <cerrno>
+#include <mutex>
 
 extern IAML* aml;
 
@@ -622,6 +623,8 @@ bool AppendDiagnosticText(
     const std::string& fileName,
     const std::string& text
 ) {
+    static std::mutex appendMutex;
+    const std::lock_guard<std::mutex> lock(appendMutex);
     if (!g_initialized || aml == nullptr || text.empty() || text.size() > MAX_DIAGNOSTIC_SIZE)
         return false;
 
