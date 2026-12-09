@@ -115,7 +115,7 @@ void TraceTouch(const char *stage, int finger, int action, float x, float y, boo
     if (sequence > 400) return;
     char line[256];
     const int length = std::snprintf(line, sizeof(line),
-        "VLS_TOUCH_TRACE #%u %s finger=%d action=%d x=%.1f y=%.1f consumed=%d\\n",
+        "VLS_TOUCH_TRACE #%u %s finger=%d action=%d x=%.1f y=%.1f consumed=%d\n",
         sequence, stage, finger, action, x, y, consumed ? 1 : 0);
     if (length > 0 && static_cast<size_t>(length) < sizeof(line))
         VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(line, static_cast<size_t>(length)));
@@ -567,7 +567,7 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
     if (lastRectCount != rects.size() || rectTraceFrame % 120 == 0) {
         char summary[160];
         const int summaryLength = std::snprintf(summary, sizeof(summary),
-            "VLS_TOUCH_TRACE RECTANGLES count=%u screen=%dx%d\\n",
+            "VLS_TOUCH_TRACE RECTANGLES count=%u screen=%dx%d\n",
             static_cast<unsigned>(rects.size()), width, height);
         if (summaryLength > 0 && static_cast<size_t>(summaryLength) < sizeof(summary))
             VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(summary, static_cast<size_t>(summaryLength)));
@@ -577,7 +577,7 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
             const auto &r = rects[i];
             char rectLine[192];
             const int rectLength = std::snprintf(rectLine, sizeof(rectLine),
-                "VLS_TOUCH_TRACE RECT index=%u left=%.1f top=%.1f right=%.1f bottom=%.1f\\n",
+                "VLS_TOUCH_TRACE RECT index=%u left=%.1f top=%.1f right=%.1f bottom=%.1f\n",
                 static_cast<unsigned>(i), r.left, r.top, r.right, r.bottom);
             if (rectLength > 0 && static_cast<size_t>(rectLength) < sizeof(rectLine))
                 VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(rectLine, static_cast<size_t>(rectLength)));
@@ -821,7 +821,7 @@ bool ImGui_ImplRenderWare_Init(ImGui_RenderCallback renderCallback) {
         return true;
 
     VLS::ProfileStorage::AppendDiagnosticText(
-        "touch_runtime.log", "\\n=== VLS runtime touch diagnostic session ===\\n");
+        "touch_runtime.log", "\n=== VLS runtime touch diagnostic session ===\n");
     logger->Info("ImGui/RW: initializing...");
 
     IMGUI_CHECKVERSION();
