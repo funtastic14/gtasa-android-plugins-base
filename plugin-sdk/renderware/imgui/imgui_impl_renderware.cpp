@@ -257,6 +257,70 @@ bool Hooked_IsSwipedUp(int widget, int finger) {
 }
 
 
+
+using LookBoolFn = bool (*)(void *);
+using LookVectorBoolFn = bool (*)(void *, CVector2D *);
+using LookVoidFn = void (*)(void *);
+LookBoolFn g_pfnLookIsHeldDown = nullptr;
+LookVectorBoolFn g_pfnLookIsPinchZooming = nullptr;
+LookBoolFn g_pfnLookIsSwipedLeft = nullptr;
+LookBoolFn g_pfnLookIsSwipedRight = nullptr;
+LookVectorBoolFn g_pfnLookIsTouched = nullptr;
+LookVoidFn g_pfnLookOnInitialTouch = nullptr;
+LookVoidFn g_pfnLookOnReleasedTouch = nullptr;
+LookVoidFn g_pfnLookUpdate = nullptr;
+std::atomic<uint32_t> g_LookTraceCount{0};
+
+bool IsCapturedLookWidget(void *self) {
+    if (!self) return false;
+    const int finger = static_cast<CWidget *>(self)->m_nTouchIndex;
+    if (finger < 0 || finger >= 2) return false;
+    const bool captured = ShouldFilterActiveTouch(finger) || ShouldFilterReleasedTouch(finger);
+    const uint32_t n = g_LookTraceCount.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (captured && n <= 160) {
+        char line[192];
+        const int len = std::snprintf(line, sizeof(line),
+            "VLS_CAMERA_LOOK_CAPTURE finger=%d touchIndex=%d captured=1\\n", finger, finger);
+        if (len > 0 && static_cast<size_t>(len) < sizeof(line))
+            VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(line, static_cast<size_t>(len)));
+        logger->Info("VLS_CAMERA_LOOK_CAPTURE finger=%d captured=1", finger);
+    }
+    return captured;
+}
+
+bool Hooked_LookIsHeldDown(void *self) {
+    if (IsCapturedLookWidget(self) || !g_pfnLookIsHeldDown) return false;
+    return g_pfnLookIsHeldDown(self);
+}
+bool Hooked_LookIsPinchZooming(void *self, CVector2D *value) {
+    if (IsCapturedLookWidget(self) || !g_pfnLookIsPinchZooming) return false;
+    return g_pfnLookIsPinchZooming(self, value);
+}
+bool Hooked_LookIsSwipedLeft(void *self) {
+    if (IsCapturedLookWidget(self) || !g_pfnLookIsSwipedLeft) return false;
+    return g_pfnLookIsSwipedLeft(self);
+}
+bool Hooked_LookIsSwipedRight(void *self) {
+    if (IsCapturedLookWidget(self) || !g_pfnLookIsSwipedRight) return false;
+    return g_pfnLookIsSwipedRight(self);
+}
+bool Hooked_LookIsTouched(void *self, CVector2D *value) {
+    if (IsCapturedLookWidget(self) || !g_pfnLookIsTouched) return false;
+    return g_pfnLookIsTouched(self, value);
+}
+void Hooked_LookOnInitialTouch(void *self) {
+    if (IsCapturedLookWidget(self) || !g_pfnLookOnInitialTouch) return;
+    g_pfnLookOnInitialTouch(self);
+}
+void Hooked_LookOnReleasedTouch(void *self) {
+    if (IsCapturedLookWidget(self) || !g_pfnLookOnReleasedTouch) return;
+    g_pfnLookOnReleasedTouch(self);
+}
+void Hooked_LookUpdate(void *self) {
+    if (IsCapturedLookWidget(self) || !g_pfnLookUpdate) return;
+    g_pfnLookUpdate(self);
+}
+
 // Intercept the NVIDIA event queue, not AND_TouchEvent. The latter is also
 // patched by other game components on some devices and caused hook-chain
 // recursion on Mali even when ProcessTouch was bypassed.
@@ -735,6 +799,48 @@ void InstallProviderHooks() {
     touchHooksOk = installTouchQuery("_ZN15CTouchInterface14IsDoubleTappedENS_9WidgetIDsEbi",
         reinterpret_cast<void *>(&Hooked_IsDoubleTapped),
         reinterpret_cast<void **>(&g_pfnOriginalIsDoubleTapped)) && touchHooksOk;
+
+
+    // CWidgetRegionLook is GTA's dedicated camera-look region. Its virtual
+    // methods maintain their own touch state, bypassing CTouchInterface query
+    // hooks. Filter only the finger latched by ImGui; other fingers remain native.
+    auto installLookHook = [&](const char *symbol, void *hook, void **original) {
+        void *target = reinterpret_cast<void *>(aml->GetSym(GetMainLibrary(), symbol));
+        if (!target) {
+            logger->Error("ImGui/RW: camera-look hook target missing: %s", symbol);
+            return false;
+        }
+        aml->Hook(target, hook, original);
+        const bool ok = *original != nullptr;
+        logger->Info("ImGui/RW: camera-look hook %s %s", symbol, ok ? "installed" : "FAILED");
+        return ok;
+    };
+    bool lookHooksOk = true;
+    lookHooksOk = installLookHook("_ZN17CWidgetRegionLook10IsHeldDownEv",
+        reinterpret_cast<void *>(&Hooked_LookIsHeldDown),
+        reinterpret_cast<void **>(&g_pfnLookIsHeldDown)) && lookHooksOk;
+    lookHooksOk = installLookHook("_ZN17CWidgetRegionLook14IsPinchZoomingEP9CVector2D",
+        reinterpret_cast<void *>(&Hooked_LookIsPinchZooming),
+        reinterpret_cast<void **>(&g_pfnLookIsPinchZooming)) && lookHooksOk;
+    lookHooksOk = installLookHook("_ZN17CWidgetRegionLook12IsSwipedLeftEv",
+        reinterpret_cast<void *>(&Hooked_LookIsSwipedLeft),
+        reinterpret_cast<void **>(&g_pfnLookIsSwipedLeft)) && lookHooksOk;
+    lookHooksOk = installLookHook("_ZN17CWidgetRegionLook13IsSwipedRightEv",
+        reinterpret_cast<void *>(&Hooked_LookIsSwipedRight),
+        reinterpret_cast<void **>(&g_pfnLookIsSwipedRight)) && lookHooksOk;
+    lookHooksOk = installLookHook("_ZN17CWidgetRegionLook9IsTouchedEP9CVector2D",
+        reinterpret_cast<void *>(&Hooked_LookIsTouched),
+        reinterpret_cast<void **>(&g_pfnLookIsTouched)) && lookHooksOk;
+    lookHooksOk = installLookHook("_ZN17CWidgetRegionLook14OnInitialTouchEv",
+        reinterpret_cast<void *>(&Hooked_LookOnInitialTouch),
+        reinterpret_cast<void **>(&g_pfnLookOnInitialTouch)) && lookHooksOk;
+    lookHooksOk = installLookHook("_ZN17CWidgetRegionLook15OnReleasedTouchEv",
+        reinterpret_cast<void *>(&Hooked_LookOnReleasedTouch),
+        reinterpret_cast<void **>(&g_pfnLookOnReleasedTouch)) && lookHooksOk;
+    lookHooksOk = installLookHook("_ZN17CWidgetRegionLook6UpdateEv",
+        reinterpret_cast<void *>(&Hooked_LookUpdate),
+        reinterpret_cast<void **>(&g_pfnLookUpdate)) && lookHooksOk;
+    logger->Info("ImGui/RW: camera-look region isolation %s", lookHooksOk ? "installed" : "incomplete");
 
     // Do not parse NVEvent packets: the locally inferred NVEvent layout/action
     // fields are not valid on the tested Mali build. ImGui input is polled from
