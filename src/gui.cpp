@@ -22,6 +22,7 @@ ConfigEntry *g_pTrainerWidth = nullptr;
 ConfigEntry *g_pTrainerHeight = nullptr;
 ConfigEntry *g_pTrainerPosX = nullptr;
 ConfigEntry *g_pTrainerPosY = nullptr;
+ConfigEntry *g_pUIOpacity = nullptr;
 bool g_bTrainerSizeInitialized = false;
 bool g_bTrainerPositionInitialized = false;
 int g_nHour = 12;
@@ -102,6 +103,7 @@ void EnsureLauncherConfig() {
     if (!g_pLauncherOffsetY) g_pLauncherOffsetY = cfg->Bind("LauncherOffsetY", 150.0f, "Launcher");
     if (!g_pTrainerWidth) g_pTrainerWidth = cfg->Bind("TrainerWindowWidth", 460.0f, "Launcher");
     if (!g_pTrainerHeight) g_pTrainerHeight = cfg->Bind("TrainerWindowHeight", 340.0f, "Launcher");
+    if (!g_pUIOpacity) g_pUIOpacity = cfg->Bind("UIOpacity", 0.85f, "Launcher");
     if (!g_pTrainerPosX) g_pTrainerPosX = cfg->Bind("TrainerWindowPosX", -1.0f, "Launcher");
     if (!g_pTrainerPosY) g_pTrainerPosY = cfg->Bind("TrainerWindowPosY", -1.0f, "Launcher");
 }
@@ -145,7 +147,8 @@ void DrawLauncher(float scale) {
     // Reapplying it every frame cancels interactive movement.
     ImGui::SetNextWindowPos(ImVec2(anchor.x + offsetX, anchor.y + offsetY), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.5f);
+    const float uiOpacity = std::clamp(g_pUIOpacity ? g_pUIOpacity->GetFloat() : 0.85f, 0.25f, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, uiOpacity);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 
     static bool moved = false;
@@ -213,18 +216,6 @@ void DrawLauncher(float scale) {
                                                 IM_COL32(255, 255, 255, 255), "MENU");
         }
 
-        if (pointerDown && ImGui::IsMouseReleased(0)) {
-            if (moved) {
-                const ImVec2 finalPos = ImGui::GetWindowPos();
-                if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(finalPos.x - anchor.x);
-                if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(finalPos.y - anchor.y);
-                if (cfg) cfg->Save();
-            } else {
-                g_bMenuOpen = !g_bMenuOpen;
-            }
-            pointerDown = false;
-            moved = false;
-        }
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
@@ -301,6 +292,18 @@ void DrawMusicTab(float scale) {
         music.SetLooping(g_bMusicLoop);
 }
 
+void DrawInterfaceTab(float scale) {
+    EnsureLauncherConfig();
+    float opacityPercent = (g_pUIOpacity ? g_pUIOpacity->GetFloat() : 0.85f) * 100.0f;
+    if (ImGui::SliderFloat("UI opacity", &opacityPercent, 25.0f, 100.0f, "%.0f%%")) {
+        if (g_pUIOpacity)
+            g_pUIOpacity->SetFloat(std::clamp(opacityPercent / 100.0f, 0.25f, 1.0f));
+    }
+    if (g_pUIOpacity && ImGui::IsItemDeactivatedAfterEdit() && cfg)
+        cfg->Save();
+    ImGui::TextWrapped("Applies to both the launcher and this window.");
+}
+
 void DrawTrainerUI(float scale) {
     EnsureLauncherConfig();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -324,6 +327,8 @@ void DrawTrainerUI(float scale) {
 
     const ImVec2 trainerPosition = EnsureTrainerPosition(display, scale);
     ImGui::SetNextWindowPos(trainerPosition, ImGuiCond_Always);
+    const float uiOpacity = std::clamp(g_pUIOpacity ? g_pUIOpacity->GetFloat() : 0.85f, 0.25f, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, uiOpacity);
 
     if (ImGui::Begin("Simple Trainer###TrainerWindow", &g_bMenuOpen,
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
@@ -336,7 +341,7 @@ void DrawTrainerUI(float scale) {
         if (ImGui::BeginTabBar("TrainerTabs")) {
             const struct { const char *label; void (*draw)(float); } tabs[] = {
                 {"Time", DrawTimeTab}, {"Weather", DrawWeatherTab},
-                {"Teleport", DrawTeleportTab}, {"Music", DrawMusicTab}};
+                {"Teleport", DrawTeleportTab}, {"Music", DrawMusicTab}, {"Interface", DrawInterfaceTab}};
             for (const auto &tab : tabs) {
                 if (ImGui::BeginTabItem(tab.label)) {
                     tab.draw(scale);
@@ -397,6 +402,7 @@ void DrawTrainerUI(float scale) {
         }
     }
     ImGui::End();
+    ImGui::PopStyleVar();
 }
 } // namespace
 
