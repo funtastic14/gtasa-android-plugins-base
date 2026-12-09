@@ -4,6 +4,7 @@
 #include <mod/amlmod.h>
 #include <mod/interface.h>
 #include <mod/logger.h>
+#include <src/profile_storage.h>
 #include <plugin-sdk/game_sa/Events.h>
 #include <plugin-sdk/game_sa/base/Timer.h>
 #include <plugin-sdk/game_sa/engine/RsGlobal.h>
