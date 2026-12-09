@@ -1161,13 +1161,24 @@ inline float EvaluateMotionIntensity(
             const float travel = fract(phase * 0.82f + stagger);
             if (travel >= 0.985f) continue;
             const float remaining = 1.0f - travel;
-            const float orbitRadius = 0.70f * std::pow(remaining, 1.38f);
             const float originAngle = stagger * TWO_PI;
+            const float originCos = std::cos(originAngle);
+            const float originSin = std::sin(originAngle);
+            const float edgeRadiusX = 0.5f * aspectScaleX /
+                std::max(0.0001f, std::fabs(originCos));
+            const float edgeRadiusY = 0.5f * aspectScaleY /
+                std::max(0.0001f, std::fabs(originSin));
+            const float edgeRadius = std::min(edgeRadiusX, edgeRadiusY) * radialNormalization;
+            // Exponent below one makes inward radial velocity increase near
+            // the horizon instead of easing to a stop before absorption.
+            const float orbitRadius = edgeRadius * std::pow(remaining, 0.72f);
             const float orbitAngle = originAngle +
                 ((particle & 1) ? -1.0f : 1.0f) *
                 (0.72f * travel + 0.22f * std::sin(3.14159265f * travel));
-            const float px = 0.5f + orbitRadius * std::cos(orbitAngle) / aspectScaleX;
-            const float py = 0.5f + orbitRadius * std::sin(orbitAngle) / aspectScaleY;
+            const float px = 0.5f + orbitRadius * std::cos(orbitAngle) /
+                (aspectScaleX * radialNormalization);
+            const float py = 0.5f + orbitRadius * std::sin(orbitAngle) /
+                (aspectScaleY * radialNormalization);
             const float ddx = (x - px) * static_cast<float>(std::max<uint16_t>(1u, columns));
             const float ddy = (y - py) * static_cast<float>(std::max<uint16_t>(1u, rows));
             const float distance = std::sqrt(ddx * ddx + ddy * ddy);
