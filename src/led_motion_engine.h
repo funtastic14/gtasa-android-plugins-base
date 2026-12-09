@@ -1102,7 +1102,7 @@ inline float EvaluateMotionIntensity(
         const float angularWidth = 0.36f + 0.10f / (radius + 0.16f);
         const float angularDot = clamp01(1.0f - std::fabs(angularDelta) / angularWidth);
         const float radialSlot = fract(radius * 5.0f - phase * 2.4f);
-        const float radialDot = clamp01(1.0f - std::fabs(radialSlot - 0.5f) / 0.30f);
+        const float radialDot = clamp01(1.0f - std::fabs(radialSlot - 0.5f) / 0.38f);
         const float bead = angularDot * radialDot;
         return 0.015f + 0.985f * bead * bead;
     }
@@ -1111,13 +1111,13 @@ inline float EvaluateMotionIntensity(
         const float angle = std::atan2(dy, dx);
         const float radialSlotA = fract(radius * 4.5f - phase * 2.0f);
         const float radialSlotB = fract(radius * 7.0f + phase * 2.0f + 0.5f);
-        const float radialDotA = clamp01(1.0f - std::fabs(radialSlotA - 0.5f) / 0.32f);
-        const float radialDotB = clamp01(1.0f - std::fabs(radialSlotB - 0.5f) / 0.32f);
+        const float radialDotA = clamp01(1.0f - std::fabs(radialSlotA - 0.5f) / 0.40f);
+        const float radialDotB = clamp01(1.0f - std::fabs(radialSlotB - 0.5f) / 0.40f);
         float deltaA = angle - (radius * 10.5f - wavePhase);
         float deltaB = angle - (-radius * 13.0f + wavePhase + 3.14159265f);
         deltaA = std::atan2(std::sin(deltaA), std::cos(deltaA));
         deltaB = std::atan2(std::sin(deltaB), std::cos(deltaB));
-        const float width = 0.30f + 0.08f / (radius + 0.12f);
+        const float width = 0.36f + 0.09f / (radius + 0.16f);
         const float beadA = clamp01(1.0f - std::fabs(deltaA) / width) * radialDotA;
         const float beadB = clamp01(1.0f - std::fabs(deltaB) / width) * radialDotB;
         const float beads = std::max(beadA, beadB);
@@ -1136,9 +1136,9 @@ inline float EvaluateMotionIntensity(
             float deltaB = coreAngle - (coreRadius * 10.5f - corePhase + 3.14159265f);
             deltaA = std::atan2(std::sin(deltaA), std::cos(deltaA));
             deltaB = std::atan2(std::sin(deltaB), std::cos(deltaB));
-            const float width = 0.32f + 0.09f / (coreRadius + 0.14f);
+            const float width = 0.38f + 0.10f / (coreRadius + 0.16f);
             const float slot = fract(coreRadius * 4.5f - phase * 1.8f * direction);
-            const float radialDot = clamp01(1.0f - std::fabs(slot - 0.5f) / 0.33f);
+            const float radialDot = clamp01(1.0f - std::fabs(slot - 0.5f) / 0.40f);
             const float armA = clamp01(1.0f - std::fabs(deltaA) / width);
             const float armB = clamp01(1.0f - std::fabs(deltaB) / width);
             return std::max(armA, armB) * radialDot;
