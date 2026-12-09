@@ -565,6 +565,12 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
     static uint32_t rectTraceFrame = 0;
     ++rectTraceFrame;
     if (lastRectCount != rects.size() || rectTraceFrame % 120 == 0) {
+        char summary[160];
+        const int summaryLength = std::snprintf(summary, sizeof(summary),
+            "VLS_TOUCH_TRACE RECTANGLES count=%u screen=%dx%d\\n",
+            static_cast<unsigned>(rects.size()), width, height);
+        if (summaryLength > 0 && static_cast<size_t>(summaryLength) < sizeof(summary))
+            VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(summary, static_cast<size_t>(summaryLength)));
         logger->Info("VLS_TOUCH_TRACE RECTANGLES count=%u screen=%dx%d",
                      static_cast<unsigned>(rects.size()), width, height);
         for (size_t i = 0; i < rects.size(); ++i) {
