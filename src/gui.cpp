@@ -246,7 +246,9 @@ void DrawMusicTab(float scale) {
 void NudgeInterfacePosition(float dx, float dy, float scale) {
     EnsureLauncherConfig();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    const ImVec2 launcherSize(84.0f * scale, 84.0f * scale);
+    const bool hasImage = g_pButtonTexture && g_pButtonTexture->raster;
+    const ImVec2 launcherSize = hasImage ? ImVec2(84.0f * scale, 84.0f * scale)
+                                         : ImVec2(120.0f * scale, 58.0f * scale);
     const ImVec2 anchor((display.x - launcherSize.x) * 0.72f,
                         (display.y - launcherSize.y) * 0.52f);
     const float oldOffsetX = g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f;
