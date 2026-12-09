@@ -91,15 +91,16 @@ jobs:
             readelf -h -S -s "$bin" > "diagnostic-output/$name.readelf.txt"
             nm -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
           done
-          tar -czf VLS-MALI-POLLED-TOUCH-1103-symbols.tar.gz diagnostic-output
-          zip -r VLS-MALI-NO-AND-TOUCH-TEST.zip libs/armeabi-v7a/libVehicleLEDSystem.so libs/arm64-v8a/libVehicleLEDSystem.so
+          # Install package only: keep ABI directories, omit debug symbols/maps/objects.
+          mkdir -p package/libs/armeabi-v7a package/libs/arm64-v8a
+          cp libs/armeabi-v7a/libVehicleLEDSystem.so package/libs/armeabi-v7a/
+          cp libs/arm64-v8a/libVehicleLEDSystem.so package/libs/arm64-v8a/
+          (cd package && zip -qr ../VLS-MALI-NO-AND-TOUCH-TEST.zip libs)
 
       - name: Upload diagnostic artifact
         uses: actions/upload-artifact@v4
         with:
           name: VLS-MALI-NO-AND-TOUCH-TEST
-          path: |
-            VLS-MALI-NO-AND-TOUCH-TEST.zip
-            VLS-MALI-POLLED-TOUCH-1103-symbols.tar.gz
+          path: VLS-MALI-NO-AND-TOUCH-TEST.zip
           if-no-files-found: error
           retention-days: 14
