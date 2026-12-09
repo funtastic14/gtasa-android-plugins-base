@@ -110,25 +110,61 @@ float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
 std::array<bool, 2> g_PolledTouchCaptured{};
 std::atomic<uint32_t> g_ImGuiButtonTraceCount{0};
+std::atomic<uint32_t> g_ImGuiQueueTraceCount{0};
+std::atomic<uint32_t> g_ImGuiPollTraceCount{0};
 void TraceImGuiButtonState(const char *stage, const ImGuiIO &io) {
-    if (!g_TouchDown && !io.MouseDown[0] && !io.MouseClicked[0] && !io.MouseReleased[0])
+    ImGuiContext *ctx = ImGui::GetCurrentContext();
+    const int queued = ctx ? ctx->InputEventsQueue.Size : -1;
+    if (!g_TouchDown && !io.MouseDown[0] && !io.MouseClicked[0] &&
+        !io.MouseReleased[0] && queued <= 0)
         return;
     const uint32_t sequence = g_ImGuiButtonTraceCount.fetch_add(1, std::memory_order_relaxed) + 1;
-    if (sequence > 160) return;
-    char line[224];
+    if (sequence > 240) return;
+    char line[320];
     const int length = std::snprintf(line, sizeof(line),
-        "VLS_IMGUI_BUTTON_TRACE #%u stage=%s touchDown=%d finger=%d captured=%d/%d mouseDown=%d clicked=%d released=%d pos=%.1f,%.1f\\n",
+        "VLS_IMGUI_PIPE_TRACE #%u stage=%s touchDown=%d finger=%d captured=%d/%d mouseDown=%d clicked=%d released=%d queued=%d trickle=%d pos=%.1f,%.1f\\n",
         sequence, stage, g_TouchDown ? 1 : 0, g_TouchFinger,
         g_PolledTouchCaptured[0] ? 1 : 0, g_PolledTouchCaptured[1] ? 1 : 0,
         io.MouseDown[0] ? 1 : 0, io.MouseClicked[0] ? 1 : 0, io.MouseReleased[0] ? 1 : 0,
-        io.MousePos.x, io.MousePos.y);
+        queued, io.ConfigInputTrickleEventQueue ? 1 : 0, io.MousePos.x, io.MousePos.y);
     if (length > 0 && static_cast<size_t>(length) < sizeof(line))
         VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(line, static_cast<size_t>(length)));
-    logger->Info("VLS_IMGUI_BUTTON_TRACE #%u stage=%s touchDown=%d finger=%d captured=%d/%d mouseDown=%d clicked=%d released=%d pos=%.1f,%.1f",
+    logger->Info("VLS_IMGUI_PIPE_TRACE #%u stage=%s touchDown=%d finger=%d captured=%d/%d mouseDown=%d clicked=%d released=%d queued=%d trickle=%d pos=%.1f,%.1f",
         sequence, stage, g_TouchDown ? 1 : 0, g_TouchFinger,
         g_PolledTouchCaptured[0] ? 1 : 0, g_PolledTouchCaptured[1] ? 1 : 0,
         io.MouseDown[0] ? 1 : 0, io.MouseClicked[0] ? 1 : 0, io.MouseReleased[0] ? 1 : 0,
-        io.MousePos.x, io.MousePos.y);
+        queued, io.ConfigInputTrickleEventQueue ? 1 : 0, io.MousePos.x, io.MousePos.y);
+}
+void TraceImGuiQueueEvent(const char *stage, int type, int finger, float x, float y, const ImGuiIO &io) {
+    const uint32_t sequence = g_ImGuiQueueTraceCount.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (sequence > 160) return;
+    ImGuiContext *ctx = ImGui::GetCurrentContext();
+    char line[256];
+    const int length = std::snprintf(line, sizeof(line),
+        "VLS_IMGUI_QUEUE_TRACE #%u stage=%s type=%d finger=%d x=%.1f y=%.1f touchDown=%d touchFinger=%d queued=%d\\n",
+        sequence, stage, type, finger, x, y, g_TouchDown ? 1 : 0, g_TouchFinger,
+        ctx ? ctx->InputEventsQueue.Size : -1);
+    if (length > 0 && static_cast<size_t>(length) < sizeof(line))
+        VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(line, static_cast<size_t>(length)));
+    logger->Info("VLS_IMGUI_QUEUE_TRACE #%u stage=%s type=%d finger=%d x=%.1f y=%.1f touchDown=%d touchFinger=%d queued=%d",
+        sequence, stage, type, finger, x, y, g_TouchDown ? 1 : 0, g_TouchFinger,
+        ctx ? ctx->InputEventsQueue.Size : -1);
+}
+void TracePolledTouch(int finger, bool down, bool captured, float x, float y) {
+    const uint32_t sequence = g_ImGuiPollTraceCount.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (sequence > 120) return;
+    char line[224];
+    const int length = std::snprintf(line, sizeof(line),
+        "VLS_IMGUI_POLL_TRACE #%u finger=%d down=%d captured=%d localCaptured=%d touchDown=%d pos=%.1f,%.1f\\n",
+        sequence, finger, down ? 1 : 0, captured ? 1 : 0,
+        g_PolledTouchCaptured[static_cast<size_t>(finger)] ? 1 : 0,
+        g_TouchDown ? 1 : 0, x, y);
+    if (length > 0 && static_cast<size_t>(length) < sizeof(line))
+        VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(line, static_cast<size_t>(length)));
+    logger->Info("VLS_IMGUI_POLL_TRACE #%u finger=%d down=%d captured=%d localCaptured=%d touchDown=%d pos=%.1f,%.1f",
+        sequence, finger, down ? 1 : 0, captured ? 1 : 0,
+        g_PolledTouchCaptured[static_cast<size_t>(finger)] ? 1 : 0,
+        g_TouchDown ? 1 : 0, x, y);
 }
 // Temporary input trace: bounded so logcat remains readable during a short diagnostic session.
 CVector2D ToScreenTouchPosition(CVector2D position) {
@@ -169,21 +205,19 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     } else if (type == 3 /* TOUCH_MOVE */) {
         if (g_TouchDown && finger == g_TouchFinger) {
             const float deltaY = y - g_LastTouchY;
-            // Keep sub-pixel motion: discarding each small sample made slow
-            // finger swipes lose distance before the wheel accumulator saw it.
             if (std::isfinite(deltaY))
                 g_PendingTouchScroll += deltaY;
             g_LastTouchX = x;
             g_LastTouchY = y;
         }
     } else if (type == 1 /* TOUCH_POP */ || type == 4 /* TOUCH_CANCEL */) {
-        // A secondary captured finger must never release the primary ImGui mouse.
         if (finger == g_TouchFinger) {
             g_TouchDown = false;
             g_TouchFinger = -1;
             io.AddMouseButtonEvent(0, false);
         }
     }
+    TraceImGuiQueueEvent("QUEUE", type, finger, x, y, io);
 }
 
 // Filter only the game's touch-state query. Unlike DisablePlayerControls this
@@ -494,6 +528,9 @@ void PollGameTouch(ImGuiIO &io, int width, int height) {
             finger, down[static_cast<size_t>(finger)],
             position[static_cast<size_t>(finger)].x,
             position[static_cast<size_t>(finger)].y);
+        if (down[static_cast<size_t>(finger)] || g_PolledTouchCaptured[static_cast<size_t>(finger)])
+            TracePolledTouch(finger, down[static_cast<size_t>(finger)], captured,
+                             position[static_cast<size_t>(finger)].x, position[static_cast<size_t>(finger)].y);
 
         if (down[static_cast<size_t>(finger)] && captured) {
             if (!g_PolledTouchCaptured[static_cast<size_t>(finger)]) {
