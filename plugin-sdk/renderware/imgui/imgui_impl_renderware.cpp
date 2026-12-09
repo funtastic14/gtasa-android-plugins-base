@@ -49,14 +49,12 @@ float *g_pfNearZ = nullptr;
 float *g_pfRecipNearClip = nullptr;
 
 // Hooks (provider only)
-void (*orig_AND_TouchEvent)(int, int, int, int) = nullptr;
 void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
 
 uint32_t g_LastRenderTime = 0;
 uint32_t g_LastRenderFrame = 0xFFFFFFFF;
 std::vector<RwIm2DVertex> g_VertexBuffer;
-std::array<bool, 32> g_AndTouchActive{};
 
 // Touch-to-scroll state. The coordinator already guarantees that these events belong to this plugin.
 bool g_TouchDown = false;
@@ -90,43 +88,6 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
         }
         io.AddMouseButtonEvent(0, false);
     }
-}
-
-// Translate the native AND_TouchEvent action protocol into the coordinator's
-// ImGui protocol. Verified from libGTASA.so:
-//   native 3 allocates a new finger and emits the native press event;
-//   native 1 and 4 update the active finger position;
-//   native 2 clears the finger and emits the native release event.
-// Coordinator/QueueTouchEvent use 2=DOWN, 3=MOVE, 1=UP, 4=CANCEL.
-bool NormalizeNativeTouchAction(int nativeAction, int &touchType) {
-    switch (nativeAction) {
-    case 3: // Native finger-down / new finger allocation.
-        touchType = 2; // TOUCH_PUSH
-        return true;
-    case 1: // Native active-finger position update.
-    case 4: // Native active-finger position update.
-        touchType = 3; // TOUCH_MOVE
-        return true;
-    case 2: // Native finger release / clear.
-        touchType = 1; // TOUCH_POP
-        return true;
-    default:
-        return false;
-    }
-}
-
-void Hooked_AND_TouchEvent(int action, int finger, int x, int y) {
-    int touchType = 0;
-    if (!NormalizeNativeTouchAction(action, touchType)) {
-        if (orig_AND_TouchEvent)
-            orig_AND_TouchEvent(action, finger, x, y);
-        return;
-    }
-
-    const bool consumed = g_Coordinator.ProcessTouch(
-        touchType, finger, static_cast<float>(x), static_cast<float>(y), 0, 0);
-    if (!consumed && orig_AND_TouchEvent)
-        orig_AND_TouchEvent(action, finger, x, y);
 }
 
 bool CopyPixels(unsigned char *dst, int dstPitch, const unsigned char *src, int srcPitch, int width, int height) {
@@ -284,7 +245,6 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
 }
 
 void ClientReset(void *) {
-    g_AndTouchActive.fill(false);
     g_TouchDown = false;
     g_TouchFinger = -1;
     g_LastTouchY = 0.0f;
@@ -352,21 +312,8 @@ void Hooked_ShutdownRenderWare() {
 }
 
 void InstallProviderHooks() {
-    // Use the same normalized game input entry point as the previously working
-    // implementation. Resolve the exported Thumb symbol; never guess a raw offset.
-    void *pTouchSym = reinterpret_cast<void *>(
-        aml->GetSym(GetMainLibrary(), "_Z14AND_TouchEventiiii"));
-    if (pTouchSym) {
-        aml->Hook(pTouchSym, reinterpret_cast<void *>(&Hooked_AND_TouchEvent),
-                  reinterpret_cast<void **>(&orig_AND_TouchEvent));
-        if (orig_AND_TouchEvent)
-            logger->Info("ImGui/RW: AND_TouchEvent ownership filter installed");
-        else
-            logger->Error("ImGui/RW: AND_TouchEvent hook failed to return original");
-    } else {
-        logger->Error("ImGui/RW: AND_TouchEvent symbol missing; touch isolation disabled");
-    }
-
+    // Mali-safe mode: leave GTA's native touch path untouched.
+    // This backend only renders ImGui and does not intercept gameplay input.
     Events::drawingEvent.after += RenderFrame;
 
     void *pMobileMenuRender = reinterpret_cast<void *>(aml->GetSym(GetMainLibrary(), "_ZN10MobileMenu6RenderEv"));
