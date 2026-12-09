@@ -253,23 +253,31 @@ void NudgeInterfacePosition(float dx, float dy, float scale) {
                         (display.y - launcherSize.y) * 0.52f);
     const float oldOffsetX = g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f;
     const float oldOffsetY = g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : 150.0f;
-    const float nextX = std::clamp(anchor.x + oldOffsetX + dx, 0.0f,
-                                   std::max(0.0f, display.x - launcherSize.x));
-    const float nextY = std::clamp(anchor.y + oldOffsetY + dy, 0.0f,
-                                   std::max(0.0f, display.y - launcherSize.y));
-    const float appliedX = nextX - (anchor.x + oldOffsetX);
-    const float appliedY = nextY - (anchor.y + oldOffsetY);
     const ImVec2 trainer = EnsureTrainerPosition(display, scale);
     const float trainerW = std::clamp((g_pTrainerWidth ? g_pTrainerWidth->GetFloat() : 460.0f) * scale,
         320.0f * scale, std::max(320.0f * scale, display.x - 20.0f * scale));
     const float trainerH = std::clamp((g_pTrainerHeight ? g_pTrainerHeight->GetFloat() : 340.0f) * scale,
         240.0f * scale, std::max(240.0f * scale, display.y - 20.0f * scale));
-    const float trainerX = std::clamp(trainer.x + appliedX, 0.0f, std::max(0.0f, display.x - trainerW));
-    const float trainerY = std::clamp(trainer.y + appliedY, 0.0f, std::max(0.0f, display.y - trainerH));
+    const float launcherX = std::clamp(anchor.x + oldOffsetX, 0.0f,
+                                       std::max(0.0f, display.x - launcherSize.x));
+    const float launcherY = std::clamp(anchor.y + oldOffsetY, 0.0f,
+                                       std::max(0.0f, display.y - launcherSize.y));
+
+    // Clamp one shared delta against both rectangles, preserving their
+    // relative offset even when either window approaches a screen edge.
+    const float minDeltaX = std::max(-launcherX, -trainer.x);
+    const float maxDeltaX = std::min(display.x - launcherSize.x - launcherX,
+                                     display.x - trainerW - trainer.x);
+    const float minDeltaY = std::max(-launcherY, -trainer.y);
+    const float maxDeltaY = std::min(display.y - launcherSize.y - launcherY,
+                                     display.y - trainerH - trainer.y);
+    const float appliedX = std::clamp(dx, minDeltaX, std::max(minDeltaX, maxDeltaX));
+    const float appliedY = std::clamp(dy, minDeltaY, std::max(minDeltaY, maxDeltaY));
+
     if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(oldOffsetX + appliedX);
     if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(oldOffsetY + appliedY);
-    if (g_pTrainerPosX) g_pTrainerPosX->SetFloat(trainerX);
-    if (g_pTrainerPosY) g_pTrainerPosY->SetFloat(trainerY);
+    if (g_pTrainerPosX) g_pTrainerPosX->SetFloat(trainer.x + appliedX);
+    if (g_pTrainerPosY) g_pTrainerPosY->SetFloat(trainer.y + appliedY);
     if (cfg) cfg->Save();
 }
 
