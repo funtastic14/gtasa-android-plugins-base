@@ -78,8 +78,6 @@ float *g_pfRecipNearClip = nullptr;
 // Hooks (provider only)
 void (*orig_MobileMenuRender)(void *) = nullptr;
 void (*orig_ShutdownRenderWare)() = nullptr;
-void (*orig_MobileMenuRender)(void *) = nullptr;
-void (*orig_ShutdownRenderWare)() = nullptr;
 IsTouchDownFn g_pfnOriginalIsTouchDown = nullptr;
 GetTouchPositionFn g_pfnOriginalGetTouchPosition = nullptr;
 NVEventGetNextEventFn g_pfnOriginalNVEventGetNextEvent = nullptr;
@@ -107,6 +105,7 @@ int g_TouchFinger = -1;
 float g_LastTouchY = 0.0f;
 float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
+std::array<bool, 2> g_RawTouchWasDown{};
 void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
     io.AddMousePosEvent(x, y);
