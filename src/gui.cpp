@@ -290,20 +290,24 @@ void DrawInterfaceTab(float scale) {
     }
     if (g_pUIOpacity && ImGui::IsItemDeactivatedAfterEdit() && cfg)
         cfg->Save();
-    // Stack every position control vertically so none can be clipped
-    // by the narrow mobile trainer window.
+    // Compact two-row controls keep every launcher adjustment visible
+    // inside the mobile trainer without requiring the user to scroll.
     ImGui::Separator();
     ImGui::TextUnformatted("Launcher position (moves both windows)");
-    const ImVec2 positionButtonSize(-1.0f, 38.0f * scale);
+    const float buttonGap = ImGui::GetStyle().ItemSpacing.x;
+    const float buttonWidth = (ImGui::GetContentRegionAvail().x - buttonGap) * 0.5f;
+    const ImVec2 positionButtonSize(buttonWidth, 36.0f * scale);
     if (ImGui::Button("X -", positionButtonSize))
         NudgeInterfacePosition(-10.0f * scale, 0.0f, scale);
+    ImGui::SameLine();
     if (ImGui::Button("X +", positionButtonSize))
         NudgeInterfacePosition(10.0f * scale, 0.0f, scale);
     if (ImGui::Button("Y -", positionButtonSize))
         NudgeInterfacePosition(0.0f, -10.0f * scale, scale);
+    ImGui::SameLine();
     if (ImGui::Button("Y +", positionButtonSize))
         NudgeInterfacePosition(0.0f, 10.0f * scale, scale);
-    if (ImGui::Button("Reset position", ImVec2(-1, 34.0f * scale))) {
+    if (ImGui::Button("Reset position", ImVec2(-1, 32.0f * scale))) {
         if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(0.0f);
         if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(150.0f);
         if (g_pTrainerPosX) g_pTrainerPosX->SetFloat(-1.0f);
