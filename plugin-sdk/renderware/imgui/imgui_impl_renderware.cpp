@@ -627,21 +627,41 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
         }
     }
 
-    // Queue touch scrolling before NewFrame so ImGui consumes the swipe in
-    // this frame instead of introducing an avoidable one-frame input delay.
-    // ActiveId from the previous frame still protects sliders and buttons.
-    if (std::fabs(g_PendingTouchScroll) >= 0.05f) {
-        const ImGuiContext *ctx = ImGui::GetCurrentContext();
-        // Finger-up must scroll content upward (positive ImGui wheel); use a
-        // stronger conversion while leaving active widget drags untouched.
-        if (ctx && ctx->ActiveId == 0)
-            io.AddMouseWheelEvent(0.0f, -g_PendingTouchScroll / 8.0f);
+    // Use a stronger touch-to-wheel conversion. ImGui converts one wheel
+    // unit into roughly five font lines, so /8 made small finger motion feel
+    // delayed and weak on the phone screen.
+    static std::atomic<uint32_t> scrollTrace{0};
+    if (std::fabs(g_PendingTouchScroll) >= 0.01f) {
+        ImGuiContext *ctx = ImGui::GetCurrentContext();
+        const bool blockedByWidget = ctx && ctx->ActiveId != 0;
+        const float wheel = -g_PendingTouchScroll / 4.0f;
+        if (ctx && !blockedByWidget)
+            io.AddMouseWheelEvent(0.0f, wheel);
+
+        const uint32_t seq = scrollTrace.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (seq <= 240) {
+            char line[192];
+            const int n = std::snprintf(line, sizeof(line),
+                "VLS_SCROLL_TRACE deltaY=%.2f wheel=%.3f activeId=%u sent=%d\n",
+                g_PendingTouchScroll, wheel, ctx ? ctx->ActiveId : 0u,
+                (ctx && !blockedByWidget) ? 1 : 0);
+            if (n > 0 && static_cast<size_t>(n) < sizeof(line))
+                VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log",
+                    std::string(line, static_cast<size_t>(n)));
+        }
     }
     g_PendingTouchScroll = 0.0f;
 
     const float uiScale = std::clamp(static_cast<float>(height) / 720.0f, 0.8f, 2.0f);
-    ImGui::GetStyle().FontSizeBase = 22.0f * uiScale;
-    ImGui::GetStyle().FramePadding = ImVec2(10.0f * uiScale, 6.0f * uiScale);
+    ImGuiStyle &style = ImGui::GetStyle();
+    style.FontSizeBase = 22.0f * uiScale;
+    style.FramePadding = ImVec2(10.0f * uiScale, 6.0f * uiScale);
+    style.ScrollbarSize = 34.0f * uiScale;
+    style.GrabMinSize = 56.0f * uiScale;
+    style.ScrollbarRounding = 8.0f * uiScale;
+    style.GrabRounding = 8.0f * uiScale;
+    io.ConfigWindowsResizeFromEdges = true;
+    ImGui::GetCurrentContext()->WindowsBorderHoverPadding = 28.0f * uiScale;
 
     ImGui::NewFrame();
 
