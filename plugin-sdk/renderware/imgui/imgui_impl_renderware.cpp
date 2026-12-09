@@ -493,6 +493,8 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
     if (count > 0) {
         for (uint32_t i = 0; i < count; ++i) {
             const ImGuiShared::Touch &ev = events[i];
+            logger->Info("VLS_TOUCH_TRACE CLIENT_FRAME event=%u finger=%d action=%d x=%.1f y=%.1f",
+                         i, ev.finger, ev.type, ev.x, ev.y);
             QueueTouchEvent(io, ev.type, ev.finger, ev.x, ev.y);
         }
     }
@@ -529,8 +531,16 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
     }
     g_pSharedAPI->setRects(g_pSharedAPI->state, g_hClient, rects.data(), static_cast<uint32_t>(rects.size()));
     static uint32_t lastRectCount = 0xFFFFFFFF;
-    if (lastRectCount != rects.size()) {
-        logger->Info("VLS_TOUCH_TRACE RECTANGLES count=%u screen=%dx%d", static_cast<unsigned>(rects.size()), width, height);
+    static uint32_t rectTraceFrame = 0;
+    ++rectTraceFrame;
+    if (lastRectCount != rects.size() || rectTraceFrame % 120 == 0) {
+        logger->Info("VLS_TOUCH_TRACE RECTANGLES count=%u screen=%dx%d",
+                     static_cast<unsigned>(rects.size()), width, height);
+        for (size_t i = 0; i < rects.size(); ++i) {
+            const auto &r = rects[i];
+            logger->Info("VLS_TOUCH_TRACE RECT index=%u left=%.1f top=%.1f right=%.1f bottom=%.1f",
+                         static_cast<unsigned>(i), r.left, r.top, r.right, r.bottom);
+        }
         lastRectCount = static_cast<uint32_t>(rects.size());
     }
 
