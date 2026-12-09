@@ -148,7 +148,9 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     } else if (type == 3 /* TOUCH_MOVE */) {
         if (g_TouchDown && finger == g_TouchFinger) {
             const float deltaY = y - g_LastTouchY;
-            if (std::fabs(deltaY) >= 1.0f)
+            // Keep sub-pixel motion: discarding each small sample made slow
+            // finger swipes lose distance before the wheel accumulator saw it.
+            if (std::isfinite(deltaY))
                 g_PendingTouchScroll += deltaY;
             g_LastTouchX = x;
             g_LastTouchY = y;
@@ -628,12 +630,12 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
     // Queue touch scrolling before NewFrame so ImGui consumes the swipe in
     // this frame instead of introducing an avoidable one-frame input delay.
     // ActiveId from the previous frame still protects sliders and buttons.
-    if (std::fabs(g_PendingTouchScroll) >= 0.1f) {
+    if (std::fabs(g_PendingTouchScroll) >= 0.05f) {
         const ImGuiContext *ctx = ImGui::GetCurrentContext();
-        // Keep widget drags (sliders/buttons) intact; free-area swipes get a
-        // more responsive fractional wheel delta without waiting for a large move.
+        // Finger-up must scroll content upward (positive ImGui wheel); use a
+        // stronger conversion while leaving active widget drags untouched.
         if (ctx && ctx->ActiveId == 0)
-            io.AddMouseWheelEvent(0.0f, g_PendingTouchScroll / 20.0f);
+            io.AddMouseWheelEvent(0.0f, -g_PendingTouchScroll / 8.0f);
     }
     g_PendingTouchScroll = 0.0f;
 
