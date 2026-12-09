@@ -118,9 +118,7 @@ void DrawLauncher(float scale) {
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.5f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 
-    static bool pointerDown = false;
     static bool moved = false;
-    static ImVec2 pressMouse(0.0f, 0.0f);
     static ImVec2 pressWindow(0.0f, 0.0f);
 
     if (ImGui::Begin("##Launcher", nullptr,
@@ -128,17 +126,15 @@ void DrawLauncher(float scale) {
                          ImGuiWindowFlags_NoSavedSettings)) {
         const ImVec2 pMin = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("##LauncherDrag", size);
-        const ImVec2 mouse = ImGui::GetIO().MousePos;
 
-        if (!pointerDown && ImGui::IsMouseClicked(0) && ImGui::IsItemHovered()) {
-            pointerDown = true;
+        // Use ImGui's active-item capture for the entire touch gesture. The
+        // active ID remains owned after the finger leaves the launcher's bounds.
+        if (ImGui::IsItemActivated()) {
             moved = false;
-            pressMouse = mouse;
             pressWindow = ImGui::GetWindowPos();
         }
-
-        if (pointerDown && ImGui::IsMouseDown(0)) {
-            const ImVec2 delta(mouse.x - pressMouse.x, mouse.y - pressMouse.y);
+        if (ImGui::IsItemActive()) {
+            const ImVec2 delta = ImGui::GetMouseDragDelta(0, 4.0f);
             if (delta.x * delta.x + delta.y * delta.y >= 16.0f)
                 moved = true;
             if (moved) {
@@ -147,6 +143,18 @@ void DrawLauncher(float scale) {
                                      std::clamp(next.y, 0.0f, std::max(0.0f, display.y - size.y)));
                 ImGui::SetWindowPos(clamped, ImGuiCond_Always);
             }
+        }
+        const bool launcherReleased = ImGui::IsItemDeactivated();
+        if (launcherReleased) {
+            if (moved) {
+                const ImVec2 finalPos = ImGui::GetWindowPos();
+                if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(finalPos.x - anchor.x);
+                if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(finalPos.y - anchor.y);
+                if (cfg) cfg->Save();
+            } else {
+                g_bMenuOpen = !g_bMenuOpen;
+            }
+            moved = false;
         }
 
         const ImVec2 pMax(pMin.x + size.x, pMin.y + size.y);
@@ -265,7 +273,6 @@ void DrawTrainerUI(float scale) {
 
     static bool resizing = false;
     static bool resizeMoved = false;
-    static ImVec2 resizeStartMouse(0.0f, 0.0f);
     static ImVec2 resizeStartSize(0.0f, 0.0f);
 
     if (ImGui::Begin("Simple Trainer###TrainerWindow", &g_bMenuOpen,
@@ -293,27 +300,32 @@ void DrawTrainerUI(float scale) {
         const ImVec2 winPos = ImGui::GetWindowPos();
         const ImVec2 winSize = ImGui::GetWindowSize();
         const float grip = 56.0f * scale;
-        const ImVec2 gripPos(winPos.x + winSize.x - grip - 8.0f * scale,
-                             winPos.y + winSize.y - grip - 8.0f * scale);
+        const ImGuiStyle &style = ImGui::GetStyle();
+        // Always place the full hit target inside the inner clip rectangle,
+        // to the left of the forced vertical scrollbar.
+        const float rightInset = style.ScrollbarSize + style.WindowPadding.x + 8.0f * scale;
+        const ImVec2 gripPos(winPos.x + winSize.x - grip - rightInset,
+                             winPos.y + winSize.y - grip - style.WindowPadding.y - 8.0f * scale);
         ImGui::SetCursorScreenPos(gripPos);
         ImGui::InvisibleButton("##VLSResizeGrip", ImVec2(grip, grip));
-        const ImVec2 g0(winPos.x + winSize.x - 20.0f * scale, winPos.y + winSize.y - 8.0f * scale);
-        const ImVec2 g1(winPos.x + winSize.x - 8.0f * scale, winPos.y + winSize.y - 20.0f * scale);
-        const ImVec2 g2(winPos.x + winSize.x - 8.0f * scale, winPos.y + winSize.y - 8.0f * scale);
+        const bool gripActivated = ImGui::IsItemActivated();
+        const bool gripActive = ImGui::IsItemActive();
+        const bool gripDeactivated = ImGui::IsItemDeactivated();
+        const ImVec2 g0(gripPos.x + grip - 24.0f * scale, gripPos.y + grip - 8.0f * scale);
+        const ImVec2 g1(gripPos.x + grip - 8.0f * scale, gripPos.y + grip - 24.0f * scale);
+        const ImVec2 g2(gripPos.x + grip - 8.0f * scale, gripPos.y + grip - 8.0f * scale);
         ImGui::GetWindowDrawList()->AddLine(g0, g2, IM_COL32(220, 220, 220, 230), 3.0f * scale);
         ImGui::GetWindowDrawList()->AddLine(ImVec2(g0.x + 12.0f * scale, g0.y),
                                             ImVec2(g2.x, g2.y - 12.0f * scale),
                                             IM_COL32(220, 220, 220, 230), 3.0f * scale);
 
-        if (ImGui::IsItemActivated()) {
+        if (gripActivated) {
             resizing = true;
             resizeMoved = false;
-            resizeStartMouse = ImGui::GetIO().MousePos;
             resizeStartSize = ImGui::GetWindowSize();
         }
-        if (resizing && ImGui::IsMouseDown(0)) {
-            const ImVec2 mouse = ImGui::GetIO().MousePos;
-            const ImVec2 delta(mouse.x - resizeStartMouse.x, mouse.y - resizeStartMouse.y);
+        if (resizing && gripActive) {
+            const ImVec2 delta = ImGui::GetMouseDragDelta(0, 4.0f);
             if (delta.x * delta.x + delta.y * delta.y >= 16.0f)
                 resizeMoved = true;
             if (resizeMoved) {
@@ -322,7 +334,7 @@ void DrawTrainerUI(float scale) {
                 ImGui::SetWindowSize(next, ImGuiCond_Always);
             }
         }
-        if (resizing && ImGui::IsItemDeactivated()) {
+        if (resizing && gripDeactivated) {
             if (resizeMoved) {
                 const ImVec2 finalSize = ImGui::GetWindowSize();
                 if (g_pTrainerWidth) g_pTrainerWidth->SetFloat(finalSize.x / scale);
