@@ -17,6 +17,11 @@ namespace {
 bool g_bMenuOpen = false;
 ConfigEntry *g_pLauncherOffsetX = nullptr;
 ConfigEntry *g_pLauncherOffsetY = nullptr;
+ConfigEntry *g_pTrainerWidth = nullptr;
+ConfigEntry *g_pTrainerHeight = nullptr;
+bool g_bTrainerSizeInitialized = false;
+bool g_bLauncherDragMoved = false;
+ImVec2 g_LastTrainerSize(0.0f, 0.0f);
 int g_nHour = 12;
 int g_nMinute = 0;
 int g_nWeatherIndex = 0;
@@ -89,83 +94,58 @@ void DrawTextBox(float scale) {
     ImGui::End();
 }
 
-void EnsureLauncherPositionConfig() {
-    if (!cfg)
-        return;
-    if (!g_pLauncherOffsetX)
-        g_pLauncherOffsetX = cfg->Bind("LauncherOffsetX", 0.0f, "Launcher");
-    if (!g_pLauncherOffsetY)
-        g_pLauncherOffsetY = cfg->Bind("LauncherOffsetY", 150.0f, "Launcher");
+void EnsureLauncherConfig() {
+    if (!cfg) return;
+    if (!g_pLauncherOffsetX) g_pLauncherOffsetX = cfg->Bind("LauncherOffsetX", 0.0f, "Launcher");
+    if (!g_pLauncherOffsetY) g_pLauncherOffsetY = cfg->Bind("LauncherOffsetY", 150.0f, "Launcher");
+    if (!g_pTrainerWidth) g_pTrainerWidth = cfg->Bind("TrainerWindowWidth", 460.0f, "Launcher");
+    if (!g_pTrainerHeight) g_pTrainerHeight = cfg->Bind("TrainerWindowHeight", 340.0f, "Launcher");
 }
 
-void DrawLauncherSettings(float scale) {
-    EnsureLauncherPositionConfig();
-    if (!g_pLauncherOffsetX || !g_pLauncherOffsetY)
-        return;
-
-    float offsetX = g_pLauncherOffsetX->GetFloat();
-    float offsetY = g_pLauncherOffsetY->GetFloat();
-    const ImVec2 display = ImGui::GetIO().DisplaySize;
-    bool changed = false;
-
-    ImGui::TextWrapped("Launcher position (pixels from the default anchor).");
-    changed |= ImGui::SliderFloat("Position X", &offsetX, -display.x, display.x, "%.0f px");
-    changed |= ImGui::SliderFloat("Position Y", &offsetY, -display.y, display.y, "%.0f px");
-    if (ImGui::Button("Reset Launcher Position", ImVec2(-1, 36.0f * scale))) {
-        offsetX = 0.0f;
-        offsetY = 150.0f;
-        changed = true;
-    }
-
-    if (changed) {
-        g_pLauncherOffsetX->SetFloat(offsetX);
-        g_pLauncherOffsetY->SetFloat(offsetY);
-        cfg->Save();
-    }
-}
-
-// The backend has no built-in menu. The launcher position is configurable and
-// the coordinator collects its live ImGui rectangle every frame.
 void DrawLauncher(float scale) {
     LoadButtonTextureOnce();
+    EnsureLauncherConfig();
     const bool hasImage = g_pButtonTexture && g_pButtonTexture->raster;
     const ImVec2 size = hasImage ? ImVec2(84.0f * scale, 84.0f * scale) : ImVec2(120.0f * scale, 58.0f * scale);
-
-    // Keep the launcher away from the bottom-center map/pause control.
-    // Place it toward the screen's inner-right area, scaled for the current resolution.
-    // Use ImGui's actual coordinate space and force the launcher position every frame.
-    const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
-    EnsureLauncherPositionConfig();
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const ImVec2 anchor((display.x - size.x) * 0.72f, (display.y - size.y) * 0.52f);
     const float offsetX = g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f;
     const float offsetY = g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : 150.0f;
-    ImGui::SetNextWindowPos(
-        ImVec2((displaySize.x - size.x) * 0.72f + offsetX,
-               (displaySize.y - size.y) * 0.52f + offsetY),
-        ImGuiCond_Always);
+    ImGui::SetNextWindowPos(ImVec2(anchor.x + offsetX, anchor.y + offsetY), ImGuiCond_Always);
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
-    // Apply alpha to this launcher window only; the trainer/menu is drawn separately at full opacity.
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.5f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     if (ImGui::Begin("##Launcher", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
                          ImGuiWindowFlags_NoSavedSettings)) {
-        bool pressed = false;
-        if (hasImage) {
-            // The RenderWare backend uses RwRaster * as ImTextureID.
-            const auto textureId = static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(g_pButtonTexture->raster));
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.2f, 0.2f, 0.2f, 0.4f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.4f, 0.4f, 0.4f, 0.6f));
-            // Window alpha above controls launcher opacity consistently across render backends.
-            pressed = ImGui::ImageButton("##LauncherImage", ImTextureRef(textureId), size);
-            ImGui::PopStyleColor(3);
-            ImGui::PopStyleVar();
-        } else {
-            pressed = ImGui::Button("MENU", size);
+        const ImVec2 pMin = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("##LauncherDrag", size);
+        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 3.0f)) {
+            const ImVec2 delta = ImGui::GetIO().MouseDelta;
+            float x = (g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : offsetX) + delta.x;
+            float y = (g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : offsetY) + delta.y;
+            x = std::clamp(x, -anchor.x, display.x - size.x - anchor.x);
+            y = std::clamp(y, -anchor.y, display.y - size.y - anchor.y);
+            if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(x);
+            if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(y);
+            g_bLauncherDragMoved = true;
         }
-        if (pressed)
-            g_bMenuOpen = !g_bMenuOpen;
+        const ImVec2 pMax(pMin.x + size.x, pMin.y + size.y);
+        if (hasImage) {
+            const auto id = static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(g_pButtonTexture->raster));
+            ImGui::GetWindowDrawList()->AddImage(id, pMin, pMax);
+        } else {
+            ImGui::GetWindowDrawList()->AddText(ImVec2(pMin.x + 36.0f * scale, pMin.y + 18.0f * scale),
+                                                IM_COL32(255, 255, 255, 255), "MENU");
+        }
+        if (ImGui::IsItemDeactivated()) {
+            if (g_bLauncherDragMoved) {
+                if (cfg) cfg->Save();
+                g_bLauncherDragMoved = false;
+            } else {
+                g_bMenuOpen = !g_bMenuOpen;
+            }
+        }
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
@@ -243,10 +223,23 @@ void DrawMusicTab(float scale) {
 }
 
 void DrawTrainerUI(float scale) {
-    ImGui::SetNextWindowPos(ImVec2(RsGlobal.maximumWidth * 0.5f, RsGlobal.maximumHeight * 0.45f),
+    EnsureLauncherConfig();
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const float minW = 320.0f * scale, minH = 240.0f * scale;
+    const float maxW = std::max(minW, display.x - 20.0f * scale);
+    const float maxH = std::max(minH, display.y - 20.0f * scale);
+    if (!g_bTrainerSizeInitialized) {
+        const float w = g_pTrainerWidth ? g_pTrainerWidth->GetFloat() : 460.0f;
+        const float h = g_pTrainerHeight ? g_pTrainerHeight->GetFloat() : 340.0f;
+        ImGui::SetNextWindowSize(ImVec2(std::clamp(w * scale, minW, maxW),
+                                        std::clamp(h * scale, minH, maxH)), ImGuiCond_Always);
+        g_bTrainerSizeInitialized = true;
+    }
+    ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.45f),
                             ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(460.0f * scale, 340.0f * scale), ImGuiCond_FirstUseEver);
-
+    ImGui::SetNextWindowSizeConstraints(ImVec2(minW, minH), ImVec2(maxW, maxH));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 24.0f * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 32.0f * scale);
     if (ImGui::Begin("Simple Trainer###TrainerWindow", &g_bMenuOpen, ImGuiWindowFlags_NoCollapse)) {
         if (ImGui::Button("OPEN STROBO EYES EDITOR", ImVec2(-1, 44.0f * scale))) {
             Logic::OpenStroboEyesEditor();
@@ -254,14 +247,9 @@ void DrawTrainerUI(float scale) {
         }
         ImGui::Separator();
         if (ImGui::BeginTabBar("TrainerTabs")) {
-            const struct {
-                const char *label;
-                void (*draw)(float);
-            } tabs[] = {{"Time", DrawTimeTab},
-                        {"Weather", DrawWeatherTab},
-                        {"Teleport", DrawTeleportTab},
-                        {"Music", DrawMusicTab},
-                        {"Settings", DrawLauncherSettings}};
+            const struct { const char *label; void (*draw)(float); } tabs[] = {
+                {"Time", DrawTimeTab}, {"Weather", DrawWeatherTab},
+                {"Teleport", DrawTeleportTab}, {"Music", DrawMusicTab}};
             for (const auto &tab : tabs) {
                 if (ImGui::BeginTabItem(tab.label)) {
                     tab.draw(scale);
@@ -270,13 +258,18 @@ void DrawTrainerUI(float scale) {
             }
             ImGui::EndTabBar();
         }
-
-        if (!Logic::IsPlayerReady()) {
-            ImGui::Separator();
-            ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "(In-game world not loaded)");
+        const ImVec2 current = ImGui::GetWindowSize();
+        if (ImGui::IsMouseReleased(0) &&
+            (std::fabs(current.x - g_LastTrainerSize.x) > 1.0f ||
+             std::fabs(current.y - g_LastTrainerSize.y) > 1.0f)) {
+            if (g_pTrainerWidth) g_pTrainerWidth->SetFloat(current.x / scale);
+            if (g_pTrainerHeight) g_pTrainerHeight->SetFloat(current.y / scale);
+            if (cfg) cfg->Save();
         }
+        g_LastTrainerSize = current;
     }
     ImGui::End();
+    ImGui::PopStyleVar(2);
 }
 } // namespace
 
