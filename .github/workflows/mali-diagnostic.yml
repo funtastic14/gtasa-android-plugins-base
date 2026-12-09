@@ -56,6 +56,12 @@ jobs:
         run: |
           set -o pipefail
           ndk-build -B V=1 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk NDK_DEBUG=0 2>&1 | tee diagnostic-build.log
+          for bin in libs/armeabi-v7a/libVehicleLEDSystem.so libs/arm64-v8a/libVehicleLEDSystem.so; do
+            if nm -D "$bin" | grep -q 'AND_TouchEvent'; then
+              echo "ERROR: unexpected AND_TouchEvent reference in $bin"
+              exit 1
+            fi
+          done
 
       - name: Collect symbols, maps, and object files
         shell: bash
@@ -86,11 +92,14 @@ jobs:
             nm -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
           done
           tar -czf VLS-MALI-POLLED-TOUCH-1103-symbols.tar.gz diagnostic-output
+          zip -j VLS-MALI-NO-AND-TOUCH-TEST.zip libs/armeabi-v7a/libVehicleLEDSystem.so libs/arm64-v8a/libVehicleLEDSystem.so
 
       - name: Upload diagnostic artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VLS-MALI-POLLED-TOUCH-1103
-          path: VLS-MALI-POLLED-TOUCH-1103-symbols.tar.gz
+          name: VLS-MALI-NO-AND-TOUCH-TEST
+          path: |
+            VLS-MALI-NO-AND-TOUCH-TEST.zip
+            VLS-MALI-POLLED-TOUCH-1103-symbols.tar.gz
           if-no-files-found: error
           retention-days: 14
