@@ -1440,10 +1440,10 @@ static void RenderEditor() {
             "Chevron Double Opposing Pair", "Chevron Triple Opposing Pair",
             "Chevron Fade Trail", "Chevron Delayed Cascade",
             "Chevron Teleport Burst", "Chevron Spiral Vortex",
-            "LED Dot Spiral", "Twin Dot Vortex", "Double-Core Dot Vortex",
-            "Twin Stream - Serpentine", "Quad Stream - Serpentine",
-            "Twin Stream - Curved Pull", "Quad Stream - Curved Pull",
-            "Black Hole - Gravitational Absorption"
+            "Orbital Beads", "Twin Orbit Beads", "Dual-Core Orbit",
+            "Twin Serpentine Flight", "Quad Serpentine Flight",
+            "Twin Curved Inward Pull", "Quad Curved Inward Pull",
+            "Black Hole - Event Horizon"
         };
         static std::vector<const char*> visibleMotionNames;
         static std::vector<VLS::LedMotionPattern> visibleMotionPatterns;
