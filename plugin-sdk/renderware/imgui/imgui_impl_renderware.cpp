@@ -400,7 +400,7 @@ void PollGameTouch(ImGuiIO &io, int width, int height) {
             float &y = position[static_cast<size_t>(finger)].y;
             if (!std::isfinite(x) || !std::isfinite(y) || x < 0.0f || y < 0.0f ||
                 x >= static_cast<float>(width) || y >= static_cast<float>(height))
-                down[static_cast<size_t>(finger)] = false;
+                continue; // Invalid sample is not a physical UP; keep any latched owner.
         }
 
         const bool captured = g_Coordinator.ShouldConsumeGameTouch(
