@@ -162,6 +162,10 @@ bool UsesGlobalRadialGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::ChevronCascade:
     case LedMotionPattern::ChevronTeleportBurst:
     case LedMotionPattern::ChevronSpiralVortex:
+    case LedMotionPattern::DotSpiral:
+    case LedMotionPattern::TwinDotVortex:
+    case LedMotionPattern::DoubleCoreDotVortex:
+    case LedMotionPattern::BlackHole:
     case LedMotionPattern::MultiAxisCenterBurst:
     case LedMotionPattern::SegmentedCenterExpand:
         return true;
@@ -230,6 +234,10 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::QuadStreamSerpentine:
     case LedMotionPattern::TwinStreamCurvedPull:
     case LedMotionPattern::QuadStreamCurvedPull:
+    case LedMotionPattern::DotSpiral:
+    case LedMotionPattern::TwinDotVortex:
+    case LedMotionPattern::DoubleCoreDotVortex:
+    case LedMotionPattern::BlackHole:
         return true;
     default:
         return false;
