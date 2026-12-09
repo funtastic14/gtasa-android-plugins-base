@@ -260,7 +260,8 @@ void DrawTrainerUI(float scale) {
             } tabs[] = {{"Time", DrawTimeTab},
                         {"Weather", DrawWeatherTab},
                         {"Teleport", DrawTeleportTab},
-                        {"Music", DrawMusicTab}};
+                        {"Music", DrawMusicTab},
+                        {"Settings", DrawLauncherSettings}};
             for (const auto &tab : tabs) {
                 if (ImGui::BeginTabItem(tab.label)) {
                     tab.draw(scale);
