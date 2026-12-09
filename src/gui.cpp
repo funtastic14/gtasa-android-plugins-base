@@ -324,10 +324,6 @@ void DrawTrainerUI(float scale) {
                             ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(minW, minH), ImVec2(maxW, maxH));
 
-    static bool resizing = false;
-    static bool resizeMoved = false;
-    static ImVec2 resizeStartSize(0.0f, 0.0f);
-
     const ImVec2 trainerPosition = EnsureTrainerPosition(display, scale);
     ImGui::SetNextWindowPos(trainerPosition, ImGuiCond_Always);
     const float uiOpacity = std::clamp(g_pUIOpacity ? g_pUIOpacity->GetFloat() : 0.85f, 0.25f, 1.0f);
