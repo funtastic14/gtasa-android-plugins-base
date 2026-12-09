@@ -618,6 +618,42 @@ bool LoadEyeBrowsPng(std::string& png) {
     return true;
 }
 
+bool AppendDiagnosticText(
+    const std::string& fileName,
+    const std::string& text
+) {
+    if (!g_initialized || aml == nullptr || text.empty() || text.size() > MAX_DIAGNOSTIC_SIZE)
+        return false;
+
+    char filePath[512];
+    if (!BuildDiagnosticPath(fileName, filePath, sizeof(filePath)))
+        return false;
+
+    FILE* file = std::fopen(filePath, "ab+");
+    if (file == nullptr)
+        return false;
+
+    bool ok = true;
+    if (std::fseek(file, 0, SEEK_END) != 0) {
+        ok = false;
+    } else {
+        const long currentSize = std::ftell(file);
+        if (currentSize < 0) {
+            ok = false;
+        } else if (static_cast<size_t>(currentSize) + text.size() > MAX_DIAGNOSTIC_SIZE) {
+            if (std::freopen(filePath, "wb", file) == nullptr)
+                ok = false;
+        }
+    }
+
+    if (ok) {
+        ok = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+        std::fflush(file);
+    }
+    std::fclose(file);
+    return ok;
+}
+
 bool SaveDiagnosticText(
     const std::string& fileName,
     const std::string& text
