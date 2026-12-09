@@ -2,6 +2,7 @@
 
 #include "logic.h"
 
+#include <mod/config.h>
 #include <mod/logger.h>
 #include <mod/music_player.h>
 #include <mod/texture_loader.h>
@@ -14,6 +15,8 @@
 
 namespace {
 bool g_bMenuOpen = false;
+ConfigEntry *g_pLauncherOffsetX = nullptr;
+ConfigEntry *g_pLauncherOffsetY = nullptr;
 int g_nHour = 12;
 int g_nMinute = 0;
 int g_nWeatherIndex = 0;
@@ -86,7 +89,43 @@ void DrawTextBox(float scale) {
     ImGui::End();
 }
 
-// The backend has no built-in menu. This launcher is example policy: move, restyle or remove it.
+void EnsureLauncherPositionConfig() {
+    if (!cfg)
+        return;
+    if (!g_pLauncherOffsetX)
+        g_pLauncherOffsetX = cfg->Bind("LauncherOffsetX", 0.0f, "Launcher");
+    if (!g_pLauncherOffsetY)
+        g_pLauncherOffsetY = cfg->Bind("LauncherOffsetY", 150.0f, "Launcher");
+}
+
+void DrawLauncherSettings(float scale) {
+    EnsureLauncherPositionConfig();
+    if (!g_pLauncherOffsetX || !g_pLauncherOffsetY)
+        return;
+
+    float offsetX = g_pLauncherOffsetX->GetFloat();
+    float offsetY = g_pLauncherOffsetY->GetFloat();
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    bool changed = false;
+
+    ImGui::TextWrapped("Launcher position (pixels from the default anchor).");
+    changed |= ImGui::SliderFloat("Position X", &offsetX, -display.x, display.x, "%.0f px");
+    changed |= ImGui::SliderFloat("Position Y", &offsetY, -display.y, display.y, "%.0f px");
+    if (ImGui::Button("Reset Launcher Position", ImVec2(-1, 36.0f * scale))) {
+        offsetX = 0.0f;
+        offsetY = 150.0f;
+        changed = true;
+    }
+
+    if (changed) {
+        g_pLauncherOffsetX->SetFloat(offsetX);
+        g_pLauncherOffsetY->SetFloat(offsetY);
+        cfg->Save();
+    }
+}
+
+// The backend has no built-in menu. The launcher position is configurable and
+// the coordinator collects its live ImGui rectangle every frame.
 void DrawLauncher(float scale) {
     LoadButtonTextureOnce();
     const bool hasImage = g_pButtonTexture && g_pButtonTexture->raster;
@@ -96,9 +135,12 @@ void DrawLauncher(float scale) {
     // Place it toward the screen's inner-right area, scaled for the current resolution.
     // Use ImGui's actual coordinate space and force the launcher position every frame.
     const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
+    EnsureLauncherPositionConfig();
+    const float offsetX = g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f;
+    const float offsetY = g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : 150.0f;
     ImGui::SetNextWindowPos(
-        ImVec2((displaySize.x - size.x) * 0.72f,
-               (displaySize.y - size.y) * 0.52f + 150.0f * scale),
+        ImVec2((displaySize.x - size.x) * 0.72f + offsetX * scale,
+               (displaySize.y - size.y) * 0.52f + offsetY * scale),
         ImGuiCond_Always);
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     // Apply alpha to this launcher window only; the trainer/menu is drawn separately at full opacity.
