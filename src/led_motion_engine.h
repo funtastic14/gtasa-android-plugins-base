@@ -1061,15 +1061,16 @@ inline float EvaluateMotionIntensity(
         float result = 0.008f;
         // Two opposing streams in Twin; two offset diagonal streams per
         // panel in Quad. Both are rendered as individual beads with tails.
-        for (int beam = 0; beam < 2; ++beam) {
+        const int beamCount = quad ? 4 : 2;
+        for (int beam = 0; beam < beamCount; ++beam) {
             const float lane = quad
-                ? (beam == 0 ? 0.31f : 0.69f) : 0.50f;
+                ? (0.20f + static_cast<float>(beam) * 0.20f) : 0.50f;
             const float laneY = panelCenterY +
                 (lane - 0.5f) *
                 (static_cast<float>(panelRowsSafe) /
                  static_cast<float>(totalRowsSafe));
             const bool reversePanel = (panelIndex & 1u) != 0u;
-            const bool fromLeft = (beam == 0) != reversePanel;
+            const bool fromLeft = ((beam & 1) == 0) != reversePanel;
             const float sourceX = fromLeft ? 0.0f : 1.0f;
             const float targetX = 0.5f;
             const float turnX = fromLeft ? 0.66f : 0.34f;
@@ -1126,10 +1127,10 @@ inline float EvaluateMotionIntensity(
         const float angle = std::atan2(dy, dx);
         float angularDelta = angle - (radius * 15.079645f - wavePhase);
         angularDelta = std::atan2(std::sin(angularDelta), std::cos(angularDelta));
-        const float angularWidth = 0.20f + 0.055f / (radius + 0.12f);
+        const float angularWidth = 0.28f + 0.08f / (radius + 0.12f);
         const float angularDot = clamp01(1.0f - std::fabs(angularDelta) / angularWidth);
         const float radialSlot = fract(radius * 8.0f - phase * 2.4f);
-        const float radialDot = clamp01(1.0f - std::fabs(radialSlot - 0.5f) / 0.22f);
+        const float radialDot = clamp01(1.0f - std::fabs(radialSlot - 0.5f) / 0.30f);
         const float bead = angularDot * radialDot;
         return 0.015f + 0.985f * bead * bead;
     }
@@ -1138,13 +1139,13 @@ inline float EvaluateMotionIntensity(
         const float angle = std::atan2(dy, dx);
         const float radialSlotA = fract(radius * 7.0f - phase * 2.0f);
         const float radialSlotB = fract(radius * 7.0f + phase * 2.0f + 0.5f);
-        const float radialDotA = clamp01(1.0f - std::fabs(radialSlotA - 0.5f) / 0.24f);
-        const float radialDotB = clamp01(1.0f - std::fabs(radialSlotB - 0.5f) / 0.24f);
+        const float radialDotA = clamp01(1.0f - std::fabs(radialSlotA - 0.5f) / 0.32f);
+        const float radialDotB = clamp01(1.0f - std::fabs(radialSlotB - 0.5f) / 0.32f);
         float deltaA = angle - (radius * 13.0f - wavePhase);
         float deltaB = angle - (-radius * 13.0f + wavePhase + 3.14159265f);
         deltaA = std::atan2(std::sin(deltaA), std::cos(deltaA));
         deltaB = std::atan2(std::sin(deltaB), std::cos(deltaB));
-        const float width = 0.22f + 0.06f / (radius + 0.12f);
+        const float width = 0.30f + 0.08f / (radius + 0.12f);
         const float beadA = clamp01(1.0f - std::fabs(deltaA) / width) * radialDotA;
         const float beadB = clamp01(1.0f - std::fabs(deltaB) / width) * radialDotB;
         const float beads = std::max(beadA, beadB);
@@ -1163,9 +1164,9 @@ inline float EvaluateMotionIntensity(
             float deltaB = coreAngle - (coreRadius * 10.5f - corePhase + 3.14159265f);
             deltaA = std::atan2(std::sin(deltaA), std::cos(deltaA));
             deltaB = std::atan2(std::sin(deltaB), std::cos(deltaB));
-            const float width = 0.24f + 0.07f / (coreRadius + 0.14f);
+            const float width = 0.32f + 0.09f / (coreRadius + 0.14f);
             const float slot = fract(coreRadius * 6.0f - phase * 1.8f * direction);
-            const float radialDot = clamp01(1.0f - std::fabs(slot - 0.5f) / 0.25f);
+            const float radialDot = clamp01(1.0f - std::fabs(slot - 0.5f) / 0.33f);
             const float armA = clamp01(1.0f - std::fabs(deltaA) / width);
             const float armB = clamp01(1.0f - std::fabs(deltaB) / width);
             return std::max(armA, armB) * radialDot;
