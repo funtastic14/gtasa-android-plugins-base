@@ -276,6 +276,11 @@ int32_t Hooked_NVEventGetNextEvent(VLS_NVEvent *event, int waitMSecs) {
             y[finger] = g_NVLastY[static_cast<size_t>(finger)];
         }
 
+        // Record the original queue action before translating it. In particular,
+        // a raw action value of zero must remain visible even if this router does
+        // not recognize it as one of the custom NVEvent action constants.
+        TraceTouch("NVEVENT_RAW", finger, routedAction, x[finger], y[finger], false);
+
         int touchType = 0;
         if (routedAction == VLS_NV_MULTITOUCH_DOWN) {
             touchType = 2;
