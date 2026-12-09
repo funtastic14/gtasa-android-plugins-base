@@ -158,8 +158,15 @@ void DrawLauncher(float scale) {
     if (ImGui::Begin("##Launcher", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
                          ImGuiWindowFlags_NoSavedSettings)) {
-        const ImVec2 pMin = ImGui::GetCursorScreenPos();
-        ImGui::InvisibleButton("##LauncherDrag", size);
+        // Match the launcher hit target to the exact top-level rectangle registered
+        // with the shared touch coordinator. GetCursorScreenPos() can be inset by
+        // window padding, leaving a narrow strip that captures the touch for the
+        // game/UI coordinator but is outside the ImGui drag item.
+        const ImVec2 launcherPos = ImGui::GetWindowPos();
+        const ImVec2 launcherSize = ImGui::GetWindowSize();
+        const ImVec2 pMin = launcherPos;
+        ImGui::SetCursorScreenPos(launcherPos);
+        ImGui::InvisibleButton("##LauncherDrag", launcherSize);
 
         // Use ImGui's active-item capture for the entire touch gesture. The
         // active ID remains owned after the finger leaves the launcher's bounds.
@@ -174,8 +181,8 @@ void DrawLauncher(float scale) {
                 moved = true;
             if (moved) {
                 const ImVec2 next(pressWindow.x + delta.x, pressWindow.y + delta.y);
-                const ImVec2 clamped(std::clamp(next.x, 0.0f, std::max(0.0f, display.x - size.x)),
-                                     std::clamp(next.y, 0.0f, std::max(0.0f, display.y - size.y)));
+                const ImVec2 clamped(std::clamp(next.x, 0.0f, std::max(0.0f, display.x - launcherSize.x)),
+                                     std::clamp(next.y, 0.0f, std::max(0.0f, display.y - launcherSize.y)));
                 ImGui::SetWindowPos(clamped, ImGuiCond_Always);
 
                 // Keep the trainer at the same relative offset from its launcher.
@@ -207,7 +214,7 @@ void DrawLauncher(float scale) {
             moved = false;
         }
 
-        const ImVec2 pMax(pMin.x + size.x, pMin.y + size.y);
+        const ImVec2 pMax(pMin.x + launcherSize.x, pMin.y + launcherSize.y);
         if (hasImage) {
             const auto id = static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(g_pButtonTexture->raster));
             ImGui::GetWindowDrawList()->AddImage(id, pMin, pMax);
