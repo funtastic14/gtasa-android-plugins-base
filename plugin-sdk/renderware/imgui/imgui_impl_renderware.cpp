@@ -575,6 +575,12 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
                      static_cast<unsigned>(rects.size()), width, height);
         for (size_t i = 0; i < rects.size(); ++i) {
             const auto &r = rects[i];
+            char rectLine[192];
+            const int rectLength = std::snprintf(rectLine, sizeof(rectLine),
+                "VLS_TOUCH_TRACE RECT index=%u left=%.1f top=%.1f right=%.1f bottom=%.1f\\n",
+                static_cast<unsigned>(i), r.left, r.top, r.right, r.bottom);
+            if (rectLength > 0 && static_cast<size_t>(rectLength) < sizeof(rectLine))
+                VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(rectLine, static_cast<size_t>(rectLength)));
             logger->Info("VLS_TOUCH_TRACE RECT index=%u left=%.1f top=%.1f right=%.1f bottom=%.1f",
                          static_cast<unsigned>(i), r.left, r.top, r.right, r.bottom);
         }
@@ -814,6 +820,8 @@ bool ImGui_ImplRenderWare_Init(ImGui_RenderCallback renderCallback) {
     if (g_bInitialized)
         return true;
 
+    VLS::ProfileStorage::AppendDiagnosticText(
+        "touch_runtime.log", "\\n=== VLS runtime touch diagnostic session ===\\n");
     logger->Info("ImGui/RW: initializing...");
 
     IMGUI_CHECKVERSION();
