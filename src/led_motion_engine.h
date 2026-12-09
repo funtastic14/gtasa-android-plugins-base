@@ -1031,173 +1031,170 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::QuadStreamSerpentine:
     case LedMotionPattern::TwinStreamCurvedPull:
     case LedMotionPattern::QuadStreamCurvedPull: {
+        // Smooth flying-dragon ribbons: two or four independent curved lanes.
+        // Odd panels reverse travel direction while preserving the same curves.
         const bool quad = pattern == LedMotionPattern::QuadStreamSerpentine ||
                           pattern == LedMotionPattern::QuadStreamCurvedPull;
         const bool curved = pattern == LedMotionPattern::TwinStreamCurvedPull ||
                             pattern == LedMotionPattern::QuadStreamCurvedPull;
-        const uint32_t panelRowsSafe = std::max<uint32_t>(1u, stroboPanelRows > 0u ? stroboPanelRows : rows);
-        const uint32_t panelCountSafe = std::max<uint32_t>(1u, stroboPanelCount);
-        const uint32_t gapRows = stroboPanelCount > 0u ? stroboPanelGapRows : 0u;
-        const uint32_t stride = panelRowsSafe + gapRows;
-        const uint32_t totalRowsSafe = std::max<uint32_t>(1u, panelCountSafe * panelRowsSafe +
-            (panelCountSafe - 1u) * gapRows);
-        const uint32_t panelIndex = std::min<uint32_t>(panelCountSafe - 1u,
+        const uint32_t safePanelRows = std::max<uint32_t>(1u, stroboPanelRows ? stroboPanelRows : rows);
+        const uint32_t safePanelCount = std::max<uint32_t>(1u, stroboPanelCount);
+        const uint32_t gap = stroboPanelCount ? stroboPanelGapRows : 0u;
+        const uint32_t stride = safePanelRows + gap;
+        const uint32_t totalRows = std::max<uint32_t>(1u,
+            safePanelCount * safePanelRows + (safePanelCount - 1u) * gap);
+        const uint32_t panel = std::min<uint32_t>(safePanelCount - 1u,
             static_cast<uint32_t>(row) / std::max<uint32_t>(1u, stride));
-        const uint32_t localRow = static_cast<uint32_t>(row) - panelIndex * stride;
-        if (localRow >= panelRowsSafe) return 0.008f;
-        const float panelHeight = static_cast<float>(panelRowsSafe) / static_cast<float>(totalRowsSafe);
-        const float panelCenterY = (static_cast<float>(panelIndex * stride) +
-            0.5f * static_cast<float>(panelRowsSafe)) / static_cast<float>(totalRowsSafe);
-        const float progress = phase < 0.48f ? phase / 0.48f :
-            (phase < 0.54f ? 1.0f : (1.0f - phase) / 0.46f);
-        const bool returning = phase >= 0.54f;
-        const float travel = clamp01(progress);
-        float result = 0.008f;
-        const int beamCount = quad ? 4 : 2;
-        for (int beam = 0; beam < beamCount; ++beam) {
-            const float lane = quad ? (0.16f + static_cast<float>(beam) * (0.68f / 3.0f))
-                                    : (beam == 0 ? 0.28f : 0.72f);
-            const float laneY = panelCenterY + (lane - 0.5f) * panelHeight;
-            const bool reversePanel = (panelIndex & 1u) != 0u;
-            const bool fromLeft = ((beam & 1) == 0) != reversePanel;
-            const float sourceX = fromLeft ? 0.0f : 1.0f;
+        const uint32_t localRow = static_cast<uint32_t>(row) - panel * stride;
+        if (localRow >= safePanelRows) return 0.008f;
+        const float panelH = static_cast<float>(safePanelRows) / static_cast<float>(totalRows);
+        const float centerY = (static_cast<float>(panel * stride) + 0.5f * safePanelRows) /
+            static_cast<float>(totalRows);
+        const float travelPhase = fract(phase * 0.72f);
+        const bool returning = travelPhase >= 0.5f;
+        const float t = returning ? (travelPhase - 0.5f) * 2.0f : travelPhase * 2.0f;
+        const float travel = t * t * (3.0f - 2.0f * t);
+        const int lanes = quad ? 4 : 2;
+        float intensity = 0.008f;
+        for (int lane = 0; lane < lanes; ++lane) {
+            const float laneOffset = quad
+                ? (static_cast<float>(lane) - 1.5f) * 0.19f
+                : (lane == 0 ? -0.20f : 0.20f);
+            const bool fromLeft = ((lane & 1) == 0) != ((panel & 1u) != 0u);
+            const float xHead = fromLeft ? travel : 1.0f - travel;
+            const float envelope = std::sin(3.14159265f * travel);
+            const float curve = (curved ? 0.24f : 0.16f) * envelope;
+            const float phaseOffset = static_cast<float>(lane) * 1.35f;
+            const float yHead = centerY + laneOffset * panelH +
+                curve * panelH * std::sin(travel * 6.2831853f + phaseOffset);
             const float direction = fromLeft ? 1.0f : -1.0f;
-            const auto pathPoint = [&](float t, float& px, float& py) {
-                t = clamp01(t);
-                const float smooth = t * t * (3.0f - 2.0f * t);
-                px = sourceX + (0.5f - sourceX) * t;
-                const float baseY = laneY + (panelCenterY - laneY) * smooth;
-                const float envelope = std::sin(3.14159265f * t);
-                const float wave = std::sin(t * 6.28318530f + static_cast<float>(beam) * 3.14159265f);
-                const float amplitude = panelHeight * (curved ? 0.145f : 0.095f);
-                px += curved ? direction * 0.035f * envelope : 0.0f;
-                py = baseY + amplitude * envelope * wave;
-            };
-            float beamResult = 0.008f;
-            for (int bead = 0; bead < 6; ++bead) {
-                // Tail beads compress progressively as the head reaches center.
-                const float offset = static_cast<float>(bead) * 0.060f *
-                    (1.0f - 0.45f * travel);
-                const float beadT = returning ? travel + offset : travel - offset;
-                if (beadT < 0.0f || beadT > 1.0f) continue;
-                float bx = 0.0f, by = 0.0f;
-                pathPoint(beadT, bx, by);
-                const float ddx = (x - bx) * static_cast<float>(std::max<uint16_t>(1u, columns));
-                const float ddy = (y - by) * static_cast<float>(std::max<uint16_t>(1u, rows));
+            for (int bead = 0; bead < 7; ++bead) {
+                const float tailT = std::max(0.0f, travel - bead * 0.055f);
+                const float tailX = (fromLeft ? tailT : 1.0f - tailT);
+                const float tailEnvelope = std::sin(3.14159265f * tailT);
+                const float tailY = centerY + laneOffset * panelH +
+                    (curved ? 0.24f : 0.16f) * tailEnvelope * panelH *
+                    std::sin(tailT * 6.2831853f + phaseOffset);
+                const float ddx = (x - tailX) * static_cast<float>(std::max<uint16_t>(1u, columns));
+                const float ddy = (y - tailY) * static_cast<float>(std::max<uint16_t>(1u, rows));
                 const float distance = std::sqrt(ddx * ddx + ddy * ddy);
-                const float core = clamp01(1.0f - distance * 0.92f);
-                const float softEdge = clamp01(1.0f - distance * 0.54f);
-                const float tailLevel = 1.0f - static_cast<float>(bead) * 0.125f;
-                beamResult = std::max(beamResult,
-                    std::max(core, softEdge * 0.78f) * tailLevel);
+                const float beadSize = bead == 0 ? 1.10f : 0.78f;
+                const float dot = clamp01(1.0f - distance / beadSize);
+                intensity = std::max(intensity, dot * (1.0f - bead * 0.105f));
             }
-            // Stagger absorption by stream index: each stream compresses,
-            // dims and disappears in sequence, with all streams gone at 54%.
-            const float fadeStart = 0.48f + static_cast<float>(beam) * 0.012f;
-            const float fadeDuration = 0.06f - static_cast<float>(beam) * 0.012f;
-            const float beamFade = (phase < fadeStart || phase >= 0.54f) ? 1.0f :
-                clamp01(1.0f - (phase - fadeStart) / fadeDuration);
-            result = std::max(result, beamResult * beamFade);
+            // A thin continuous curve behind the beads makes the serpentine
+            // shape readable instead of looking like a straight dotted dash.
+            const float nearestT = clamp01(fromLeft ? x : 1.0f - x);
+            const float pathEnvelope = std::sin(3.14159265f * nearestT);
+            const float pathY = centerY + laneOffset * panelH +
+                (curved ? 0.24f : 0.16f) * pathEnvelope * panelH *
+                std::sin(nearestT * 6.2831853f + phaseOffset);
+            const float pathDistance = std::fabs(y - pathY) * static_cast<float>(std::max<uint16_t>(1u, rows));
+            intensity = std::max(intensity, clamp01(1.0f - pathDistance * 1.7f) * 0.20f);
+            (void)xHead;
+            (void)yHead;
+            (void)direction;
         }
-        return std::max(0.008f, result);
+        // Compress the entire ribbon briefly at the panel center, then return.
+        const float centerPulse = 0.72f + 0.28f * std::sin(phase * 6.2831853f);
+        return std::max(0.008f, intensity * centerPulse);
     }
     case LedMotionPattern::DotSpiral: {
-        // Compact luminous beads trace one continuous logarithmic spiral.
-        // Radial spacing makes the trail read as individual LED points,
-        // rather than a soft rotating ribbon.
+        // A ring of individually resolved beads circles on an oval track;
+        // this is intentionally not a logarithmic spiral.
+        constexpr float TWO_PI = 6.2831853f;
         const float angle = std::atan2(dy, dx);
-        float angularDelta = angle - (radius * 12.566371f - wavePhase);
-        angularDelta = std::atan2(std::sin(angularDelta), std::cos(angularDelta));
-        const float angularWidth = 0.36f + 0.10f / (radius + 0.16f);
-        const float angularDot = clamp01(1.0f - std::fabs(angularDelta) / angularWidth);
-        const float radialSlot = fract(radius * 5.0f - phase * 2.4f);
-        const float radialDot = clamp01(1.0f - std::fabs(radialSlot - 0.5f) / 0.38f);
-        const float bead = angularDot * radialDot;
-        return 0.015f + 0.985f * bead * bead;
+        const float ringRadius = 0.24f + 0.035f * std::sin(wavePhase * 0.7f);
+        const float trackDistance = std::fabs(radius - ringRadius);
+        float beads = 0.0f;
+        for (int i = 0; i < 12; ++i) {
+            const float beadAngle = TWO_PI * static_cast<float>(i) / 12.0f + wavePhase;
+            float delta = angle - beadAngle;
+            delta = std::atan2(std::sin(delta), std::cos(delta));
+            const float angular = clamp01(1.0f - std::fabs(delta) * 2.8f);
+            const float radial = clamp01(1.0f - trackDistance * 18.0f);
+            beads = std::max(beads, angular * radial);
+        }
+        return 0.012f + 0.988f * beads;
     }
     case LedMotionPattern::TwinDotVortex: {
-        // Two interleaved dotted arms rotate in opposite angular directions.
+        // Two separate counter-rotating elliptical bead orbits.
+        constexpr float TWO_PI = 6.2831853f;
         const float angle = std::atan2(dy, dx);
-        const float radialSlotA = fract(radius * 4.5f - phase * 2.0f);
-        const float radialSlotB = fract(radius * 7.0f + phase * 2.0f + 0.5f);
-        const float radialDotA = clamp01(1.0f - std::fabs(radialSlotA - 0.5f) / 0.40f);
-        const float radialDotB = clamp01(1.0f - std::fabs(radialSlotB - 0.5f) / 0.40f);
-        float deltaA = angle - (radius * 10.5f - wavePhase);
-        float deltaB = angle - (-radius * 13.0f + wavePhase + 3.14159265f);
-        deltaA = std::atan2(std::sin(deltaA), std::cos(deltaA));
-        deltaB = std::atan2(std::sin(deltaB), std::cos(deltaB));
-        const float width = 0.36f + 0.09f / (radius + 0.16f);
-        const float beadA = clamp01(1.0f - std::fabs(deltaA) / width) * radialDotA;
-        const float beadB = clamp01(1.0f - std::fabs(deltaB) / width) * radialDotB;
-        const float beads = std::max(beadA, beadB);
-        return 0.012f + 0.988f * beads * beads;
+        float result = 0.0f;
+        for (int orbit = 0; orbit < 2; ++orbit) {
+            const float orbitRadius = orbit == 0 ? 0.19f : 0.34f;
+            const float orbitPhase = wavePhase * (orbit == 0 ? 1.0f : -0.72f);
+            const float radial = clamp01(1.0f - std::fabs(radius - orbitRadius) * 20.0f);
+            for (int bead = 0; bead < 8; ++bead) {
+                float delta = angle - (TWO_PI * bead / 8.0f + orbitPhase);
+                delta = std::atan2(std::sin(delta), std::cos(delta));
+                const float dot = clamp01(1.0f - std::fabs(delta) * 2.4f);
+                result = std::max(result, radial * dot);
+            }
+        }
+        return 0.012f + 0.988f * result;
     }
     case LedMotionPattern::DoubleCoreDotVortex: {
-        // Two counter-rotating dotted vortices orbit around separate cores.
-        const auto coreBeads = [&](float centerX, float direction) {
-            const float coreDx = (x - centerX) * aspectScaleX;
+        // Two distinct gravity wells with their own elliptical bead rings.
+        constexpr float TWO_PI = 6.2831853f;
+        float result = 0.0f;
+        for (int core = 0; core < 2; ++core) {
+            const float cx = core == 0 ? 0.29f : 0.71f;
+            const float coreDx = (x - cx) * aspectScaleX;
             const float coreDy = dy;
-            const float coreRadius = std::sqrt(coreDx * coreDx + coreDy * coreDy) *
-                radialNormalization * 1.55f;
-            const float coreAngle = std::atan2(coreDy, coreDx);
-            const float corePhase = wavePhase * direction;
-            float deltaA = coreAngle - (coreRadius * 10.5f - corePhase);
-            float deltaB = coreAngle - (coreRadius * 10.5f - corePhase + 3.14159265f);
-            deltaA = std::atan2(std::sin(deltaA), std::cos(deltaA));
-            deltaB = std::atan2(std::sin(deltaB), std::cos(deltaB));
-            const float width = 0.38f + 0.10f / (coreRadius + 0.16f);
-            const float slot = fract(coreRadius * 4.5f - phase * 1.8f * direction);
-            const float radialDot = clamp01(1.0f - std::fabs(slot - 0.5f) / 0.40f);
-            const float armA = clamp01(1.0f - std::fabs(deltaA) / width);
-            const float armB = clamp01(1.0f - std::fabs(deltaB) / width);
-            return std::max(armA, armB) * radialDot;
-        };
-        const float leftCore = coreBeads(0.31f, 1.0f);
-        const float rightCore = coreBeads(0.69f, -1.0f);
-        const float beads = std::max(leftCore, rightCore);
-        return 0.01f + 0.99f * beads * beads;
+            const float localRadius = std::sqrt(coreDx * coreDx + coreDy * coreDy) * radialNormalization;
+            const float angle = std::atan2(coreDy, coreDx);
+            const float orbitRadius = 0.13f + 0.035f * std::sin(wavePhase * (core == 0 ? 1.0f : -1.0f));
+            const float radial = clamp01(1.0f - std::fabs(localRadius - orbitRadius) * 22.0f);
+            for (int bead = 0; bead < 7; ++bead) {
+                float delta = angle - (TWO_PI * bead / 7.0f + wavePhase * (core == 0 ? 1.0f : -1.0f));
+                delta = std::atan2(std::sin(delta), std::cos(delta));
+                result = std::max(result, radial * clamp01(1.0f - std::fabs(delta) * 2.5f));
+            }
+            // A small bright core differentiates the two attractors.
+            result = std::max(result, clamp01(1.0f - localRadius * 18.0f) * 0.72f);
+        }
+        return 0.012f + 0.988f * result;
     }
     case LedMotionPattern::BlackHole: {
-        // Curved inward orbital paths from the outer perimeter. Radius
-        // contracts nonlinearly, accelerating beads toward the exact canvas
-        // center; beads shrink and fade at the event horizon, never ejecting.
-        constexpr int particleCount = 14;
-        constexpr float TWO_PI = 6.28318530718f;
-        if (radius <= 0.045f) return 0.008f;
-        float beads = 0.0f;
-        for (int particle = 0; particle < particleCount; ++particle) {
-            const float stagger = static_cast<float>(particle) / static_cast<float>(particleCount);
-            const float travel = fract(phase * 0.82f + stagger);
-            if (travel >= 0.985f) continue;
+        // Gravitational lensing: persistent curved orbital tracks plus beads
+        // that accelerate inward and vanish at the event horizon.
+        constexpr float TWO_PI = 6.2831853f;
+        const float angle = std::atan2(dy, dx);
+        const float horizon = 0.075f;
+        float orbitLines = 0.0f;
+        // Several clearly visible curved elliptical paths around the center.
+        for (int orbit = 0; orbit < 4; ++orbit) {
+            const float baseRadius = 0.16f + static_cast<float>(orbit) * 0.075f;
+            const float ellipticRadius = baseRadius *
+                (1.0f + 0.22f * std::cos(2.0f * angle + wavePhase * 0.22f));
+            const float line = clamp01(1.0f - std::fabs(radius - ellipticRadius) * 30.0f);
+            orbitLines = std::max(orbitLines, line * (0.28f + 0.08f * orbit));
+        }
+        float particles = 0.0f;
+        for (int particle = 0; particle < 12; ++particle) {
+            const float seed = static_cast<float>(particle) / 12.0f;
+            const float travel = fract(phase * 0.72f + seed);
             const float remaining = 1.0f - travel;
-            const float originAngle = stagger * TWO_PI;
-            const float originCos = std::cos(originAngle);
-            const float originSin = std::sin(originAngle);
-            const float edgeRadiusX = 0.5f * aspectScaleX /
-                std::max(0.0001f, std::fabs(originCos));
-            const float edgeRadiusY = 0.5f * aspectScaleY /
-                std::max(0.0001f, std::fabs(originSin));
-            const float edgeRadius = std::min(edgeRadiusX, edgeRadiusY) * radialNormalization;
-            // Exponent below one makes inward radial velocity increase near
-            // the horizon instead of easing to a stop before absorption.
-            const float orbitRadius = edgeRadius * std::pow(remaining, 0.72f);
-            const float orbitAngle = originAngle +
+            const float orbitAngle = seed * TWO_PI +
                 ((particle & 1) ? -1.0f : 1.0f) *
-                (0.72f * travel + 0.22f * std::sin(3.14159265f * travel));
-            const float px = 0.5f + orbitRadius * std::cos(orbitAngle) /
-                (aspectScaleX * radialNormalization);
-            const float py = 0.5f + orbitRadius * std::sin(orbitAngle) /
-                (aspectScaleY * radialNormalization);
+                (1.65f * travel + 0.28f * std::sin(TWO_PI * travel));
+            const float particleRadius = 0.47f * std::pow(remaining, 0.68f);
+            const float px = 0.5f + particleRadius * std::cos(orbitAngle) / aspectScaleX;
+            const float py = 0.5f + particleRadius * std::sin(orbitAngle) / aspectScaleY;
             const float ddx = (x - px) * static_cast<float>(std::max<uint16_t>(1u, columns));
             const float ddy = (y - py) * static_cast<float>(std::max<uint16_t>(1u, rows));
             const float distance = std::sqrt(ddx * ddx + ddy * ddy);
-            const float shrink = 0.38f + 0.62f * remaining;
-            const float dot = clamp01(1.0f - distance / (0.78f * shrink + 0.12f));
-            const float fade = clamp01((0.985f - travel) / 0.20f);
-            beads = std::max(beads, dot * fade * (0.72f + 0.28f * travel));
+            const float particleSize = 0.95f * (0.28f + 0.72f * remaining);
+            const float fade = clamp01((remaining - 0.035f) * 12.0f);
+            const float dot = clamp01(1.0f - distance / particleSize);
+            particles = std::max(particles, dot * fade);
         }
-        const float horizonMask = clamp01((radius - 0.045f) / 0.055f);
-        return 0.008f + 0.992f * beads * horizonMask;
+        const float horizonMask = clamp01((radius - horizon) / 0.035f);
+        const float centralShadow = radius < horizon ? 0.0f : 0.0f;
+        (void)centralShadow;
+        return 0.008f + 0.992f * std::max(orbitLines * horizonMask, particles * horizonMask);
     }
     case LedMotionPattern::PoliceFlash: {
         // Alternating left/right warning blocks with a brief center blackout.
