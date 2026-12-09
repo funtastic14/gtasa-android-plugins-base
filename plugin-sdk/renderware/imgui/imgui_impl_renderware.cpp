@@ -108,7 +108,7 @@ int g_TouchFinger = -1;
 float g_LastTouchY = 0.0f;
 float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
-std::array<bool, 2> g_RawTouchWasDown{};
+std::array<bool, 2> g_PolledTouchCaptured{};
 // Temporary input trace: bounded so logcat remains readable during a short diagnostic session.
 std::atomic<uint32_t> g_TouchTraceCount{0};
 void TraceTouch(const char *stage, int finger, int action, float x, float y, bool consumed) {
@@ -143,11 +143,12 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
             g_LastTouchY = y;
         }
     } else if (type == 1 /* TOUCH_POP */ || type == 4 /* TOUCH_CANCEL */) {
+        // A secondary captured finger must never release the primary ImGui mouse.
         if (finger == g_TouchFinger) {
             g_TouchDown = false;
             g_TouchFinger = -1;
+            io.AddMouseButtonEvent(0, false);
         }
-        io.AddMouseButtonEvent(0, false);
     }
 }
 
@@ -368,46 +369,63 @@ bool Hooked_IsDoubleTapped(int widget, bool enabled, int finger) {
     return g_pfnOriginalIsDoubleTapped(widget, enabled, finger);
 }
 
-// Poll the original GTA touch state, bypassing the gameplay filter above.
-void PollGameTouch(ImGuiIO &io) {
-    const auto isTouchDown = g_pfnOriginalIsTouchDown
-        ? g_pfnOriginalIsTouchDown
-        : CTouchInterface::IsTouchDown;
-    const auto getTouchPosition = g_pfnOriginalGetTouchPosition
-        ? g_pfnOriginalGetTouchPosition
-        : CTouchInterface::GetTouchPosition;
+// Poll GTA's authoritative CTouchInterface state. NVEvent's local packet layout
+// is not ABI-verified on the supported devices, so it is deliberately not used
+// as an ImGui input source. Ownership is decided once by the shared coordinator;
+// the same decision is consumed by the gameplay-query hooks.
+void PollGameTouch(ImGuiIO &io, int width, int height) {
+    if (!g_pfnOriginalIsTouchDown || !g_pfnOriginalGetTouchPosition || width <= 0 || height <= 0)
+        return;
 
-    std::array<bool, 2> rawDown{};
+    std::array<bool, 2> down{};
+    std::array<CVector2D, 2> position{};
     for (int finger = 0; finger < 2; ++finger) {
-        rawDown[static_cast<size_t>(finger)] = isTouchDown(finger);
-        if (!rawDown[static_cast<size_t>(finger)] && g_RawTouchWasDown[static_cast<size_t>(finger)])
-            g_Coordinator.ShouldConsumeGameTouch(finger, false, 0.0f, 0.0f);
-        g_RawTouchWasDown[static_cast<size_t>(finger)] = rawDown[static_cast<size_t>(finger)];
-    }
-
-    if (g_TouchDown) {
-        if (!rawDown[static_cast<size_t>(g_TouchFinger)]) {
-            QueueTouchEvent(io, 1, g_TouchFinger, g_LastTouchX, g_LastTouchY);
-            return;
+        down[static_cast<size_t>(finger)] = g_pfnOriginalIsTouchDown(finger);
+        if (down[static_cast<size_t>(finger)]) {
+            position[static_cast<size_t>(finger)] = g_pfnOriginalGetTouchPosition(finger);
+            float &x = position[static_cast<size_t>(finger)].x;
+            float &y = position[static_cast<size_t>(finger)].y;
+            if (x >= 0.0f && x <= 1.0f && y >= 0.0f && y <= 1.0f) {
+                x *= static_cast<float>(width);
+                y *= static_cast<float>(height);
+            }
+            if (!std::isfinite(x) || !std::isfinite(y) || x < 0.0f || y < 0.0f ||
+                x >= static_cast<float>(width) || y >= static_cast<float>(height))
+                down[static_cast<size_t>(finger)] = false;
         }
 
-        const CVector2D position = getTouchPosition(g_TouchFinger);
-        if (std::isfinite(position.x) && std::isfinite(position.y) &&
-            (position.x != g_LastTouchX || position.y != g_LastTouchY))
-            QueueTouchEvent(io, 3, g_TouchFinger, position.x, position.y);
-        return;
+        const bool captured = g_Coordinator.ShouldConsumeGameTouch(
+            finger, down[static_cast<size_t>(finger)],
+            position[static_cast<size_t>(finger)].x,
+            position[static_cast<size_t>(finger)].y);
+
+        if (down[static_cast<size_t>(finger)] && captured) {
+            if (!g_PolledTouchCaptured[static_cast<size_t>(finger)]) {
+                g_PolledTouchCaptured[static_cast<size_t>(finger)] = true;
+                if (!g_TouchDown)
+                    QueueTouchEvent(io, 2, finger, position[static_cast<size_t>(finger)].x,
+                                    position[static_cast<size_t>(finger)].y);
+            } else if (g_TouchDown && g_TouchFinger == finger) {
+                QueueTouchEvent(io, 3, finger, position[static_cast<size_t>(finger)].x,
+                                position[static_cast<size_t>(finger)].y);
+            }
+        } else if (!down[static_cast<size_t>(finger)] &&
+                   g_PolledTouchCaptured[static_cast<size_t>(finger)]) {
+            if (g_TouchDown && g_TouchFinger == finger)
+                QueueTouchEvent(io, 1, finger, g_LastTouchX, g_LastTouchY);
+            g_PolledTouchCaptured[static_cast<size_t>(finger)] = false;
+        }
     }
 
-    for (int finger = 0; finger < 2; ++finger) {
-        if (!rawDown[static_cast<size_t>(finger)])
-            continue;
-
-        const CVector2D position = getTouchPosition(finger);
-        if (!std::isfinite(position.x) || !std::isfinite(position.y))
-            return;
-
-        QueueTouchEvent(io, 2, finger, position.x, position.y);
-        return;
+    if (!g_TouchDown) {
+        for (int finger = 0; finger < 2; ++finger) {
+            if (!g_PolledTouchCaptured[static_cast<size_t>(finger)] ||
+                !down[static_cast<size_t>(finger)])
+                continue;
+            QueueTouchEvent(io, 2, finger, position[static_cast<size_t>(finger)].x,
+                            position[static_cast<size_t>(finger)].y);
+            break;
+        }
     }
 }
 
@@ -522,6 +540,9 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
     io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
     io.DeltaTime = deltaTime;
 
+    // Feed ImGui from original CTouchInterface state before NewFrame().
+    PollGameTouch(io, width, height);
+
     if (count > 0) {
         for (uint32_t i = 0; i < count; ++i) {
             const ImGuiShared::Touch &ev = events[i];
@@ -598,7 +619,7 @@ void ClientReset(void *) {
     g_LastTouchY = 0.0f;
     g_LastTouchX = 0.0f;
     g_PendingTouchScroll = 0.0f;
-    g_RawTouchWasDown.fill(false);
+    g_PolledTouchCaptured.fill(false);
     g_NVLastAction = {VLS_NV_MULTITOUCH_UP, VLS_NV_MULTITOUCH_UP};
     g_NVLastX.fill(0.0f);
     g_NVLastY.fill(0.0f);
@@ -706,21 +727,11 @@ void InstallProviderHooks() {
         reinterpret_cast<void *>(&Hooked_IsDoubleTapped),
         reinterpret_cast<void **>(&g_pfnOriginalIsDoubleTapped)) && touchHooksOk;
 
-    // Hook NVEventGetNextEvent so touch packets are filtered before GTA's
-    // ProcessEvents converts them into AND_TouchEvent. Do not hook AND_TouchEvent:
-    // that function participates in a conflicting hook chain on Mali devices.
-    void *pGetNextEvent = reinterpret_cast<void *>(
-        aml->GetSym(GetMainLibrary(), "_Z19NVEventGetNextEventP7NVEventi"));
-    if (pGetNextEvent) {
-        aml->Hook(pGetNextEvent, reinterpret_cast<void *>(&Hooked_NVEventGetNextEvent),
-                  reinterpret_cast<void **>(&g_pfnOriginalNVEventGetNextEvent));
-        if (g_pfnOriginalNVEventGetNextEvent)
-            logger->Info("ImGui/RW: NVEvent multitouch queue filter installed");
-        else
-            logger->Error("ImGui/RW: NVEvent multitouch queue hook failed");
-    } else {
-        logger->Error("ImGui/RW: NVEventGetNextEvent symbol not found; raw touch routing unavailable");
-    }
+    // Do not parse NVEvent packets: the locally inferred NVEvent layout/action
+    // fields are not valid on the tested Mali build. ImGui input is polled from
+    // the original CTouchInterface getters in ClientFrame; gameplay filtering
+    // uses the same coordinator ownership decision. AND_TouchEvent is untouched.
+    logger->Info("ImGui/RW: using polled CTouchInterface input; NVEvent parser disabled");
 
     // Filter the coordinate getter instead of hooking Android's input dispatcher.
     // ImGui keeps the original pointer; gameplay receives an off-screen position only
