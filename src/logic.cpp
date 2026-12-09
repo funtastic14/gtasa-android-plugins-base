@@ -562,12 +562,31 @@ static void RenderEditor() {
         launcherFlags
     );
 
-    if (ImGui::Button(
-            g_editorOpen ? "LED Editor: OPEN" : "LED",
-            ImVec2(110.0f, 42.0f)
-        )) {
-        g_editorOpen = !g_editorOpen;
+    const bool launcherPressed = ImGui::Button(
+        g_editorOpen ? "LED Editor: OPEN" : "LED",
+        ImVec2(110.0f, 42.0f)
+    );
+    const ImVec2 launcherMin = ImGui::GetItemRectMin();
+    const ImVec2 launcherMax = ImGui::GetItemRectMax();
+    const bool launcherHovered = ImGui::IsItemHovered();
+    const bool launcherActive = ImGui::IsItemActive();
+    static uint32_t launcherTraceFrame = 0;
+    ++launcherTraceFrame;
+    if (launcherPressed || launcherTraceFrame % 60 == 0) {
+        const ImGuiIO &io = ImGui::GetIO();
+        const ImVec2 windowPos = ImGui::GetWindowPos();
+        const ImVec2 windowSize = ImGui::GetWindowSize();
+        logger->Info(
+            "VLS_LAUNCHER_TRACE frame=%u window=(%.1f,%.1f %.1fx%.1f) button=(%.1f,%.1f)-(%.1f,%.1f) mouse=(%.1f,%.1f) down=%d clicked=%d hovered=%d active=%d pressed=%d",
+            launcherTraceFrame, windowPos.x, windowPos.y, windowSize.x, windowSize.y,
+            launcherMin.x, launcherMin.y, launcherMax.x, launcherMax.y,
+            io.MousePos.x, io.MousePos.y, io.MouseDown[0] ? 1 : 0,
+            io.MouseClicked[0] ? 1 : 0, launcherHovered ? 1 : 0,
+            launcherActive ? 1 : 0, launcherPressed ? 1 : 0
+        );
     }
+    if (launcherPressed)
+        g_editorOpen = !g_editorOpen;
 
     ImGui::End();
 
