@@ -20,7 +20,10 @@ ConfigEntry *g_pLauncherOffsetX = nullptr;
 ConfigEntry *g_pLauncherOffsetY = nullptr;
 ConfigEntry *g_pTrainerWidth = nullptr;
 ConfigEntry *g_pTrainerHeight = nullptr;
+ConfigEntry *g_pTrainerPosX = nullptr;
+ConfigEntry *g_pTrainerPosY = nullptr;
 bool g_bTrainerSizeInitialized = false;
+bool g_bTrainerPositionInitialized = false;
 int g_nHour = 12;
 int g_nMinute = 0;
 int g_nWeatherIndex = 0;
@@ -99,6 +102,33 @@ void EnsureLauncherConfig() {
     if (!g_pLauncherOffsetY) g_pLauncherOffsetY = cfg->Bind("LauncherOffsetY", 150.0f, "Launcher");
     if (!g_pTrainerWidth) g_pTrainerWidth = cfg->Bind("TrainerWindowWidth", 460.0f, "Launcher");
     if (!g_pTrainerHeight) g_pTrainerHeight = cfg->Bind("TrainerWindowHeight", 340.0f, "Launcher");
+    if (!g_pTrainerPosX) g_pTrainerPosX = cfg->Bind("TrainerWindowPosX", -1.0f, "Launcher");
+    if (!g_pTrainerPosY) g_pTrainerPosY = cfg->Bind("TrainerWindowPosY", -1.0f, "Launcher");
+}
+
+ImVec2 EnsureTrainerPosition(const ImVec2 &display, float scale) {
+    EnsureLauncherConfig();
+    const float minW = 320.0f * scale;
+    const float minH = 240.0f * scale;
+    const float maxW = std::max(minW, display.x - 20.0f * scale);
+    const float maxH = std::max(minH, display.y - 20.0f * scale);
+    const float savedW = g_pTrainerWidth ? g_pTrainerWidth->GetFloat() : 460.0f;
+    const float savedH = g_pTrainerHeight ? g_pTrainerHeight->GetFloat() : 340.0f;
+    const float w = std::clamp(savedW * scale, minW, maxW);
+    const float h = std::clamp(savedH * scale, minH, maxH);
+
+    float x = g_pTrainerPosX ? g_pTrainerPosX->GetFloat() : -1.0f;
+    float y = g_pTrainerPosY ? g_pTrainerPosY->GetFloat() : -1.0f;
+    if (!g_bTrainerPositionInitialized || x < 0.0f || y < 0.0f) {
+        x = (display.x - w) * 0.5f;
+        y = (display.y - h) * 0.45f;
+        g_bTrainerPositionInitialized = true;
+    }
+    x = std::clamp(x, 0.0f, std::max(0.0f, display.x - w));
+    y = std::clamp(y, 0.0f, std::max(0.0f, display.y - h));
+    if (g_pTrainerPosX) g_pTrainerPosX->SetFloat(x);
+    if (g_pTrainerPosY) g_pTrainerPosY->SetFloat(y);
+    return ImVec2(x, y);
 }
 
 void DrawLauncher(float scale) {
@@ -120,6 +150,7 @@ void DrawLauncher(float scale) {
 
     static bool moved = false;
     static ImVec2 pressWindow(0.0f, 0.0f);
+    static ImVec2 pressTrainerPosition(0.0f, 0.0f);
 
     if (ImGui::Begin("##Launcher", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
@@ -132,6 +163,7 @@ void DrawLauncher(float scale) {
         if (ImGui::IsItemActivated()) {
             moved = false;
             pressWindow = ImGui::GetWindowPos();
+            pressTrainerPosition = EnsureTrainerPosition(display, scale);
         }
         if (ImGui::IsItemActive()) {
             const ImVec2 delta = ImGui::GetMouseDragDelta(0, 4.0f);
@@ -142,6 +174,21 @@ void DrawLauncher(float scale) {
                 const ImVec2 clamped(std::clamp(next.x, 0.0f, std::max(0.0f, display.x - size.x)),
                                      std::clamp(next.y, 0.0f, std::max(0.0f, display.y - size.y)));
                 ImGui::SetWindowPos(clamped, ImGuiCond_Always);
+
+                // Keep the trainer at the same relative offset from its launcher.
+                // The trainer position is applied by DrawTrainerUI later this frame.
+                const float trainerW = std::clamp(
+                    (g_pTrainerWidth ? g_pTrainerWidth->GetFloat() : 460.0f) * scale,
+                    320.0f * scale, std::max(320.0f * scale, display.x - 20.0f * scale));
+                const float trainerH = std::clamp(
+                    (g_pTrainerHeight ? g_pTrainerHeight->GetFloat() : 340.0f) * scale,
+                    240.0f * scale, std::max(240.0f * scale, display.y - 20.0f * scale));
+                const float tx = std::clamp(pressTrainerPosition.x + delta.x, 0.0f,
+                                            std::max(0.0f, display.x - trainerW));
+                const float ty = std::clamp(pressTrainerPosition.y + delta.y, 0.0f,
+                                            std::max(0.0f, display.y - trainerH));
+                if (g_pTrainerPosX) g_pTrainerPosX->SetFloat(tx);
+                if (g_pTrainerPosY) g_pTrainerPosY->SetFloat(ty);
             }
         }
         const bool launcherReleased = ImGui::IsItemDeactivated();
@@ -275,8 +322,12 @@ void DrawTrainerUI(float scale) {
     static bool resizeMoved = false;
     static ImVec2 resizeStartSize(0.0f, 0.0f);
 
+    const ImVec2 trainerPosition = EnsureTrainerPosition(display, scale);
+    ImGui::SetNextWindowPos(trainerPosition, ImGuiCond_Always);
+
     if (ImGui::Begin("Simple Trainer###TrainerWindow", &g_bMenuOpen,
-                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
+                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
+                         ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
         if (ImGui::Button("OPEN STROBO EYES EDITOR", ImVec2(-1, 44.0f * scale))) {
             Logic::OpenStroboEyesEditor();
             ShowTextBox("Strobo Eyes editor opened. Select texture and save profile.");
