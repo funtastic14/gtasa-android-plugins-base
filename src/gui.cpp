@@ -21,8 +21,6 @@ ConfigEntry *g_pLauncherOffsetY = nullptr;
 ConfigEntry *g_pTrainerWidth = nullptr;
 ConfigEntry *g_pTrainerHeight = nullptr;
 bool g_bTrainerSizeInitialized = false;
-bool g_bLauncherDragMoved = false;
-ImVec2 g_LastTrainerSize(0.0f, 0.0f);
 int g_nHour = 12;
 int g_nMinute = 0;
 int g_nWeatherIndex = 0;
@@ -112,25 +110,45 @@ void DrawLauncher(float scale) {
     const ImVec2 anchor((display.x - size.x) * 0.72f, (display.y - size.y) * 0.52f);
     const float offsetX = g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f;
     const float offsetY = g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : 150.0f;
-    ImGui::SetNextWindowPos(ImVec2(anchor.x + offsetX, anchor.y + offsetY), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+
+    // Apply the saved position only when this ImGui window is first created.
+    // Reapplying it every frame cancels interactive movement.
+    ImGui::SetNextWindowPos(ImVec2(anchor.x + offsetX, anchor.y + offsetY), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.5f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+
+    static bool pointerDown = false;
+    static bool moved = false;
+    static ImVec2 pressMouse(0.0f, 0.0f);
+    static ImVec2 pressWindow(0.0f, 0.0f);
+
     if (ImGui::Begin("##Launcher", nullptr,
-                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
                          ImGuiWindowFlags_NoSavedSettings)) {
-        const ImVec2 pMin = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("##LauncherDrag", size);
-        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 3.0f)) {
-            const ImVec2 delta = ImGui::GetIO().MouseDelta;
-            float x = (g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : offsetX) + delta.x;
-            float y = (g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : offsetY) + delta.y;
-            x = std::clamp(x, -anchor.x, display.x - size.x - anchor.x);
-            y = std::clamp(y, -anchor.y, display.y - size.y - anchor.y);
-            if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(x);
-            if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(y);
-            g_bLauncherDragMoved = true;
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+
+        if (!pointerDown && ImGui::IsMouseClicked(0) && ImGui::IsItemHovered()) {
+            pointerDown = true;
+            moved = false;
+            pressMouse = mouse;
+            pressWindow = ImGui::GetWindowPos();
         }
+
+        if (pointerDown && ImGui::IsMouseDown(0)) {
+            const ImVec2 delta(mouse.x - pressMouse.x, mouse.y - pressMouse.y);
+            if (delta.x * delta.x + delta.y * delta.y >= 16.0f)
+                moved = true;
+            if (moved) {
+                const ImVec2 next(pressWindow.x + delta.x, pressWindow.y + delta.y);
+                const ImVec2 clamped(std::clamp(next.x, 0.0f, std::max(0.0f, display.x - size.x)),
+                                     std::clamp(next.y, 0.0f, std::max(0.0f, display.y - size.y)));
+                ImGui::SetWindowPos(clamped, ImGuiCond_Always);
+            }
+        }
+
+        const ImVec2 pMin = ImGui::GetCursorScreenPos();
         const ImVec2 pMax(pMin.x + size.x, pMin.y + size.y);
         if (hasImage) {
             const auto id = static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(g_pButtonTexture->raster));
@@ -139,13 +157,18 @@ void DrawLauncher(float scale) {
             ImGui::GetWindowDrawList()->AddText(ImVec2(pMin.x + 36.0f * scale, pMin.y + 18.0f * scale),
                                                 IM_COL32(255, 255, 255, 255), "MENU");
         }
-        if (ImGui::IsItemDeactivated()) {
-            if (g_bLauncherDragMoved) {
+
+        if (pointerDown && ImGui::IsMouseReleased(0)) {
+            if (moved) {
+                const ImVec2 finalPos = ImGui::GetWindowPos();
+                if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(finalPos.x - anchor.x);
+                if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(finalPos.y - anchor.y);
                 if (cfg) cfg->Save();
-                g_bLauncherDragMoved = false;
             } else {
                 g_bMenuOpen = !g_bMenuOpen;
             }
+            pointerDown = false;
+            moved = false;
         }
     }
     ImGui::End();
@@ -239,9 +262,14 @@ void DrawTrainerUI(float scale) {
     ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.45f),
                             ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(minW, minH), ImVec2(maxW, maxH));
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 24.0f * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 32.0f * scale);
-    if (ImGui::Begin("Simple Trainer###TrainerWindow", &g_bMenuOpen, ImGuiWindowFlags_NoCollapse)) {
+
+    static bool resizing = false;
+    static bool resizeMoved = false;
+    static ImVec2 resizeStartMouse(0.0f, 0.0f);
+    static ImVec2 resizeStartSize(0.0f, 0.0f);
+
+    if (ImGui::Begin("Simple Trainer###TrainerWindow", &g_bMenuOpen,
+                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
         if (ImGui::Button("OPEN STROBO EYES EDITOR", ImVec2(-1, 44.0f * scale))) {
             Logic::OpenStroboEyesEditor();
             ShowTextBox("Strobo Eyes editor opened. Select texture and save profile.");
@@ -259,18 +287,53 @@ void DrawTrainerUI(float scale) {
             }
             ImGui::EndTabBar();
         }
-        const ImVec2 current = ImGui::GetWindowSize();
-        if (ImGui::IsMouseReleased(0) &&
-            (std::fabs(current.x - g_LastTrainerSize.x) > 1.0f ||
-             std::fabs(current.y - g_LastTrainerSize.y) > 1.0f)) {
-            if (g_pTrainerWidth) g_pTrainerWidth->SetFloat(current.x / scale);
-            if (g_pTrainerHeight) g_pTrainerHeight->SetFloat(current.y / scale);
-            if (cfg) cfg->Save();
+
+        // Large, explicit touch target in the lower-right corner. This avoids
+        // relying on ImGui's tiny desktop resize-grip hit area on Android.
+        const ImVec2 winPos = ImGui::GetWindowPos();
+        const ImVec2 winSize = ImGui::GetWindowSize();
+        const float grip = 56.0f * scale;
+        const ImVec2 gripPos(winPos.x + winSize.x - grip - 8.0f * scale,
+                             winPos.y + winSize.y - grip - 8.0f * scale);
+        ImGui::SetCursorScreenPos(gripPos);
+        ImGui::InvisibleButton("##VLSResizeGrip", ImVec2(grip, grip));
+        const ImVec2 g0(winPos.x + winSize.x - 20.0f * scale, winPos.y + winSize.y - 8.0f * scale);
+        const ImVec2 g1(winPos.x + winSize.x - 8.0f * scale, winPos.y + winSize.y - 20.0f * scale);
+        const ImVec2 g2(winPos.x + winSize.x - 8.0f * scale, winPos.y + winSize.y - 8.0f * scale);
+        ImGui::GetWindowDrawList()->AddLine(g0, g2, IM_COL32(220, 220, 220, 230), 3.0f * scale);
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(g0.x + 12.0f * scale, g0.y),
+                                            ImVec2(g2.x, g2.y - 12.0f * scale),
+                                            IM_COL32(220, 220, 220, 230), 3.0f * scale);
+
+        if (ImGui::IsItemActivated()) {
+            resizing = true;
+            resizeMoved = false;
+            resizeStartMouse = ImGui::GetIO().MousePos;
+            resizeStartSize = ImGui::GetWindowSize();
         }
-        g_LastTrainerSize = current;
+        if (resizing && ImGui::IsMouseDown(0)) {
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const ImVec2 delta(mouse.x - resizeStartMouse.x, mouse.y - resizeStartMouse.y);
+            if (delta.x * delta.x + delta.y * delta.y >= 16.0f)
+                resizeMoved = true;
+            if (resizeMoved) {
+                const ImVec2 next(std::clamp(resizeStartSize.x + delta.x, minW, maxW),
+                                  std::clamp(resizeStartSize.y + delta.y, minH, maxH));
+                ImGui::SetWindowSize(next, ImGuiCond_Always);
+            }
+        }
+        if (resizing && ImGui::IsItemDeactivated()) {
+            if (resizeMoved) {
+                const ImVec2 finalSize = ImGui::GetWindowSize();
+                if (g_pTrainerWidth) g_pTrainerWidth->SetFloat(finalSize.x / scale);
+                if (g_pTrainerHeight) g_pTrainerHeight->SetFloat(finalSize.y / scale);
+                if (cfg) cfg->Save();
+            }
+            resizing = false;
+            resizeMoved = false;
+        }
     }
     ImGui::End();
-    ImGui::PopStyleVar(2);
 }
 } // namespace
 
