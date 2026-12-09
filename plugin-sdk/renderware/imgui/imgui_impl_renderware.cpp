@@ -17,6 +17,7 @@
 #include <mod/thirdparty/imgui/imgui_internal.h>
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -107,11 +108,11 @@ float g_LastTouchX = 0.0f;
 float g_PendingTouchScroll = 0.0f;
 std::array<bool, 2> g_RawTouchWasDown{};
 // Temporary input trace: bounded so logcat remains readable during a short diagnostic session.
-uint32_t g_TouchTraceCount = 0;
+std::atomic<uint32_t> g_TouchTraceCount{0};
 void TraceTouch(const char *stage, int finger, int action, float x, float y, bool consumed) {
-    if (g_TouchTraceCount >= 400) return;
-    ++g_TouchTraceCount;
-    logger->Info("VLS_TOUCH_TRACE #%u %s finger=%d action=%d x=%.1f y=%.1f consumed=%d", g_TouchTraceCount, stage, finger, action, x, y, consumed ? 1 : 0);
+    const uint32_t sequence = g_TouchTraceCount.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (sequence > 400) return;
+    logger->Info("VLS_TOUCH_TRACE #%u %s finger=%d action=%d x=%.1f y=%.1f consumed=%d", sequence, stage, finger, action, x, y, consumed ? 1 : 0);
 }
 void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
