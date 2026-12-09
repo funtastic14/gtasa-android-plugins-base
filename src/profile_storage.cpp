@@ -644,8 +644,10 @@ bool AppendDiagnosticText(
         if (currentSize < 0) {
             ok = false;
         } else if (static_cast<size_t>(currentSize) + text.size() > MAX_DIAGNOSTIC_SIZE) {
-            if (std::freopen(filePath, "wb", file) == nullptr)
-                ok = false;
+            std::fclose(file);
+            file = std::fopen(filePath, "wb");
+            if (file == nullptr)
+                return false;
         }
     }
 
