@@ -139,8 +139,8 @@ void DrawLauncher(float scale) {
     const float offsetX = g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f;
     const float offsetY = g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : 150.0f;
     ImGui::SetNextWindowPos(
-        ImVec2((displaySize.x - size.x) * 0.72f + offsetX * scale,
-               (displaySize.y - size.y) * 0.52f + offsetY * scale),
+        ImVec2((displaySize.x - size.x) * 0.72f + offsetX,
+               (displaySize.y - size.y) * 0.52f + offsetY),
         ImGuiCond_Always);
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     // Apply alpha to this launcher window only; the trainer/menu is drawn separately at full opacity.
