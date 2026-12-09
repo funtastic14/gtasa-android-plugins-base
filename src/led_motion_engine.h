@@ -1073,8 +1073,11 @@ inline float EvaluateMotionIntensity(
                 px += curved ? direction * 0.035f * envelope : 0.0f;
                 py = baseY + amplitude * envelope * wave;
             };
+            float beamResult = 0.008f;
             for (int bead = 0; bead < 6; ++bead) {
-                const float offset = static_cast<float>(bead) * 0.060f;
+                // Tail beads compress progressively as the head reaches center.
+                const float offset = static_cast<float>(bead) * 0.060f *
+                    (1.0f - 0.45f * travel);
                 const float beadT = returning ? travel + offset : travel - offset;
                 if (beadT < 0.0f || beadT > 1.0f) continue;
                 float bx = 0.0f, by = 0.0f;
@@ -1085,11 +1088,17 @@ inline float EvaluateMotionIntensity(
                 const float core = clamp01(1.0f - distance * 0.92f);
                 const float softEdge = clamp01(1.0f - distance * 0.54f);
                 const float tailLevel = 1.0f - static_cast<float>(bead) * 0.125f;
-                result = std::max(result, std::max(core, softEdge * 0.78f) * tailLevel);
+                beamResult = std::max(beamResult,
+                    std::max(core, softEdge * 0.78f) * tailLevel);
             }
+            // Stagger absorption by stream index: each stream compresses,
+            // dims and disappears in sequence, with all streams gone at 54%.
+            const float fadeStart = 0.48f + static_cast<float>(beam) * 0.012f;
+            const float fadeDuration = 0.06f - static_cast<float>(beam) * 0.012f;
+            const float beamFade = phase < fadeStart ? 1.0f :
+                clamp01(1.0f - (phase - fadeStart) / fadeDuration);
+            result = std::max(result, beamResult * beamFade);
         }
-        if (phase >= 0.48f && phase < 0.54f)
-            result *= 1.0f - (phase - 0.48f) / 0.06f;
         return std::max(0.008f, result);
     }
     case LedMotionPattern::DotSpiral: {
