@@ -95,14 +95,14 @@ jobs:
           mkdir -p package/libs/armeabi-v7a package/libs/arm64-v8a
           cp libs/armeabi-v7a/libVehicleLEDSystem.so package/libs/armeabi-v7a/
           cp libs/arm64-v8a/libVehicleLEDSystem.so package/libs/arm64-v8a/
-          (cd package && zip -qr ../VLS-MALI-NO-AND-TOUCH-TEST.zip libs)
-
-      - name: Upload diagnostic artifact
+      
+      - name: Upload compact install package
         uses: actions/upload-artifact@v4
         with:
           name: VLS-MALI-NO-AND-TOUCH-TEST
-          path: VLS-MALI-NO-AND-TOUCH-TEST.zip
+          path: package/
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
 
       - name: Upload diagnostic files separately
