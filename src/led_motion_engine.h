@@ -1104,10 +1104,7 @@ inline float EvaluateMotionIntensity(
             clamp01((y - 0.68f) * 8.0f);
         return std::max(result, stem * 0.58f);
     }
-    case LedMotionPattern::TwinStreamSerpentine:
-    case LedMotionPattern::QuadStreamSerpentine:
-    case LedMotionPattern::TwinStreamCurvedPull:
-    case LedMotionPattern::QuadStreamCurvedPull: {
+    case LedMotionPattern::TwinStreamSerpentine: {
         // PRISM SHATTER: triangular glass-like shards expand from the center,
         // rotate, and break into separate angular facets.
         const float angle = std::atan2(dy, dx);
@@ -1123,15 +1120,54 @@ inline float EvaluateMotionIntensity(
             std::fabs(radius - front * 0.56f) * 22.0f) * (1.0f - shardEdge * 0.35f);
         return std::max(shardRadius * (0.28f + 0.72f * shardEdge), innerFacet);
     }
+    case LedMotionPattern::QuadStreamSerpentine: {
+        // PULSE RINGS: three expanding shock rings with staggered launch times.
+        float result = 0.008f;
+        for (int ring = 0; ring < 3; ++ring) {
+            const float front = fract(phase * 0.72f + ring * 0.3333333f) * 0.76f;
+            const float thickness = 1.8f /
+                static_cast<float>(std::max<uint16_t>(8u, std::min(columns, rows)));
+            const float pulse = clamp01(1.0f - std::fabs(radius - front) /
+                std::max(0.012f, thickness));
+            result = std::max(result, pulse * (0.92f - ring * 0.12f));
+        }
+        return result;
+    }
+    case LedMotionPattern::TwinStreamCurvedPull: {
+        // AURORA CURTAIN: several tall, flowing luminous veils ripple sideways.
+        float result = 0.008f;
+        for (int veil = 0; veil < 5; ++veil) {
+            const float base = 0.12f + veil * 0.19f;
+            const float sway = 0.065f * std::sin(y * 7.8f + wavePhase * 0.75f + veil * 1.4f) +
+                               0.025f * std::sin(y * 17.0f - wavePhase * 0.42f + veil);
+            const float center = base + sway;
+            const float width = 0.025f + 0.018f *
+                (0.5f + 0.5f * std::sin(y * 11.0f + wavePhase + veil));
+            const float curtain = clamp01(1.0f -
+                std::fabs(x - center) / width);
+            const float verticalFade = 0.35f + 0.65f *
+                std::sin(3.14159265f * clamp01(y));
+            result = std::max(result, curtain * verticalFade);
+        }
+        return result;
+    }
     case LedMotionPattern::QuadStreamCurvedPull: {
-        // Reserved distinct ID: use an offset prism pulse with four bright
-        // facets so legacy profiles selecting this slot remain supported.
-        const float angle = std::atan2(dy, dx);
-        const float facet = std::pow(clamp01(0.5f + 0.5f *
-            std::cos(angle * 4.0f - wavePhase)), 5.0f);
-        const float front = fract(phase * 0.64f) * 0.72f;
-        return clamp01(1.0f - std::fabs(radius - front) * 20.0f) *
-            (0.30f + 0.70f * facet);
+        // PLASMA ARC: a bright electric wave travels horizontally while
+        // branching filaments split away from its main undulating spine.
+        const float spine = 0.5f + 0.22f * std::sin(x * 8.0f - wavePhase * 1.4f) +
+                            0.07f * std::sin(x * 19.0f + wavePhase * 0.7f);
+        const float mainArc = clamp01(1.0f -
+            std::fabs(y - spine) * static_cast<float>(std::max<uint16_t>(1u, rows)) * 1.65f);
+        const float branchA = spine + 0.12f * std::sin(x * 13.0f + wavePhase * 1.8f);
+        const float branchB = spine - 0.12f * std::sin(x * 11.0f - wavePhase * 1.6f);
+        const float branches = std::max(
+            clamp01(1.0f - std::fabs(y - branchA) *
+                static_cast<float>(std::max<uint16_t>(1u, rows)) * 2.4f),
+            clamp01(1.0f - std::fabs(y - branchB) *
+                static_cast<float>(std::max<uint16_t>(1u, rows)) * 2.4f));
+        const float travelingFlash = 0.58f + 0.42f *
+            (0.5f + 0.5f * std::sin(x * 22.0f - wavePhase * 2.0f));
+        return std::max(mainArc, branches * 0.72f) * travelingFlash;
     }
     case LedMotionPattern::BlackHole: {
         // PIXEL CONFETTI: independent bright pixels fall in staggered lanes,
