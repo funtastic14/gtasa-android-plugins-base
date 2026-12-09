@@ -97,7 +97,8 @@ void DrawLauncher(float scale) {
     // Use ImGui's actual coordinate space and force the launcher position every frame.
     const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos(
-        ImVec2((displaySize.x - size.x) * 0.72f, (displaySize.y - size.y) * 0.52f),
+        ImVec2((displaySize.x - size.x) * 0.72f,
+               (displaySize.y - size.y) * 0.52f + 150.0f * scale),
         ImGuiCond_Always);
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     // Apply alpha to this launcher window only; the trainer/menu is drawn separately at full opacity.
