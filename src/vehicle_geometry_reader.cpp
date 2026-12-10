@@ -1936,7 +1936,47 @@ bool VehicleGeometryReader::RefreshDedicatedRgbMeshTransforms(CVehicle* vehicle)
             reinterpret_cast<uintptr_t>(mesh.frame) != mesh.frameIdentity)
             return false;
 
+        // Compare the atomic frame in vehicle-local space rather than
+        // comparing world matrices: vehicle movement does not invalidate the
+        // mesh, while a moving DFF parent (hood/door/etc.) still does.
+        const GeometryVertex basis[4] = {
+            {0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f},
+            {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}
+        };
+        GeometryVertex currentTransform[4];
+        for (size_t i = 0; i < 4; ++i) {
+            RwV3d transformed{};
+            if (!TransformMeshVertexToVehicle(
+                    mesh.frame->ltm, vehicleTransform, basis[i], transformed))
+                return false;
+            currentTransform[i] = {transformed.x, transformed.y, transformed.z};
+        }
+        const auto samePoint = [](const GeometryVertex& a, const GeometryVertex& b) {
+            return std::fabs(a.x - b.x) <= 0.0001f &&
+                   std::fabs(a.y - b.y) <= 0.0001f &&
+                   std::fabs(a.z - b.z) <= 0.0001f;
+        };
+        const bool transformUnchanged = mesh.hasCachedVehicleTransform &&
+            samePoint(currentTransform[0], mesh.cachedTransformOrigin) &&
+            samePoint(currentTransform[1], mesh.cachedTransformX) &&
+            samePoint(currentTransform[2], mesh.cachedTransformY) &&
+            samePoint(currentTransform[3], mesh.cachedTransformZ);
+        if (transformUnchanged && mesh.nativeRgbBoundsValid &&
+            mesh.vehicleSpaceVertices.size() == mesh.vertices.size())
+            continue;
+
         mesh.vehicleSpaceVertices.resize(mesh.vertices.size());
+        mesh.nativeRgbBoundsMin = {
+            std::numeric_limits<float>::max(),
+            std::numeric_limits<float>::max(),
+            std::numeric_limits<float>::max()
+        };
+        mesh.nativeRgbBoundsMax = {
+            std::numeric_limits<float>::lowest(),
+            std::numeric_limits<float>::lowest(),
+            std::numeric_limits<float>::lowest()
+        };
+        mesh.nativeRgbBoundsCenter = {};
         for (size_t i = 0; i < mesh.vertices.size(); ++i) {
             RwV3d transformed{};
             if (!TransformMeshVertexToVehicle(
@@ -1946,7 +1986,31 @@ bool VehicleGeometryReader::RefreshDedicatedRgbMeshTransforms(CVehicle* vehicle)
             target.x = transformed.x;
             target.y = transformed.y;
             target.z = transformed.z;
+            mesh.nativeRgbBoundsMin.x = std::min(mesh.nativeRgbBoundsMin.x, target.x);
+            mesh.nativeRgbBoundsMin.y = std::min(mesh.nativeRgbBoundsMin.y, target.y);
+            mesh.nativeRgbBoundsMin.z = std::min(mesh.nativeRgbBoundsMin.z, target.z);
+            mesh.nativeRgbBoundsMax.x = std::max(mesh.nativeRgbBoundsMax.x, target.x);
+            mesh.nativeRgbBoundsMax.y = std::max(mesh.nativeRgbBoundsMax.y, target.y);
+            mesh.nativeRgbBoundsMax.z = std::max(mesh.nativeRgbBoundsMax.z, target.z);
+            mesh.nativeRgbBoundsCenter.x += target.x;
+            mesh.nativeRgbBoundsCenter.y += target.y;
+            mesh.nativeRgbBoundsCenter.z += target.z;
         }
+        if (!mesh.vehicleSpaceVertices.empty()) {
+            const float invCount = 1.0f /
+                static_cast<float>(mesh.vehicleSpaceVertices.size());
+            mesh.nativeRgbBoundsCenter.x *= invCount;
+            mesh.nativeRgbBoundsCenter.y *= invCount;
+            mesh.nativeRgbBoundsCenter.z *= invCount;
+            mesh.nativeRgbBoundsValid = true;
+        } else {
+            mesh.nativeRgbBoundsValid = false;
+        }
+        mesh.cachedTransformOrigin = currentTransform[0];
+        mesh.cachedTransformX = currentTransform[1];
+        mesh.cachedTransformY = currentTransform[2];
+        mesh.cachedTransformZ = currentTransform[3];
+        mesh.hasCachedVehicleTransform = true;
 
         for (NativeRgbSurfaceRegion& region : mesh.nativeRgbRegions) {
             GeometryVertex normalTip = region.localCenter;
