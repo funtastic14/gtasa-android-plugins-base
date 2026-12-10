@@ -39,6 +39,19 @@ static bool g_editorOpen = false;
 static bool g_imguiInitialized = false;
 static float g_uiOpacityPercent = 100.0f;
 
+static ConfigEntry* g_pVLSWindowPosX = nullptr;
+static ConfigEntry* g_pVLSWindowPosY = nullptr;
+static ConfigEntry* g_pVLSWindowWidth = nullptr;
+static ConfigEntry* g_pVLSWindowHeight = nullptr;
+
+static void EnsureVLSWindowConfig() {
+    if (!cfg) return;
+    if (!g_pVLSWindowPosX) g_pVLSWindowPosX = cfg->Bind("VLSWindowPosX", -1.0f, "VehicleLEDSystem");
+    if (!g_pVLSWindowPosY) g_pVLSWindowPosY = cfg->Bind("VLSWindowPosY", -1.0f, "VehicleLEDSystem");
+    if (!g_pVLSWindowWidth) g_pVLSWindowWidth = cfg->Bind("VLSWindowWidth", 460.0f, "VehicleLEDSystem");
+    if (!g_pVLSWindowHeight) g_pVLSWindowHeight = cfg->Bind("VLSWindowHeight", 580.0f, "VehicleLEDSystem");
+}
+
 static int g_brightness = 100;
 static float g_animationSpeed = 1.0f;
 
@@ -543,7 +556,7 @@ static void RenderEditor() {
         }
     } scopedOpacity;
 
-    // Original launcher position (90,100), shifted exactly +200px right and -50px up.
+    // Launcher remains fixed; only the VLS editor window is user-adjustable.
     ImGui::SetNextWindowPos(
         ImVec2(290.0f, 50.0f),
         ImGuiCond_Always
@@ -605,11 +618,37 @@ static void RenderEditor() {
     if (!g_editorOpen)
         return;
 
-    ImGui::SetNextWindowSize(
-        ImVec2(460.0f, 580.0f),
-        ImGuiCond_FirstUseEver
-    );
+    EnsureVLSWindowConfig();
+    const ImGuiIO& editorIo = ImGui::GetIO();
+    const float minWindowWidth = 320.0f;
+    const float minWindowHeight = 260.0f;
+    const float maxWindowWidth = std::max(minWindowWidth, editorIo.DisplaySize.x - 16.0f);
+    const float maxWindowHeight = std::max(minWindowHeight, editorIo.DisplaySize.y - 16.0f);
+    const float windowWidth = std::clamp(
+        g_pVLSWindowWidth ? g_pVLSWindowWidth->GetFloat() : 460.0f,
+        minWindowWidth, maxWindowWidth);
+    const float windowHeight = std::clamp(
+        g_pVLSWindowHeight ? g_pVLSWindowHeight->GetFloat() : 580.0f,
+        minWindowHeight, maxWindowHeight);
+    const float maxWindowX = std::max(0.0f, editorIo.DisplaySize.x - windowWidth);
+    const float maxWindowY = std::max(0.0f, editorIo.DisplaySize.y - windowHeight);
+    float windowX = g_pVLSWindowPosX ? g_pVLSWindowPosX->GetFloat() : -1.0f;
+    float windowY = g_pVLSWindowPosY ? g_pVLSWindowPosY->GetFloat() : -1.0f;
+    if (windowX < 0.0f) windowX = maxWindowX * 0.5f;
+    if (windowY < 0.0f) windowY = maxWindowY * 0.5f;
+    windowX = std::clamp(windowX, 0.0f, maxWindowX);
+    windowY = std::clamp(windowY, 0.0f, maxWindowY);
+    if (g_pVLSWindowPosX) g_pVLSWindowPosX->SetFloat(windowX);
+    if (g_pVLSWindowPosY) g_pVLSWindowPosY->SetFloat(windowY);
 
+    ImGui::SetNextWindowPos(ImVec2(windowX, windowY), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(windowWidth, windowHeight), ImGuiCond_Always);
+    ImGui::SetNextWindowSizeConstraints(
+        ImVec2(minWindowWidth, minWindowHeight),
+        ImVec2(maxWindowWidth, maxWindowHeight));
+
+    // Position and size are controlled by visible sliders in the editor.
+    // Keep drag/resize disabled so touch gestures cannot move the window accidentally.
     const ImGuiWindowFlags editorFlags =
         ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoResize |
@@ -625,6 +664,36 @@ static void RenderEditor() {
     }
 
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 30.0f);
+    if (ImGui::CollapsingHeader("Window Position & Size", ImGuiTreeNodeFlags_DefaultOpen)) {
+        const float positionStep = 10.0f;
+        bool windowConfigChanged = false;
+        windowConfigChanged |= ImGui::SliderFloat("Window X", &windowX, 0.0f, maxWindowX, "%.0f px");
+        windowConfigChanged |= ImGui::SliderFloat("Window Y", &windowY, 0.0f, maxWindowY, "%.0f px");
+        windowConfigChanged |= ImGui::SliderFloat("Window Width", &windowWidth, minWindowWidth, maxWindowWidth, "%.0f px");
+        windowConfigChanged |= ImGui::SliderFloat("Window Height", &windowHeight, minWindowHeight, maxWindowHeight, "%.0f px");
+        if (ImGui::Button("X -", ImVec2(72.0f, 36.0f))) { windowX = std::max(0.0f, windowX - positionStep); windowConfigChanged = true; }
+        ImGui::SameLine();
+        if (ImGui::Button("X +", ImVec2(72.0f, 36.0f))) { windowX = std::min(maxWindowX, windowX + positionStep); windowConfigChanged = true; }
+        ImGui::SameLine();
+        if (ImGui::Button("Y -", ImVec2(72.0f, 36.0f))) { windowY = std::max(0.0f, windowY - positionStep); windowConfigChanged = true; }
+        ImGui::SameLine();
+        if (ImGui::Button("Y +", ImVec2(72.0f, 36.0f))) { windowY = std::min(maxWindowY, windowY + positionStep); windowConfigChanged = true; }
+        if (ImGui::Button("Reset Window", ImVec2(-1.0f, 36.0f))) {
+            windowWidth = std::clamp(460.0f, minWindowWidth, maxWindowWidth);
+            windowHeight = std::clamp(580.0f, minWindowHeight, maxWindowHeight);
+            windowX = std::max(0.0f, (editorIo.DisplaySize.x - windowWidth) * 0.5f);
+            windowY = std::max(0.0f, (editorIo.DisplaySize.y - windowHeight) * 0.5f);
+            windowConfigChanged = true;
+        }
+        if (windowConfigChanged) {
+            if (g_pVLSWindowPosX) g_pVLSWindowPosX->SetFloat(windowX);
+            if (g_pVLSWindowPosY) g_pVLSWindowPosY->SetFloat(windowY);
+            if (g_pVLSWindowWidth) g_pVLSWindowWidth->SetFloat(windowWidth);
+            if (g_pVLSWindowHeight) g_pVLSWindowHeight->SetFloat(windowHeight);
+            if (cfg) cfg->Save();
+        }
+        ImGui::Separator();
+    }
     ImGui::BeginChild("VLSContent", ImVec2(0.0f, 0.0f), false, ImGuiWindowFlags_AlwaysVerticalScrollbar);
     ImGui::Text("Vehicle LED System");
     if (ImGui::Button("Scroll Up Fast", ImVec2(180.0f, 38.0f)))
