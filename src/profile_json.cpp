@@ -2279,9 +2279,9 @@ bool Deserialize(
             (Find(*nativeLights, "headColorMode") && (!ReadInt(*nativeLights, "headColorMode", headColorMode) || headColorMode < 0 || headColorMode > 1)) ||
             (Find(*nativeLights, "tailColorMode") && (!ReadInt(*nativeLights, "tailColorMode", tailColorMode) || tailColorMode < 0 || tailColorMode > 1)) ||
             (Find(*nativeLights, "interiorColorMode") && (!ReadInt(*nativeLights, "interiorColorMode", interiorColorMode) || interiorColorMode < 0 || interiorColorMode > 1)) ||
-            (Find(*nativeLights, "headDirection") && (!ReadInt(*nativeLights, "headDirection", headDirection) || headDirection < 0 || headDirection > 7)) ||
-            (Find(*nativeLights, "tailDirection") && (!ReadInt(*nativeLights, "tailDirection", tailDirection) || tailDirection < 0 || tailDirection > 7)) ||
-            (Find(*nativeLights, "interiorDirection") && (!ReadInt(*nativeLights, "interiorDirection", interiorDirection) || interiorDirection < 0 || interiorDirection > 7)) ||
+            (Find(*nativeLights, "headDirection") && (!ReadInt(*nativeLights, "headDirection", headDirection) || headDirection < 0 || headDirection > 9)) ||
+            (Find(*nativeLights, "tailDirection") && (!ReadInt(*nativeLights, "tailDirection", tailDirection) || tailDirection < 0 || tailDirection > 9)) ||
+            (Find(*nativeLights, "interiorDirection") && (!ReadInt(*nativeLights, "interiorDirection", interiorDirection) || interiorDirection < 0 || interiorDirection > 9)) ||
             (Find(*nativeLights, "headRed") && (!ReadInt(*nativeLights, "headRed", headRed) || headRed < 0 || headRed > 255)) ||
             (Find(*nativeLights, "headGreen") && (!ReadInt(*nativeLights, "headGreen", headGreen) || headGreen < 0 || headGreen > 255)) ||
             (Find(*nativeLights, "headBlue") && (!ReadInt(*nativeLights, "headBlue", headBlue) || headBlue < 0 || headBlue > 255)) ||
