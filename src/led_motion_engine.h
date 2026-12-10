@@ -941,26 +941,34 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::AlternateColumns:
         return ((column + static_cast<uint16_t>(phase * 4.0f)) % 2u) ? 0.08f : 1.0f;
     case LedMotionPattern::Checkerboard: {
-        // One centered checkerboard field per physical panel.
-        constexpr float fieldWidth = 0.84f;
+        // Two separated horizontal checker fields per physical panel.
+        // Keep the outer edges and the center lane completely empty.
+        constexpr float fieldWidth = 0.28f;
         constexpr float fieldHeight = 0.72f;
-        const float localX = (x - 0.5f) / fieldWidth + 0.5f;
-        const float localY = (y - 0.5f) / fieldHeight + 0.5f;
-        if (localX < 0.0f || localX > 1.0f ||
-            localY < 0.0f || localY > 1.0f)
-            return 0.025f;
+        constexpr float fieldCenters[2] = { 0.27f, 0.73f };
+        const float localY = (y - (0.5f - fieldHeight * 0.5f)) / fieldHeight;
+        if (localY < 0.0f || localY > 1.0f)
+            return 0.0f;
         const uint16_t safeColumns = std::max<uint16_t>(1u, columns);
         const uint16_t safeRows = std::max<uint16_t>(1u, rows);
         const uint16_t blockColumns = std::max<uint16_t>(
-            2u, std::min<uint16_t>(12u, safeColumns / 3u));
+            2u, std::min<uint16_t>(6u, safeColumns / 7u));
         const uint16_t blockRows = std::max<uint16_t>(
             2u, std::min<uint16_t>(6u, safeRows / 2u));
-        const uint16_t blockColumn = std::min<uint16_t>(
-            blockColumns - 1u, static_cast<uint16_t>(localX * blockColumns));
         const uint16_t blockRow = std::min<uint16_t>(
             blockRows - 1u, static_cast<uint16_t>(localY * blockRows));
         const uint16_t phaseStep = static_cast<uint16_t>(phase * 4.0f);
-        return ((blockColumn + blockRow + phaseStep) % 2u) ? 0.08f : 1.0f;
+        for (uint16_t field = 0; field < 2u; ++field) {
+            const float localX =
+                (x - (fieldCenters[field] - fieldWidth * 0.5f)) / fieldWidth;
+            if (localX < 0.0f || localX > 1.0f)
+                continue;
+            const uint16_t blockColumn = std::min<uint16_t>(
+                blockColumns - 1u,
+                static_cast<uint16_t>(localX * blockColumns));
+            return ((blockColumn + blockRow + phaseStep) % 2u) ? 1.0f : 0.0f;
+        }
+        return 0.0f;
     }
     case LedMotionPattern::Windmill: {
         const float angle = std::atan2(dy, dx);
@@ -1967,16 +1975,16 @@ inline float EvaluateMotionIntensity(
 
     case LedMotionPattern::BoxCrossfire:
     case LedMotionPattern::BoxSplitBurst: {
-        // Compact rectangular motion, constrained to the center of each panel.
-        // Wider strokes are resolution-aware so the frame remains continuous
-        // on the common 21x7 matrix instead of disappearing between rows.
-        constexpr float panelScale = 0.58f;
+        // Two compact rectangular motion fields per panel. The side lanes
+        // are independent; the outer margins and center gap remain empty.
+        constexpr float laneWidth = 0.28f;
+        constexpr float laneHeight = 0.72f;
+        constexpr float laneCenters[2] = { 0.27f, 0.73f };
         const float strokeWidth = std::max(
             0.115f, 0.82f / static_cast<float>(std::max<uint16_t>(1u, rows)));
-        const float px = (x - 0.5f) / panelScale + 0.5f;
-        const float py = (y - 0.5f) / panelScale + 0.5f;
-        if (px < 0.0f || px > 1.0f || py < 0.0f || py > 1.0f)
-            return 0.018f;
+        const float py = (y - (0.5f - laneHeight * 0.5f)) / laneHeight;
+        if (py < 0.0f || py > 1.0f)
+            return 0.0f;
         const auto lineDistance = [&](float qx, float qy, float ax, float ay, float bx, float by) {
             const float vx = bx - ax, vy = by - ay, wx = qx - ax, wy = qy - ay;
             const float len2 = vx * vx + vy * vy;
@@ -1986,45 +1994,48 @@ inline float EvaluateMotionIntensity(
         };
         const float travel = fract(phase);
         float intensity = 0.0f;
-        if (pattern == LedMotionPattern::BoxCrossfire) {
-            for (int side = 0; side < 2; ++side) {
-                const float cx = side == 0 ? travel : 1.0f - travel;
-                const float left = cx - 0.11f, right = cx + 0.11f;
+        for (int lane = 0; lane < 2; ++lane) {
+            const float px = (x - (laneCenters[lane] - laneWidth * 0.5f)) / laneWidth;
+            if (px < 0.0f || px > 1.0f)
+                continue;
+            if (pattern == LedMotionPattern::BoxCrossfire) {
+                for (int side = 0; side < 2; ++side) {
+                    const float cx = side == 0 ? travel : 1.0f - travel;
+                    const float left = cx - 0.11f, right = cx + 0.11f;
+                    const float top = 0.27f, bottom = 0.73f;
+                    const float d = std::min(std::min(
+                        lineDistance(px,py,left,top,right,top),
+                        lineDistance(px,py,right,top,right,bottom)),
+                        std::min(lineDistance(px,py,right,bottom,left,bottom),
+                                 lineDistance(px,py,left,bottom,left,top)));
+                    const float frame = clamp01(1.0f - d / strokeWidth);
+                    const float tailLength = 0.24f;
+                    const float behind = side == 0 ? cx - px : px - cx;
+                    const float tail = behind > 0.0f && behind < tailLength
+                        ? 0.42f * (1.0f - behind / tailLength) *
+                          clamp01(1.0f - std::fabs(py - 0.5f) * 3.0f) : 0.0f;
+                    intensity = std::max(intensity, std::max(frame, tail));
+                }
+            } else {
+                const float halfWidth = 0.06f + 0.39f * travel;
+                const float left = 0.5f - halfWidth, right = 0.5f + halfWidth;
                 const float top = 0.27f, bottom = 0.73f;
                 const float d = std::min(std::min(
                     lineDistance(px,py,left,top,right,top),
                     lineDistance(px,py,right,top,right,bottom)),
                     std::min(lineDistance(px,py,right,bottom,left,bottom),
                              lineDistance(px,py,left,bottom,left,top)));
-                const float frame = clamp01(1.0f - d / strokeWidth);
-                const float tailLength = 0.24f;
-                const float behind = side == 0 ? cx - px : px - cx;
-                const float tail = behind > 0.0f && behind < tailLength
-                    ? 0.42f * (1.0f - behind / tailLength) *
-                      clamp01(1.0f - std::fabs(py - 0.5f) * 3.0f) : 0.0f;
-                intensity = std::max(intensity, std::max(frame, tail));
+                const float frame = clamp01(1.0f - d * 34.0f);
+                const float leftTip = clamp01(1.0f - std::min(
+                    lineDistance(px,py,left,0.5f,left-0.13f,0.37f),
+                    lineDistance(px,py,left,0.5f,left-0.13f,0.63f)) / strokeWidth);
+                const float rightTip = clamp01(1.0f - std::min(
+                    lineDistance(px,py,right,0.5f,right+0.13f,0.37f),
+                    lineDistance(px,py,right,0.5f,right+0.13f,0.63f)) / strokeWidth);
+                intensity = std::max(intensity, std::max(frame, std::max(leftTip, rightTip)));
             }
-        } else {
-            const float halfWidth = 0.06f + 0.39f * travel;
-            const float left = 0.5f - halfWidth, right = 0.5f + halfWidth;
-            const float top = 0.27f, bottom = 0.73f;
-            const float d = std::min(std::min(
-                lineDistance(px,py,left,top,right,top),
-                lineDistance(px,py,right,top,right,bottom)),
-                std::min(lineDistance(px,py,right,bottom,left,bottom),
-                         lineDistance(px,py,left,bottom,left,top)));
-            const float frame = clamp01(1.0f - d * 34.0f);
-            // Outward arrowheads turn the rectangle into the requested <[]>
-            // silhouette while remaining attached to the expanding frame.
-            const float leftTip = clamp01(1.0f - std::min(
-                lineDistance(px,py,left,0.5f,left-0.13f,0.37f),
-                lineDistance(px,py,left,0.5f,left-0.13f,0.63f)) / strokeWidth);
-            const float rightTip = clamp01(1.0f - std::min(
-                lineDistance(px,py,right,0.5f,right+0.13f,0.37f),
-                lineDistance(px,py,right,0.5f,right+0.13f,0.63f)) / strokeWidth);
-            intensity = std::max(frame, std::max(leftTip, rightTip));
         }
-        return 0.018f + 0.982f * intensity;
+        return intensity;
     }
     case LedMotionPattern::ArrowLeft:
     case LedMotionPattern::ArrowRight:
@@ -2050,11 +2061,18 @@ inline float EvaluateMotionIntensity(
         const auto drawChevron=[&](float cx,float cy,float angle,float scale,float opacity) {
             const float dx=x-cx,dy=y-cy,cs=std::cos(angle),sn=std::sin(angle);
             const float along=dx*cs+dy*sn,across=-dx*sn+dy*cs;
-            // Compact, balanced chevron head: shorter arms, less spear-like.
-            const float hl=0.098f*scale,hh=0.108f*scale;
-            const float d1=lineDistance(along,across,-hl,-hh,hl,0.0f);
-            const float d2=lineDistance(along,across,hl,0.0f,-hl,hh);
-            return clamp01(1.0f-std::min(d1,d2)/stroke)*opacity;
+            // Double-angle glyph: two clear nested chevron strokes (》 / 《).
+            // Mirroring the axis produces the matching left-facing form.
+            const float hl=0.108f*scale,hh=0.112f*scale;
+            const float gap=0.058f*scale;
+            float distance=1.0f;
+            for(int glyph=0;glyph<2;++glyph) {
+                const float offset=(glyph==0?-gap:gap);
+                const float d1=lineDistance(along,across,offset-hl,-hh,offset+hl,0.0f);
+                const float d2=lineDistance(along,across,offset+hl,0.0f,offset-hl,hh);
+                distance=std::min(distance,std::min(d1,d2));
+            }
+            return clamp01(1.0f-distance/stroke)*opacity;
         };
         const float travel=fract(phase);
         float intensity=0.0f;
