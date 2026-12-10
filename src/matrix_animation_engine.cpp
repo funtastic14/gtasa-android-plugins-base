@@ -2231,6 +2231,13 @@ bool MatrixAnimationEngine::EvaluatePixel(
     if (!pixel->enabled)
         return true;
 
+    // Capture authored matrix-cell transparency before motion/color animation
+    // changes the output color. This masks only black source cells; dark
+    // colored cells remain valid lit pixels.
+    const bool transparentSourcePixel =
+        effect.transparentMatrixBackground &&
+        pixel->red <= 6u && pixel->green <= 6u && pixel->blue <= 6u;
+
     if (!std::isfinite(effect.speed) ||
         !std::isfinite(effect.brightness) ||
         !std::isfinite(pixel->speed) ||
@@ -2891,7 +2898,8 @@ bool MatrixAnimationEngine::EvaluatePixel(
     // the legacy intensity threshold. Keep near-black colored pixels from
     // becoming opaque rectangular matrix backgrounds.
     if (effect.transparentMatrixBackground &&
-        output.red <= 6u && output.green <= 6u && output.blue <= 6u) {
+        (transparentSourcePixel ||
+         (output.red <= 6u && output.green <= 6u && output.blue <= 6u))) {
         output.alpha = 0u;
         output.visible = false;
     }
