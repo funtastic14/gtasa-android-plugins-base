@@ -1428,6 +1428,101 @@ inline float EvaluateMotionIntensity(
         const float arc = std::max(mainArc, branches * 0.84f);
         return clamp01(arc * travelingFlash + sideGlow);
     }
+    case LedMotionPattern::DragonOrbitFlutter: {
+        // Three virtual columns: two counter-moving vertical dragons and a
+        // pair of counter-rotating dragons spiralling out from the center.
+        const float cycle = phase;
+        const float tailLength = 0.235f;
+        const float sideLineWidth = std::max(
+            0.085f, 0.78f / static_cast<float>(
+                std::max<uint16_t>(1u, columns / 3u)));
+        const float sideHeadHeight = std::max(
+            0.055f, 0.82f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+        const float leftHeadY = 0.5f - 0.5f * std::cos(PI2 * cycle);
+        const float leftDirection = std::sin(PI2 * cycle) >= 0.0f ? 1.0f : -1.0f;
+        const float rightHeadY = 1.0f - leftHeadY;
+        const float rightDirection = -leftDirection;
+
+        if (x < (1.0f / 3.0f) || x >= (2.0f / 3.0f)) {
+            const bool leftSide = x < (1.0f / 3.0f);
+            const float localX = leftSide ? x * 3.0f : x * 3.0f - 2.0f;
+            const float headY = leftSide ? leftHeadY : rightHeadY;
+            const float direction = leftSide ? leftDirection : rightDirection;
+            const float phaseOffset = leftSide ? 0.0f : 3.14159265f;
+            // Low-amplitude travelling bends keep the body dragon-like without
+            // turning the path into a sharp zig-zag.
+            const float bodyCenter = 0.5f + 0.067f * std::sin(
+                y * PI2 * 1.35f - longClock * 0.42f + phaseOffset);
+            const float bodyDistance = std::fabs(localX - bodyCenter);
+            if (bodyDistance > sideLineWidth)
+                return 0.0f;
+
+            const float behind = direction > 0.0f
+                ? headY - y : y - headY;
+            float body = 0.0f;
+            if (behind >= 0.0f && behind <= tailLength) {
+                const float fade = std::pow(
+                    clamp01(1.0f - behind / tailLength), 1.35f);
+                body = clamp01(1.0f - bodyDistance / sideLineWidth) * fade;
+            }
+
+            const float headCenter = 0.5f + 0.067f * std::sin(
+                headY * PI2 * 1.35f - longClock * 0.42f + phaseOffset);
+            const float headDx = localX - headCenter;
+            const float headDy = (y - headY) * 0.72f;
+            const float headDistance = std::sqrt(headDx * headDx + headDy * headDy);
+            const float head = clamp01(
+                1.0f - headDistance / std::max(sideLineWidth * 1.65f, sideHeadHeight));
+            return std::max(body, head);
+        }
+
+        // Center column: each dragon follows an expanding two-turn spiral.
+        // Their angular directions are opposite; the short visible segment
+        // behind each head fades toward the central "portal" point.
+        const float centerLocalX = (x - (1.0f / 3.0f)) * 3.0f;
+        const float dx = centerLocalX - 0.5f;
+        const float dy = y - 0.5f;
+        const float radius = std::sqrt(dx * dx + dy * dy);
+        constexpr float MAX_RADIUS = 0.455f;
+        if (radius > MAX_RADIUS)
+            return 0.0f;
+
+        const float radialProgress = clamp01(radius / MAX_RADIUS);
+        const float behind = cycle - radialProgress;
+        if (behind < 0.0f || behind > 0.285f)
+            return 0.0f;
+
+        const float angle = std::atan2(dy, dx);
+        const float cellScale = std::max(
+            3.0f / static_cast<float>(std::max<uint16_t>(1u, columns)),
+            1.0f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+        const float trailWidth = std::max(0.022f, cellScale * 0.62f);
+        const float headWidth = std::max(0.028f, cellScale * 1.15f);
+        float result = 0.0f;
+        for (int dragon = 0; dragon < 2; ++dragon) {
+            const float sign = dragon == 0 ? 1.0f : -1.0f;
+            const float startAngle = dragon == 0
+                ? -1.57079632679f : 1.57079632679f;
+            const float bend = 0.075f * std::sin(
+                radialProgress * PI2 * 2.0f - longClock * 0.18f);
+            const float targetAngle = startAngle +
+                sign * PI2 * 2.0f * radialProgress + bend;
+            const float angularDelta = std::atan2(
+                std::sin(angle - targetAngle),
+                std::cos(angle - targetAngle));
+            const float curveDistance = std::fabs(angularDelta) *
+                std::max(radius, 0.055f);
+            const float fade = std::pow(
+                clamp01(1.0f - behind / 0.285f), 1.25f);
+            const float body = clamp01(
+                1.0f - curveDistance / trailWidth) * fade;
+            const float head = clamp01(
+                1.0f - std::fabs(radialProgress - cycle) / headWidth) *
+                clamp01(1.0f - curveDistance / (trailWidth * 1.8f));
+            result = std::max(result, std::max(body, head));
+        }
+        return result;
+    }
     case LedMotionPattern::BlackHole: {
         // PIXEL CONFETTI: falling particles have independent event lifetimes,
         // speeds and lanes. Every respawn receives a new deterministic seed.
