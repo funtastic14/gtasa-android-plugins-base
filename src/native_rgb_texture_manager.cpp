@@ -52,11 +52,20 @@ static RwTexture* g_renderOriginalOn=nullptr;
 static std::vector<MaterialSwap> g_renderMaterialSwaps;
 static uint32_t g_nextRetryAtMs=0, g_retryCount=0, g_firstAttemptAtMs=0;
 static std::string g_diagnosticText, g_lastFailureDetail;
+static std::string g_lastWrittenDiagnosticStatus, g_lastWrittenDiagnosticDetail, g_lastWrittenDiagnosticGroup;
+static int g_lastWrittenDiagnosticModelId = -1;
 
 static bool RetryWindowOpen(uint32_t now) {
     return g_nextRetryAtMs==0 || static_cast<int32_t>(now-g_nextRetryAtMs)>=0;
 }
 static void WriteDiagnostic(const std::string& status,const std::string& detail) {
+    // Update() runs every game-process frame. Persist only state transitions,
+    // not an identical status/detail snapshot on every frame.
+    if (status == g_lastWrittenDiagnosticStatus &&
+        detail == g_lastWrittenDiagnosticDetail &&
+        g_activeModelId == g_lastWrittenDiagnosticModelId &&
+        g_activeGroup == g_lastWrittenDiagnosticGroup)
+        return;
     char header[2300]; const uint32_t now=CTimer::GetTimeMS();
     const uint32_t elapsed=g_firstAttemptAtMs==0?0:now-g_firstAttemptAtMs;
     const int length=std::snprintf(header,sizeof(header),
@@ -67,6 +76,10 @@ static void WriteDiagnostic(const std::string& status,const std::string& detail)
     if(length>0 && (size_t)length<sizeof(header)) {
         g_diagnosticText.assign(header,(size_t)length);
         ProfileStorage::SaveDiagnosticText("native_rgb_texture.txt",g_diagnosticText);
+        g_lastWrittenDiagnosticStatus = status;
+        g_lastWrittenDiagnosticDetail = detail;
+        g_lastWrittenDiagnosticModelId = g_activeModelId;
+        g_lastWrittenDiagnosticGroup = g_activeGroup;
     }
 }
 static bool BeginRetry(uint32_t now,const std::string& status,const std::string& detail) {
@@ -278,6 +291,10 @@ bool Update(CVehicle* vehicle,int modelId) {
 void ResetActiveSelection(){
     RestoreRenderSwap();g_activeVehicle=nullptr;g_activeClump=nullptr;g_activeModelId=-1;g_activeGroup.clear();
     g_nextRetryAtMs=0;g_retryCount=0;g_firstAttemptAtMs=0;
+    g_lastWrittenDiagnosticStatus.clear();
+    g_lastWrittenDiagnosticDetail.clear();
+    g_lastWrittenDiagnosticGroup.clear();
+    g_lastWrittenDiagnosticModelId=-1;
 }
 void Shutdown(){
     RestoreRenderSwap();ReleasePair(g_loadedPair);g_modelGroups.clear();g_configLoaded=false;ResetActiveSelection();
