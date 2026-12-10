@@ -388,6 +388,86 @@ static int GetAnimationModeIndex(VLS::AnimationMode mode) {
     return 0;
 }
 
+static bool DrawMotionPatternSelector(
+    const char* familyLabel,
+    const char* variantLabel,
+    VLS::LedMotionPattern& selectedPattern,
+    const char* const* patternNames,
+    int patternCount
+) {
+    static const char* familyNames[] = {
+        "Directional", "Zoom / Fade", "Wave / Flow", "Collision / Burst",
+        "Radial / Orbit", "Ladder / Segmented", "Chevron / Serpentine",
+        "Progressive / Pixel", "Laser / Scanner", "Special Effects"
+    };
+    // Stable enum IDs are intentionally retained. This table changes only
+    // how existing patterns are grouped in the editor; saved profiles and
+    // renderer dispatch continue using the original LedMotionPattern values.
+    static const uint8_t familyForPattern[] = {
+        0,0,0,0,1,1,1,1,9,2,2,2,2,2,9,9,2,4,4,4,8,8,0,0,0,0,0,3,3,3,
+        3,3,3,3,0,0,2,3,3,0,0,3,0,3,3,4,4,8,8,8,9,2,9,9,2,4,8,4,0,1,
+        1,1,1,4,4,5,5,5,3,2,1,7,7,7,7,7,7,7,7,7,7,7,7,7,5,5,5,5,5,
+        5,5,5,2,2,2,2,2,2,2,4,4,3,2,2,2,2,2,2,2,2,2,9,3,3,6,6,6,6,
+        6,6,6,4,4,4,4,2,2,2,2,4
+    };
+    static std::vector<const char*> variantNames;
+    static std::vector<VLS::LedMotionPattern> variantPatterns;
+    if (variantNames.capacity() < 130) variantNames.reserve(130);
+    if (variantPatterns.capacity() < 130) variantPatterns.reserve(130);
+
+    const int rawPattern = static_cast<int>(selectedPattern);
+    int family = rawPattern >= 0 && rawPattern < patternCount &&
+        rawPattern < IM_ARRAYSIZE(familyForPattern)
+        ? familyForPattern[rawPattern] : 9;
+    if (ImGui::Combo(familyLabel, &family, familyNames, IM_ARRAYSIZE(familyNames))) {
+        for (int i = 0; i < patternCount && i < IM_ARRAYSIZE(familyForPattern); ++i) {
+            const VLS::LedMotionPattern candidate =
+                static_cast<VLS::LedMotionPattern>(i);
+            if (familyForPattern[i] == family &&
+                candidate != VLS::LedMotionPattern::Rolling &&
+                candidate != VLS::LedMotionPattern::AlternateRows &&
+                candidate != VLS::LedMotionPattern::AlternateColumns &&
+                candidate != VLS::LedMotionPattern::MultiAxisCenterBurst &&
+                candidate != VLS::LedMotionPattern::MirrorDiagonalDiverge &&
+                candidate != VLS::LedMotionPattern::RetiredAdvancedMotionSlot) {
+                selectedPattern = candidate;
+                break;
+            }
+        }
+    }
+
+    variantNames.clear();
+    variantPatterns.clear();
+    int selectedVariant = 0;
+    for (int i = 0; i < patternCount && i < IM_ARRAYSIZE(familyForPattern); ++i) {
+        const VLS::LedMotionPattern candidate =
+            static_cast<VLS::LedMotionPattern>(i);
+        if (familyForPattern[i] != family ||
+            candidate == VLS::LedMotionPattern::Rolling ||
+            candidate == VLS::LedMotionPattern::AlternateRows ||
+            candidate == VLS::LedMotionPattern::AlternateColumns ||
+            candidate == VLS::LedMotionPattern::MultiAxisCenterBurst ||
+            candidate == VLS::LedMotionPattern::MirrorDiagonalDiverge ||
+            candidate == VLS::LedMotionPattern::RetiredAdvancedMotionSlot)
+            continue;
+        if (i >= 0 && i < patternCount)
+            variantNames.push_back(patternNames[i]);
+        variantPatterns.push_back(candidate);
+        if (candidate == selectedPattern)
+            selectedVariant = static_cast<int>(variantPatterns.size()) - 1;
+    }
+    if (variantPatterns.empty())
+        return false;
+    if (ImGui::Combo(variantLabel, &selectedVariant, variantNames.data(),
+                     static_cast<int>(variantNames.size()))) {
+        selectedVariant = std::max(0, std::min(
+            selectedVariant, static_cast<int>(variantPatterns.size()) - 1));
+        selectedPattern = variantPatterns[static_cast<size_t>(selectedVariant)];
+        return true;
+    }
+    return false;
+}
+
 
 // ---------------------------------------------------------
 // Animation controller helpers
@@ -1488,8 +1568,8 @@ static void RenderEditor() {
             "Accumulate Left to Right", "Accumulate Right to Left",
             "Accumulate Center Out", "Accumulate Edges to Center",
             "Side Anchored - Center Slider", "Center Anchored - Side Sliders",
-            "Tetris Drop", "DNA Helix", "Triple Helix", "Glyph Morph",
-            "Serpentine Ribbon", "Equalizer Bars", "Orbital Helix",
+            "Tetris Drop", "DNA Helix", "Morse Signal", "Glyph Morph",
+            "Pixel Shuffle", "Equalizer Bars", "Cellular Pulse",
             "Ladder Sweep - Reverse", "Ladder Sweep - Center Out",
             "Ladder Sweep - Center In", "Ladder Sweep - Double Runner",
             "Gatling Gun", "Ladder Sweep - Diagonal",
@@ -1510,41 +1590,13 @@ static void RenderEditor() {
             "Chevron Double Opposing Pair", "Chevron Triple Opposing Pair",
             "Chevron Fade Trail", "Chevron Delayed Cascade",
             "Chevron Teleport Burst", "Chevron Spiral Vortex",
-            "Fireworks Burst", "Lightning Storm", "Spark Fountain",
-            "Prism Shatter", "Pulse Rings", "Aurora Curtain",
-            "Plasma Arc", "Pixel Confetti"
+            "Dot Spiral", "Twin Dot Vortex", "Double-Core Dot Vortex",
+            "Twin-Stream Serpentine", "Quad-Stream Serpentine",
+            "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Black Hole"
         };
-        static std::vector<const char*> visibleMotionNames;
-        static std::vector<VLS::LedMotionPattern> visibleMotionPatterns;
-        if (visibleMotionNames.empty()) {
-            for (int i = 0; i < IM_ARRAYSIZE(motionNames); ++i) {
-                const VLS::LedMotionPattern candidate =
-                    static_cast<VLS::LedMotionPattern>(i);
-                if (candidate == VLS::LedMotionPattern::Rolling ||
-                    candidate == VLS::LedMotionPattern::AlternateRows ||
-                    candidate == VLS::LedMotionPattern::AlternateColumns ||
-                    candidate == VLS::LedMotionPattern::MultiAxisCenterBurst ||
-                    candidate == VLS::LedMotionPattern::MirrorDiagonalDiverge ||
-                    candidate == VLS::LedMotionPattern::RetiredAdvancedMotionSlot)
-                    continue;
-                visibleMotionNames.push_back(motionNames[i]);
-                visibleMotionPatterns.push_back(candidate);
-            }
-        }
-        int motionIndex = 0;
-        for (size_t i = 0; i < visibleMotionPatterns.size(); ++i) {
-            if (visibleMotionPatterns[i] == effect.motionPattern) {
-                motionIndex = static_cast<int>(i);
-                break;
-            }
-        }
-        if (ImGui::Combo("Motion Pattern", &motionIndex, visibleMotionNames.data(),
-                         static_cast<int>(visibleMotionNames.size()))) {
-            motionIndex = std::max(0, std::min(
-                motionIndex, static_cast<int>(visibleMotionPatterns.size()) - 1));
-            effect.motionPattern = visibleMotionPatterns[static_cast<size_t>(motionIndex)];
-            changed = true;
-        }
+        changed |= DrawMotionPatternSelector(
+            "Motion Family", "Motion Variant", effect.motionPattern,
+            motionNames, IM_ARRAYSIZE(motionNames));
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel; Teleport Burst and Spiral Vortex use the complete Shared Canvas.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
@@ -1702,54 +1754,9 @@ static void RenderEditor() {
                 }
             }
             if (independentMode || (coordinatedMode && panel.useCustomMotionPattern)) {
-                static std::vector<const char*> panelMotionNames;
-                static std::vector<VLS::LedMotionPattern> panelMotionPatterns;
-                if (panelMotionNames.empty()) {
-                    for (int i = 0; i < IM_ARRAYSIZE(motionNames); ++i) {
-                        const VLS::LedMotionPattern candidate =
-                            static_cast<VLS::LedMotionPattern>(i);
-                        if (candidate == VLS::LedMotionPattern::Rolling ||
-                    candidate == VLS::LedMotionPattern::AlternateRows ||
-                    candidate == VLS::LedMotionPattern::AlternateColumns ||
-                    candidate == VLS::LedMotionPattern::MultiAxisCenterBurst ||
-                    candidate == VLS::LedMotionPattern::MirrorDiagonalDiverge)
-                            continue;
-                        panelMotionNames.push_back(motionNames[i]);
-                        panelMotionPatterns.push_back(candidate);
-                    }
-                    panelMotionNames.push_back("Box Crossfire");
-                    panelMotionPatterns.push_back(VLS::LedMotionPattern::BoxCrossfire);
-                    panelMotionNames.push_back("Box Split Burst");
-                    panelMotionPatterns.push_back(VLS::LedMotionPattern::BoxSplitBurst);
-                    panelMotionNames.push_back("Chevron Double Runner");
-                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronDoubleRunner);
-                    panelMotionNames.push_back("Chevron Triple Runner");
-                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronTripleRunner);
-                    panelMotionNames.push_back("Chevron Double Opposing Pair");
-                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronDoubleOpposingPair);
-                    panelMotionNames.push_back("Chevron Triple Opposing Pair");
-                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronTripleOpposingPair);
-                    panelMotionNames.push_back("Chevron Fade Trail");
-                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronFadeTrail);
-                    panelMotionNames.push_back("Chevron Delayed Cascade");
-                    panelMotionPatterns.push_back(VLS::LedMotionPattern::ChevronDelayedCascade);
-                }
-                int panelMotion = 0;
-                for (size_t i = 0; i < panelMotionPatterns.size(); ++i) {
-                    if (panelMotionPatterns[i] == panel.motionPattern) {
-                        panelMotion = static_cast<int>(i);
-                        break;
-                    }
-                }
-                if (ImGui::Combo("Panel Motion Pattern", &panelMotion,
-                                 panelMotionNames.data(),
-                                 static_cast<int>(panelMotionNames.size()))) {
-                    panelMotion = std::max(0, std::min(
-                        panelMotion, static_cast<int>(panelMotionPatterns.size()) - 1));
-                    panel.motionPattern =
-                        panelMotionPatterns[static_cast<size_t>(panelMotion)];
-                    changed = true;
-                }
+                changed |= DrawMotionPatternSelector(
+                    "Panel Motion Family", "Panel Motion Variant",
+                    panel.motionPattern, motionNames, IM_ARRAYSIZE(motionNames));
                 int panelDirection = static_cast<int>(panel.direction);
                 if (ImGui::Combo("Panel Direction", &panelDirection,
                                  directionNames, IM_ARRAYSIZE(directionNames))) {
