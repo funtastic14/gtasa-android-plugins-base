@@ -258,11 +258,11 @@ void DrawInterfaceTab(float scale) {
     ImGui::TextWrapped("Launcher position is independent from the ImGui window.");
     float launcherX = g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f;
     float launcherY = g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : 150.0f;
-    if (ImGui::SliderFloat("Launcher X", &launcherX, -logicalDisplayW, logicalDisplayW, "%.0f px")) {
+    if (ImGui::SliderFloat("Launcher X", &launcherX, -display.x, display.x, "%.0f px")) {
         if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(launcherX);
     }
     if (ImGui::IsItemDeactivatedAfterEdit()) SaveInterfaceConfigAfterEdit();
-    if (ImGui::SliderFloat("Launcher Y", &launcherY, -logicalDisplayH, logicalDisplayH, "%.0f px")) {
+    if (ImGui::SliderFloat("Launcher Y", &launcherY, -display.y, display.y, "%.0f px")) {
         if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(launcherY);
     }
     if (ImGui::IsItemDeactivatedAfterEdit()) SaveInterfaceConfigAfterEdit();
