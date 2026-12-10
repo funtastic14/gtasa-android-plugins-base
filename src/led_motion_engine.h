@@ -1959,7 +1959,7 @@ inline float EvaluateMotionIntensity(
     }
 
 
-       case LedMotionPattern::BoxCrossfire:
+    case LedMotionPattern::BoxCrossfire:
     case LedMotionPattern::BoxSplitBurst: {
         // One continuous horizontal field fills the panel. Crossfire sends
         // two outlined boxes toward and through the center; Split Burst grows
@@ -1977,8 +1977,7 @@ inline float EvaluateMotionIntensity(
         const float top = 0.16f, bottom = 0.84f;
         float intensity = 0.0f;
         if (pattern == LedMotionPattern::BoxCrossfire) {
-            // Two full-height box frames enter from opposite sides and cross
-            // the same panel field rather than occupying separate sub-fields.
+            // Two frames travel across the same full-width panel from opposite edges.
             for (int side = 0; side < 2; ++side) {
                 const float cx = side == 0
                     ? -0.12f + 1.24f * travel
@@ -2000,8 +1999,7 @@ inline float EvaluateMotionIntensity(
                 intensity = std::max(intensity, std::max(frame, tail));
             }
         } else {
-            // A single outlined box expands horizontally from the center
-            // while retaining a broad, readable vertical frame.
+            // A single outlined box expands horizontally from the center.
             const float halfWidth = 0.035f + 0.465f * travel;
             const float left = 0.5f - halfWidth, right = 0.5f + halfWidth;
             const float d = std::min(std::min(
@@ -2019,7 +2017,20 @@ inline float EvaluateMotionIntensity(
             intensity = std::max(frame, std::max(leftTip, rightTip));
         }
         return intensity;
-    }iralVortex: {
+    }
+    case LedMotionPattern::ArrowLeft:
+    case LedMotionPattern::ArrowRight:
+    case LedMotionPattern::ArrowUp:
+    case LedMotionPattern::ArrowDown:
+    case LedMotionPattern::OpposingArrows:
+    case LedMotionPattern::ChevronDoubleRunner:
+    case LedMotionPattern::ChevronTripleRunner:
+    case LedMotionPattern::ChevronDoubleOpposingPair:
+    case LedMotionPattern::ChevronTripleOpposingPair:
+    case LedMotionPattern::ChevronFadeTrail:
+    case LedMotionPattern::ChevronDelayedCascade:
+    case LedMotionPattern::ChevronTeleportBurst:
+    case LedMotionPattern::ChevronSpiralVortex: {
         // Bare > / < glyphs move through the field; no shaft or stationary body.
         const auto lineDistance = [&](float px,float py,float ax,float ay,float bx,float by) {
             const float vx=bx-ax,vy=by-ay,wx=px-ax,wy=py-ay,len2=vx*vx+vy*vy;
@@ -2031,10 +2042,8 @@ inline float EvaluateMotionIntensity(
         const auto drawChevron=[&](float cx,float cy,float angle,float scale,float opacity) {
             const float dx=x-cx,dy=y-cy,cs=std::cos(angle),sn=std::sin(angle);
             const float along=dx*cs+dy*sn,across=-dx*sn+dy*cs;
-            // Double-angle glyph: two clear nested chevron strokes (》 / 《).
-            // Mirroring the axis produces the matching left-facing form.
-            const float hl=0.108f*scale,hh=0.112f*scale;
-            const float gap=0.058f*scale;
+            // Double-angle glyph: parallel strokes form 》 / 《.
+            const float hl=0.108f*scale,hh=0.112f*scale,gap=0.058f*scale;
             float distance=1.0f;
             for(int glyph=0;glyph<2;++glyph) {
                 const float offset=(glyph==0?-gap:gap);
