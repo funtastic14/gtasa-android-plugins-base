@@ -440,7 +440,7 @@ static bool DrawMotionPatternSelector(
         3,3,3,3,0,0,2,3,3,0,0,3,0,3,3,4,4,8,8,8,9,2,9,9,2,4,8,4,0,1,
         1,1,1,4,4,5,5,5,3,2,1,7,7,7,7,7,7,7,7,7,7,7,7,7,5,5,5,5,5,
         5,5,5,2,2,2,2,2,2,2,4,4,3,2,2,2,2,2,2,2,2,2,9,3,3,6,6,6,6,
-        6,6,6,4,4,4,4,2,2,2,2,4
+        6,6,6,4,4,4,4,2,2,2,2,4,6
     };
     static std::vector<const char*> variantNames;
     static std::vector<VLS::LedMotionPattern> variantPatterns;
@@ -1619,11 +1619,12 @@ static void RenderEditor() {
             "Chevron Teleport Burst", "Chevron Spiral Vortex",
             "Dot Spiral", "Twin Dot Vortex", "Double-Core Dot Vortex",
             "Twin-Stream Serpentine", "Quad-Stream Serpentine",
-            "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Black Hole"
+            "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Black Hole", "Dragon Orbit Flutter"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
+        ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
         ImGui::TextWrapped("Collision / Burst: Multi Collision, Cross Burst and Radial Burst add intersecting or expanding fronts. Rebound patterns bounce after impact; Reflection patterns reverse or mirror their wave direction.");
