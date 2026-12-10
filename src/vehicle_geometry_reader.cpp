@@ -304,9 +304,11 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
             break;
         }
     }
-    if (matchedName.empty())
-        return atomic;
-
+    if (matchedName.empty()) return atomic;
+    const char* prefix=side==DedicatedRgbNodeSide::Front?"rgb_light_front":(side==DedicatedRgbNodeSide::Rear?"rgb_light_rear":"rgb_light_interior");
+    size_t suffix=std::strlen(prefix);if(matchedName.size()>suffix&&matchedName[suffix]=='_')++suffix;
+    uint32_t group=0;for(size_t i=suffix;i<matchedName.size();++i){group=group*10u+static_cast<uint32_t>(matchedName[i]-'0');if(group>NATIVE_RGB_NUMBERED_GROUP_COUNT)return atomic;}
+    const uint8_t groupIndex=static_cast<uint8_t>(group);
     if (context->nodes != nullptr) {
         DedicatedRgbNode node;
         node.atomicIndex = index;
@@ -317,6 +319,7 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
         // vehicle-space transforms; frameName stores the named ancestor.
         node.frameIdentity = reinterpret_cast<uintptr_t>(atomicFrame);
         node.side = side;
+        node.groupIndex = groupIndex;
         node.matchedAncestorFrame =
             reinterpret_cast<uintptr_t>(atomicFrame) != matchedFrameIdentity;
         node.frameName = matchedName;
@@ -727,6 +730,7 @@ static RpAtomic* ScanDedicatedRgbMeshAtomic(RpAtomic* atomic, void* data) {
         mesh.frameIdentity = frameIdentity;
         mesh.isDedicatedRgb = true;
         mesh.dedicatedRgbSide = nodeIt->side;
+        mesh.dedicatedRgbGroupIndex = nodeIt->groupIndex;
         mesh.dedicatedRgbFrameName = nodeIt->frameName;
         ++context->matchedNodeCount;
     }

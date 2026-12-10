@@ -612,6 +612,8 @@ enum class NativeLightScanMode : uint8_t {
 };
 
 enum class NativeRgbColorMode : uint8_t { Solid = 0, Rainbow = 1 };
+struct NativeRgbGroupConfig { bool enabled=false; NativeRgbColorMode colorMode=NativeRgbColorMode::Rainbow; LedColorDirection direction=LedColorDirection::LeftToRight; uint8_t red=255,green=255,blue=255; float speed=1.0f,saturation=0.65f; };
+static constexpr size_t NATIVE_RGB_NUMBERED_GROUP_COUNT=7;
 
 // Profil konfigurasi satu model kendaraan.
 struct NativeVehicleLightConfig {
@@ -645,6 +647,9 @@ struct NativeVehicleLightConfig {
     float headSurfaceOffset = 0.0f, tailSurfaceOffset = 0.0f;
     // Native RGB is the base lighting layer; placement layers render above it.
     LedLayerBlendMode blendMode = LedLayerBlendMode::Alpha;
+    std::array<NativeRgbGroupConfig,NATIVE_RGB_NUMBERED_GROUP_COUNT> headGroups{};
+    std::array<NativeRgbGroupConfig,NATIVE_RGB_NUMBERED_GROUP_COUNT> tailGroups{};
+    std::array<NativeRgbGroupConfig,NATIVE_RGB_NUMBERED_GROUP_COUNT> interiorGroups{};
 };
 
 struct VehicleProfile {

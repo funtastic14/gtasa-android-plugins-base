@@ -99,6 +99,7 @@ struct DedicatedRgbNode {
     uintptr_t geometryIdentity = 0;
     uintptr_t frameIdentity = 0;
     DedicatedRgbNodeSide side = DedicatedRgbNodeSide::Front;
+    uint8_t groupIndex = 0;
     bool matchedAncestorFrame = false;
     std::string frameName;
 };
@@ -123,6 +124,7 @@ struct AtomicMesh {
     // Set once during dedicated-node extraction; avoids a per-frame node-list search.
     bool isDedicatedRgb = false;
     DedicatedRgbNodeSide dedicatedRgbSide = DedicatedRgbNodeSide::Front;
+    uint8_t dedicatedRgbGroupIndex = 0;
     std::string dedicatedRgbFrameName;
 
     RwFrame* frame = nullptr;

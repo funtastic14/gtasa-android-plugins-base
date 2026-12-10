@@ -2226,6 +2226,8 @@ static uint32_t RenderNativeLightsBatched(
             continue;
         }
 
+        const NativeRgbGroupConfig* numberedGroup=nullptr;
+        if(isDedicatedNodePatch&&mesh!=nullptr&&mesh->dedicatedRgbGroupIndex>0){const size_t gi=mesh->dedicatedRgbGroupIndex-1u;if(front)numberedGroup=&profile.nativeLights.headGroups[gi];else if(rear)numberedGroup=&profile.nativeLights.tailGroups[gi];else if(interior)numberedGroup=&profile.nativeLights.interiorGroups[gi];if(!numberedGroup||!numberedGroup->enabled)continue;}
         if (mesh == nullptr) {
             if (stats != nullptr) ++stats->missingMesh;
             continue;
@@ -2406,13 +2408,13 @@ static uint32_t RenderNativeLightsBatched(
                 }
                 const CVector world = vehicleMatrix->TransformPoint(vehicleLocal);
 
-                const NativeRgbColorMode colorMode = front ? profile.nativeLights.headColorMode : (rear ? profile.nativeLights.tailColorMode : profile.nativeLights.interiorColorMode);
-                const LedColorDirection direction = front ? profile.nativeLights.headDirection : (rear ? profile.nativeLights.tailDirection : profile.nativeLights.interiorDirection);
-                const float speed = front ? profile.nativeLights.headSpeed : (rear ? profile.nativeLights.tailSpeed : profile.nativeLights.interiorSpeed);
-                const float saturation = front ? profile.nativeLights.headSaturation : (rear ? profile.nativeLights.tailSaturation : profile.nativeLights.interiorSaturation);
-                const uint8_t solidRed = front ? profile.nativeLights.headRed : (rear ? profile.nativeLights.tailRed : profile.nativeLights.interiorRed);
-                const uint8_t solidGreen = front ? profile.nativeLights.headGreen : (rear ? profile.nativeLights.tailGreen : profile.nativeLights.interiorGreen);
-                const uint8_t solidBlue = front ? profile.nativeLights.headBlue : (rear ? profile.nativeLights.tailBlue : profile.nativeLights.interiorBlue);
+                const NativeRgbColorMode colorMode=numberedGroup?numberedGroup->colorMode:(front?profile.nativeLights.headColorMode:(rear?profile.nativeLights.tailColorMode:profile.nativeLights.interiorColorMode));
+                const LedColorDirection direction=numberedGroup?numberedGroup->direction:(front?profile.nativeLights.headDirection:(rear?profile.nativeLights.tailDirection:profile.nativeLights.interiorDirection));
+                const float speed=numberedGroup?numberedGroup->speed:(front?profile.nativeLights.headSpeed:(rear?profile.nativeLights.tailSpeed:profile.nativeLights.interiorSpeed));
+                const float saturation=numberedGroup?numberedGroup->saturation:(front?profile.nativeLights.headSaturation:(rear?profile.nativeLights.tailSaturation:profile.nativeLights.interiorSaturation));
+                const uint8_t solidRed=numberedGroup?numberedGroup->red:(front?profile.nativeLights.headRed:(rear?profile.nativeLights.tailRed:profile.nativeLights.interiorRed));
+                const uint8_t solidGreen=numberedGroup?numberedGroup->green:(front?profile.nativeLights.headGreen:(rear?profile.nativeLights.tailGreen:profile.nativeLights.interiorGreen));
+                const uint8_t solidBlue=numberedGroup?numberedGroup->blue:(front?profile.nativeLights.headBlue:(rear?profile.nativeLights.tailBlue:profile.nativeLights.interiorBlue));
                 const float minZ = patch.minBounds.z;
                 const float depth = std::max(0.001f, patch.maxBounds.z - minZ);
                 float position = 0.0f;
