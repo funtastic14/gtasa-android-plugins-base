@@ -1970,20 +1970,25 @@ static uint32_t RenderNativeLightsBatched(
     // Dedicated RGB nodes are intentionally allowed beyond the legacy
     // 256-atomic scan ceiling. Index every extracted mesh so numbered DFF
     // siblings are still addressable during the final render pass.
-    std::unordered_map<uint32_t, const AtomicMesh*> meshByAtomic;
-    meshByAtomic.reserve(meshes.size());
+    static std::unordered_map<uint32_t, const AtomicMesh*> meshByAtomic;
+    meshByAtomic.clear();
+    if (meshByAtomic.bucket_count() < meshes.size() * 2u + 1u)
+        meshByAtomic.reserve(meshes.size() * 2u + 1u);
     float vehicleMinY = std::numeric_limits<float>::max();
     float vehicleMaxY = std::numeric_limits<float>::lowest();
     for (const AtomicMesh& mesh : meshes) {
         meshByAtomic[mesh.atomicIndex] = &mesh;
-        for (const GeometryVertex& vertex : mesh.vehicleSpaceVertices) {
+        // Dedicated DFF nodes already carry their exact front/rear/interior
+        // side. Whole-mesh bounds are needed only by legacy material patches.
+        if (!patches.empty()) for (const GeometryVertex& vertex : mesh.vehicleSpaceVertices) {
             if (!std::isfinite(vertex.y))
                 continue;
             vehicleMinY = std::min(vehicleMinY, vertex.y);
             vehicleMaxY = std::max(vehicleMaxY, vertex.y);
         }
     }
-    const float vehicleLength = std::max(0.0f, vehicleMaxY - vehicleMinY);
+    const float vehicleLength = patches.empty() ? 0.0f :
+        std::max(0.0f, vehicleMaxY - vehicleMinY);
     const float vehicleCenterY = vehicleLength > 0.01f
         ? (vehicleMinY + vehicleMaxY) * 0.5f : 0.0f;
 
@@ -2031,11 +2036,21 @@ static uint32_t RenderNativeLightsBatched(
     RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(0));
     RwRenderStateSet(rwRENDERSTATECULLMODE, reinterpret_cast<void*>(rwCULLMODECULLNONE));
 
-    // Build exact-node render targets from the cached CPU geometry of the
-    // named DFF atomics. This bypasses SurfacePatch/material classification:
-    // the node itself, not a nearby texture or heuristic, owns the pixels.
-    std::vector<SurfacePatch> renderPatches = patches;
-    for (const DedicatedRgbNode& node : dedicatedNodes) {
+    // Keep synthetic exact-node patches and their triangle-index arrays alive
+    // across frames. The source topology is immutable after the named DFF
+    // extraction; only cached bounds/centers change when a node's parent moves.
+    static CVehicle* dedicatedPatchVehicle = nullptr;
+    static std::vector<SurfacePatch> dedicatedRenderPatches;
+    static std::vector<const SurfacePatch*> renderPatchRefs;
+    if (dedicatedPatchVehicle != vehicle ||
+        dedicatedRenderPatches.size() != dedicatedNodes.size()) {
+        dedicatedPatchVehicle = vehicle;
+        dedicatedRenderPatches.clear();
+        dedicatedRenderPatches.resize(dedicatedNodes.size());
+    }
+    for (size_t nodeIndex = 0; nodeIndex < dedicatedNodes.size(); ++nodeIndex) {
+        const DedicatedRgbNode& node = dedicatedNodes[nodeIndex];
+        SurfacePatch& exact = dedicatedRenderPatches[nodeIndex];
         const auto meshIt = meshByAtomic.find(node.atomicIndex);
         const AtomicMesh* exactMesh =
             meshIt != meshByAtomic.end() ? meshIt->second : nullptr;
@@ -2046,36 +2061,36 @@ static uint32_t RenderNativeLightsBatched(
             exactMesh->frameIdentity != node.frameIdentity ||
             exactMesh->vertices.empty() ||
             exactMesh->vehicleSpaceVertices.size() != exactMesh->vertices.size() ||
-            exactMesh->triangles.empty())
+            exactMesh->triangles.empty() ||
+            !exactMesh->nativeRgbBoundsValid) {
+            exact.role = SurfaceRoleCandidate::Unknown;
+            exact.triangleIndices.clear();
             continue; // This side remains eligible for legacy fallback.
-        SurfacePatch exact;
+        }
         exact.atomicIndex = node.atomicIndex;
         exact.frameName = node.frameName;
         exact.role = SurfaceRoleCandidate::Lighting;
-        exact.materialIndex = -2; // Sentinel: render every valid triangle in this exact atomic.
-        exact.minBounds.x = exact.minBounds.y = exact.minBounds.z = std::numeric_limits<float>::max();
-        exact.maxBounds.x = exact.maxBounds.y = exact.maxBounds.z = std::numeric_limits<float>::lowest();
-        exact.centroid = GeometryVertex{};
-        for (const GeometryVertex& v : exactMesh->vehicleSpaceVertices) {
-            exact.minBounds.x = std::min(exact.minBounds.x, v.x);
-            exact.minBounds.y = std::min(exact.minBounds.y, v.y);
-            exact.minBounds.z = std::min(exact.minBounds.z, v.z);
-            exact.maxBounds.x = std::max(exact.maxBounds.x, v.x);
-            exact.maxBounds.y = std::max(exact.maxBounds.y, v.y);
-            exact.maxBounds.z = std::max(exact.maxBounds.z, v.z);
-            exact.centroid.x += v.x;
-            exact.centroid.y += v.y;
-            exact.centroid.z += v.z;
-        }
-        const float invCount = 1.0f / static_cast<float>(exactMesh->vehicleSpaceVertices.size());
-        exact.centroid.x *= invCount;
-        exact.centroid.y *= invCount;
-        exact.centroid.z *= invCount;
+        exact.materialIndex = -2; // Render every valid triangle in this exact atomic.
+        exact.minBounds = exactMesh->nativeRgbBoundsMin;
+        exact.maxBounds = exactMesh->nativeRgbBoundsMax;
+        exact.centroid = exactMesh->nativeRgbBoundsCenter;
+        exact.normal = GeometryVertex{};
         exact.normal.y = node.side == DedicatedRgbNodeSide::Front ? 1.0f : -1.0f;
-        exact.triangleIndices.reserve(exactMesh->triangles.size());
-        for (uint32_t i = 0; i < exactMesh->triangles.size(); ++i)
-            exact.triangleIndices.push_back(i);
-        renderPatches.push_back(std::move(exact));
+        if (exact.triangleIndices.size() != exactMesh->triangles.size()) {
+            exact.triangleIndices.resize(exactMesh->triangles.size());
+            for (uint32_t i = 0; i < exact.triangleIndices.size(); ++i)
+                exact.triangleIndices[i] = i;
+        }
+    }
+    renderPatchRefs.clear();
+    if (renderPatchRefs.capacity() < patches.size() + dedicatedRenderPatches.size())
+        renderPatchRefs.reserve(patches.size() + dedicatedRenderPatches.size());
+    for (const SurfacePatch& patch : patches)
+        renderPatchRefs.push_back(&patch);
+    for (const SurfacePatch& patch : dedicatedRenderPatches) {
+        if (patch.role == SurfaceRoleCandidate::Lighting &&
+            !patch.triangleIndices.empty())
+            renderPatchRefs.push_back(&patch);
     }
 
     uint32_t renderedPatches = 0;
@@ -2127,7 +2142,10 @@ static uint32_t RenderNativeLightsBatched(
         batchDedicatedTriangles = 0;
     };
 
-    for (const SurfacePatch& patch : renderPatches) {
+    for (const SurfacePatch* patchPointer : renderPatchRefs) {
+        if (patchPointer == nullptr)
+            continue;
+        const SurfacePatch& patch = *patchPointer;
         if (patch.role != SurfaceRoleCandidate::Lighting)
             continue;
         if (stats != nullptr) {
