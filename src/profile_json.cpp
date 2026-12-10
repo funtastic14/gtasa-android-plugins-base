@@ -864,7 +864,7 @@ static bool ReadEffect(
             if (!ReadBool(item, "enabled", panel.enabled) ||
                 !ReadBool(item, "useCustomMotionPattern", panel.useCustomMotionPattern) ||
                 !ReadInt(item, "motionPattern", pattern) ||
-                pattern < 0 || pattern > static_cast<int>(LedMotionPattern::BlackHole) ||
+                pattern < 0 || pattern > static_cast<int>(LedMotionPattern::DragonOrbitFlutter) ||
                 !ReadInt(item, "direction", direction) ||
                 direction < 0 || direction > static_cast<int>(LedColorDirection::EdgeToCenter) ||
                 !ReadInt(item, "densityMode", density) ||
@@ -1204,7 +1204,7 @@ static bool ReadEffect(
         }
     }
 
-    if (!ReadInt(value, "motionPattern", motionPattern) || motionPattern < 0 || motionPattern > static_cast<int>(LedMotionPattern::BlackHole)) return false;
+    if (!ReadInt(value, "motionPattern", motionPattern) || motionPattern < 0 || motionPattern > static_cast<int>(LedMotionPattern::DragonOrbitFlutter)) return false;
     effect.motionPattern = static_cast<LedMotionPattern>(motionPattern);
     // Migrate profiles saved by the earlier modifier-based UI. A legacy
     // modifier becomes a first-class pattern; diagonal combinations retain
@@ -1741,7 +1741,7 @@ static bool AppendEffect(
     for (const StroboWavePanelConfig& panel : effect.stroboPanels) {
         if (static_cast<int>(panel.motionPattern) < 0 ||
             static_cast<int>(panel.motionPattern) >
-                static_cast<int>(LedMotionPattern::BlackHole) ||
+                static_cast<int>(LedMotionPattern::DragonOrbitFlutter) ||
             static_cast<int>(panel.direction) < 0 ||
             static_cast<int>(panel.direction) >
                 static_cast<int>(LedColorDirection::EdgeToCenter) ||
