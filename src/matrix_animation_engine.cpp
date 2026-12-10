@@ -262,8 +262,32 @@ float EvaluatePanelMotion(
                         UsesSharedCanvasMotion(frame.pattern));
     const bool inheritMainPattern = unified || mainPatternUsesGlobalGeometry ||
         (coordinated && !panel.useCustomMotionPattern);
-    const LedMotionPattern selectedPattern = inheritMainPattern
+    LedMotionPattern selectedPattern = inheritMainPattern
         ? frame.pattern : panel.motionPattern;
+    // Older profiles may still contain retired panel-level pattern IDs.
+    // Resolve them to a safe directional default without changing stored enum IDs.
+    switch (selectedPattern) {
+    case LedMotionPattern::AccumulateLeftToRight:
+    case LedMotionPattern::AccumulateRightToLeft:
+    case LedMotionPattern::AccumulateCenterOut:
+    case LedMotionPattern::AccumulateEdgesToCenter:
+    case LedMotionPattern::TetrisDrop:
+    case LedMotionPattern::CellularPulse:
+    case LedMotionPattern::Heartbeat:
+    case LedMotionPattern::PrismPulse:
+    case LedMotionPattern::TriangleConverge:
+    case LedMotionPattern::CometOrbit:
+    case LedMotionPattern::TwinStreamSerpentine:
+    case LedMotionPattern::QuadStreamSerpentine:
+    case LedMotionPattern::TwinStreamCurvedPull:
+    case LedMotionPattern::QuadStreamCurvedPull:
+    case LedMotionPattern::ChevronSpiralVortex:
+    case LedMotionPattern::ChevronTeleportBurst:
+        selectedPattern = LedMotionPattern::LeftToRight;
+        break;
+    default:
+        break;
+    }
     const bool globalRadial = coordinated &&
         UsesGlobalRadialGeometry(selectedPattern);
     const bool wholeCanvasPattern = UsesSharedCanvasMotion(selectedPattern);
@@ -2855,7 +2879,11 @@ bool MatrixAnimationEngine::EvaluatePixel(
     output.blue = blue;
     output.intensity = Clamp01(intensity) * brightness;
     output.alpha = static_cast<uint8_t>(Clamp01(effect.opacity) * 255.0f);
-    if (effect.transparentMatrixBackground && intensity <= 0.055f)
+    // Transparent matrix mode treats the low-level ambient floor used by
+    // legacy motion patterns as empty space. A 10% cutoff removes the visible
+    // dark rectangular cell field while retaining the bright moving fronts
+    // and their useful trails.
+    if (effect.transparentMatrixBackground && intensity <= 0.10f)
         output.alpha = 0;
     output.visible = output.intensity > 0.001f && output.alpha > 0;
     const bool canBlendEyeTextures =
