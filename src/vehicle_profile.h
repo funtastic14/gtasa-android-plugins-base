@@ -226,7 +226,9 @@ enum class LedMotionPattern : uint8_t {
     TwinStreamSerpentine, QuadStreamSerpentine,
     TwinStreamCurvedPull, QuadStreamCurvedPull,
     // Distinct gravitational absorption effect, not a spiral or vortex.
-    BlackHole
+    BlackHole,
+    // Three-column dragon motion with opposing vertical lanes and a central orbit.
+    DragonOrbitFlutter
 };
 
 
