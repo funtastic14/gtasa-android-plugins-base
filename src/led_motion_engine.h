@@ -1266,7 +1266,9 @@ inline float EvaluateMotionIntensity(
                 seed * 6.2831853f;
             const float sectors = 7.0f + std::floor(seed2 * 5.0f);
             const float sector = 6.2831853f / sectors;
-            float localAngle = std::fmod(std::atan2(dy, dx) - rotation + 12.5663706f, sector);
+            float localAngle = std::fmod(std::atan2(dy, dx) - rotation, sector);
+            if (localAngle < 0.0f)
+                localAngle += sector;
             localAngle = std::min(localAngle, sector - localAngle);
             const float facet = std::pow(clamp01(1.0f - localAngle * (5.5f + seed * 3.0f)), 1.25f);
             const float expansion = t * t * (3.0f - 2.0f * t);
