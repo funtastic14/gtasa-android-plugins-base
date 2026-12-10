@@ -2,6 +2,7 @@
 #include "vehicle_geometry_reader.h"
 
 #include "profile_storage.h"
+#include "vehicle_profile.h"
 
 #include <mod/logger.h>
 
