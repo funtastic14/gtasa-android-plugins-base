@@ -1070,33 +1070,131 @@ inline float EvaluateMotionIntensity(
         return result;
     }
     case LedMotionPattern::TwinDotVortex: {
-        // LIGHTNING STORM: stable branching geometry with a smooth,
-        // irregular travelling flash; branches no longer jump vertically.
-        const float pulseA = std::pow(0.5f + 0.5f * std::sin(wavePhase * 2.0f), 5.0f);
-        const float pulseB = std::pow(0.5f + 0.5f * std::sin(wavePhase * 3.0f + 1.7f), 7.0f);
-        const float flash = 0.12f + 0.88f * std::max(pulseA, pulseB);
-        float result = 0.0f;
-        for (int bolt = 0; bolt < 3; ++bolt) {
-            const float base = 0.18f + 0.32f * bolt;
-            const float wobble = 0.032f * std::sin(y * 25.0f + wavePhase * 0.42f + bolt * 2.1f) +
-                                 0.014f * std::sin(y * 61.0f - wavePhase * 0.27f + bolt);
-            const float trunkX = base + wobble;
-            const float trunk = clamp01(1.0f -
-                std::fabs(x - trunkX) * static_cast<float>(std::max<uint16_t>(1u, columns)) * 2.0f);
-            const float branchGate = clamp01((y - 0.18f) * 5.0f) *
-                                     clamp01((0.94f - y) * 5.0f);
-            const float side = ((bolt & 1) == 0) ? 1.0f : -1.0f;
-            const float branchX = trunkX + side * (0.025f + 0.13f * branchGate) +
-                                  0.012f * std::sin(y * 39.0f + bolt * 2.4f);
-            const float branch = clamp01(1.0f -
-                std::fabs(x - branchX) * static_cast<float>(std::max<uint16_t>(1u, columns)) * 2.5f);
-            const float branch2X = trunkX - side * (0.02f + 0.09f * branchGate) +
-                                   0.009f * std::sin(y * 47.0f + bolt);
-            const float branch2 = clamp01(1.0f -
-                std::fabs(x - branch2X) * static_cast<float>(std::max<uint16_t>(1u, columns)) * 2.7f);
-            result = std::max(result, std::max(trunk, std::max(branch, branch2) * branchGate * 0.82f));
+        // LIGHTNING STORM V2: top-down growing discharges. Each strike has
+        // a deterministic per-event seed, a jagged trunk, recursively branching
+        // lower filaments, and several uneven return flashes. elapsedCycles is
+        // deliberately unwrapped so consecutive strikes do not repeat a
+        // visibly identical short loop.
+        const auto hash01 = [](float n) {
+            const float v = std::sin(n * 127.1f + 311.7f) * 43758.5453f;
+            return v - std::floor(v);
+        };
+        const auto smooth01 = [](float t) {
+            t = std::max(0.0f, std::min(1.0f, t));
+            return t * t * (3.0f - 2.0f * t);
+        };
+        const auto triangle = [](float v) {
+            const float f = v - std::floor(v);
+            return 1.0f - std::fabs(2.0f * f - 1.0f);
+        };
+        const float eventClock = elapsedCycles / 1.37f;
+        const float eventBase = std::floor(eventClock);
+        const float eventPhase = eventClock - eventBase;
+        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float lineWidth = 1.45f / cols;
+        float total = 0.0f;
+
+        // Two overlapping strikes provide activity while the previous
+        // discharge is fading; each gets its own spatially unrelated seed.
+        for (int strike = 0; strike < 2; ++strike) {
+            const float shiftedClock = eventClock + strike * 0.47f;
+            const float eventId = std::floor(shiftedClock);
+            const float age = shiftedClock - eventId;
+            const float seed = hash01(eventId * 3.17f + strike * 19.31f);
+            const float seed2 = hash01(eventId * 7.73f + strike * 5.91f);
+            const float startX = 0.12f + seed * 0.76f;
+            const float travel = smooth01(age / 0.78f);
+            const float frontY = 0.025f + 0.975f * travel;
+            const float fadeIn = smooth01(age / 0.055f);
+            const float fadeOut = 1.0f - smooth01((age - 0.78f) / 0.22f);
+
+            // Irregular, fast return strokes. Not a sinusoidal global blink:
+            // each event has its own flash timings and unequal brightness.
+            const float flash1 = std::pow(triangle((age - 0.12f) * 5.8f), 7.0f);
+            const float flash2 = std::pow(triangle((age - (0.39f + seed * 0.07f)) * 8.5f), 9.0f);
+            const float flash3 = std::pow(triangle((age - (0.61f + seed2 * 0.045f)) * 12.0f), 11.0f);
+            const float flash = std::max(0.16f,
+                std::max(flash1, std::max(flash2 * 0.82f, flash3 * 0.68f)));
+
+            const auto trunkAt = [&](float yy) {
+                const float coarse = triangle(yy * (8.0f + seed * 5.0f) + seed * 4.0f) - 0.5f;
+                const float fine = triangle(yy * (23.0f + seed2 * 13.0f) + seed2 * 7.0f) - 0.5f;
+                const float drift = 0.055f * std::sin(yy * 5.2f + seed * 6.2831853f);
+                return std::max(0.025f, std::min(0.975f,
+                    startX + coarse * 0.17f + fine * 0.055f + drift));
+            };
+
+            // Main discharge grows from the top edge down to its moving tip.
+            if (y <= frontY) {
+                const float trunkX = trunkAt(y);
+                const float distance = std::fabs(x - trunkX);
+                const float trunk = std::max(0.0f, 1.0f - distance / lineWidth);
+                const float halo = std::max(0.0f, 1.0f - distance / (lineWidth * 3.2f));
+                total = std::max(total, (trunk + halo * 0.20f) *
+                    fadeIn * fadeOut * flash * 0.98f);
+            }
+
+            // Eight major branches sprout at different points on the trunk.
+            // Each branch itself grows down and outward, then emits two
+            // smaller filaments: a visible lightning mesh rather than a
+            // permanently painted set of parallel zig-zag lines.
+            for (int branch = 0; branch < 8; ++branch) {
+                const float branchSeed = hash01(eventId * 13.1f + branch * 9.7f + strike * 31.0f);
+                const float branchSeed2 = hash01(eventId * 4.9f + branch * 17.3f + strike * 7.0f);
+                const float y0 = 0.075f + branch * 0.105f + branchSeed * 0.035f;
+                const float length = 0.13f + branchSeed2 * 0.26f;
+                const float y1 = std::min(0.995f, y0 + length);
+                if (y <= y0 || y > y1 || y > frontY)
+                    continue;
+                const float branchProgress = (y - y0) / std::max(0.001f, y1 - y0);
+                const float direction = ((branch + strike) & 1) ? -1.0f : 1.0f;
+                const float originX = trunkAt(y0);
+                const float branchX = originX + direction *
+                    (0.035f + 0.16f * branchProgress) +
+                    (triangle(branchProgress * (3.0f + branchSeed * 3.0f) + branchSeed) - 0.5f) * 0.045f;
+                const float branchDistance = std::fabs(x - branchX);
+                const float branchLine = std::max(0.0f, 1.0f - branchDistance / (lineWidth * 0.82f));
+                const float branchHalo = std::max(0.0f, 1.0f - branchDistance / (lineWidth * 2.4f));
+                const float branchFade = smooth01(branchProgress * 8.0f) *
+                    (1.0f - smooth01((branchProgress - 0.88f) / 0.12f));
+                float branchValue = (branchLine + branchHalo * 0.12f) *
+                    branchFade * fadeIn * fadeOut * flash * 0.88f;
+                total = std::max(total, branchValue);
+
+                // Fine twigs peel away from each large branch. Their birth
+                // is delayed along the branch so the mesh visibly propagates.
+                for (int twig = 0; twig < 2; ++twig) {
+                    const float twigStart = 0.28f + 0.34f * twig + branchSeed2 * 0.12f;
+                    if (branchProgress <= twigStart)
+                        continue;
+                    const float twigProgress = (branchProgress - twigStart) /
+                        std::max(0.05f, 1.0f - twigStart);
+                    const float twigDirection = (twig == 0 ? -1.0f : 1.0f) * direction;
+                    const float twigX = branchX + twigDirection *
+                        (0.018f + 0.085f * twigProgress) +
+                        0.012f * std::sin(twigProgress * 9.0f + branchSeed * 6.2831853f);
+                    const float twigDistance = std::fabs(x - twigX);
+                    const float twigLine = std::max(0.0f, 1.0f - twigDistance / (lineWidth * 0.66f));
+                    const float twigFade = smooth01(twigProgress * 5.0f) *
+                        (1.0f - smooth01((twigProgress - 0.92f) / 0.08f));
+                    total = std::max(total, twigLine * twigFade *
+                        fadeIn * fadeOut * flash * 0.72f);
+                }
+            }
+
+            // A brief tip corona travels with the growing front, making the
+            // active end of the discharge easy to distinguish.
+            if (std::fabs(y - frontY) < 0.035f && age < 0.80f) {
+                const float tipX = trunkAt(frontY);
+                const float tipD = std::sqrt(
+                    (x - tipX) * (x - tipX) * cols * cols +
+                    (y - frontY) * (y - frontY) * rowsF * rowsF);
+                const float corona = std::max(0.0f, 1.0f - tipD / 2.2f);
+                total = std::max(total, corona * fadeIn * flash);
+            }
         }
-        return result * flash;
+        return std::max(0.0f, std::min(1.0f, total));
     }
     case LedMotionPattern::DoubleCoreDotVortex: {
         // SPARK FOUNTAIN: staggered ballistic sparks with a sin-shaped
