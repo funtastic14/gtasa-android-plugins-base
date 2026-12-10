@@ -585,7 +585,7 @@ static void RenderEditor() {
     const bool launcherActive = ImGui::IsItemActive();
     static uint32_t launcherTraceFrame = 0;
     ++launcherTraceFrame;
-    if (launcherPressed || launcherTraceFrame % 60 == 0) {
+    if (launcherPressed) {
         const ImGuiIO &io = ImGui::GetIO();
         const ImVec2 windowPos = ImGui::GetWindowPos();
         const ImVec2 windowSize = ImGui::GetWindowSize();
