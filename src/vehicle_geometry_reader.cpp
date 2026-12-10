@@ -308,7 +308,8 @@ static RpAtomic* ScanDedicatedRgbAtomic(RpAtomic* atomic, void* data) {
     if (matchedName.empty()) return atomic;
     const char* prefix=side==DedicatedRgbNodeSide::Front?"rgb_light_front":(side==DedicatedRgbNodeSide::Rear?"rgb_light_rear":"rgb_light_interior");
     size_t suffix=std::strlen(prefix);if(matchedName.size()>suffix&&matchedName[suffix]=='_')++suffix;
-    uint32_t group=0;for(size_t i=suffix;i<matchedName.size();++i){group=group*10u+static_cast<uint32_t>(matchedName[i]-'0');if(group>NATIVE_RGB_NUMBERED_GROUP_COUNT)return atomic;}
+    if(matchedName.size()>suffix+1u)return atomic;
+    uint32_t group=0;if(matchedName.size()>suffix){const char digit=matchedName[suffix];if(digit<'1'||digit>'7')return atomic;group=static_cast<uint32_t>(digit-'0');}
     const uint8_t groupIndex=static_cast<uint8_t>(group);
     if (context->nodes != nullptr) {
         DedicatedRgbNode node;
