@@ -624,10 +624,10 @@ static void RenderEditor() {
     const float minWindowHeight = 260.0f;
     const float maxWindowWidth = std::max(minWindowWidth, editorIo.DisplaySize.x - 16.0f);
     const float maxWindowHeight = std::max(minWindowHeight, editorIo.DisplaySize.y - 16.0f);
-    const float windowWidth = std::clamp(
+    float windowWidth = std::clamp(
         g_pVLSWindowWidth ? g_pVLSWindowWidth->GetFloat() : 460.0f,
         minWindowWidth, maxWindowWidth);
-    const float windowHeight = std::clamp(
+    float windowHeight = std::clamp(
         g_pVLSWindowHeight ? g_pVLSWindowHeight->GetFloat() : 580.0f,
         minWindowHeight, maxWindowHeight);
     const float maxWindowX = std::max(0.0f, editorIo.DisplaySize.x - windowWidth);
