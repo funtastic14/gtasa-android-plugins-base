@@ -268,35 +268,28 @@ inline float EvaluateMotionIntensity(
 ) {
     constexpr float PI2 = 6.28318530717958647692f;
 
-    // Shared long-running motion clock for every pattern. A stable per-pattern
-    // rate prevents unrelated effects from falling into the same short rhythm.
-    // Two incommensurate low-frequency modulations gently breathe the clock
-    // without reversing it or introducing a discontinuity at a cycle boundary.
-    const float patternKey = static_cast<float>(static_cast<uint32_t>(pattern));
-    const float patternHash = std::sin(patternKey * 12.9898f + 78.233f) * 43758.5453f;
-    const float patternNoise = patternHash - std::floor(patternHash);
+    // Keep the longer, pattern-specific cycle without adding per-pixel
+    // trigonometric modulation. The previous spatial drift evaluated several
+    // sin() calls for every LED cell and visibly warped otherwise stable shapes.
+    // A small integer hash gives each pattern a distinct, deterministic rate.
+    const uint32_t patternHash =
+        static_cast<uint32_t>(pattern) * 2654435761u + 2246822519u;
+    const float patternNoise =
+        static_cast<float>((patternHash >> 8u) & 0xFFFFu) / 65535.0f;
     const float patternRate = 0.44f + 0.16f * patternNoise;
-    const float longClock = elapsedCycles * patternRate
-        + 0.065f * std::sin(elapsedCycles * 0.037f + patternKey * 0.13f)
-        + 0.028f * std::sin(elapsedCycles * 0.011f + patternKey * 0.31f);
-
-    // Tiny continuous spatial phase offsets make neighboring pixels flow
-    // through the animation instead of behaving like one rigid synchronized
-    // block. The offset is smooth in X/Y and never changes event identity.
-    const float spatialDrift =
-        0.018f * std::sin(x * PI2 * 1.7f + y * PI2 * 0.9f + longClock * 0.23f)
-        + 0.008f * std::sin(x * PI2 * 3.1f - y * PI2 * 2.3f - longClock * 0.17f);
+    const float longClock = elapsedCycles * patternRate;
     const auto motionFract = [](float value) {
         return value - std::floor(value);
     };
-    // Preserve the caller's panel-specific phase offset while replacing
-    // only the short base cycle with the long-running clock.
+    // Preserve panel-specific phase offsets while keeping one coherent phase
+    // across the complete matrix. Spatial variation belongs to each pattern,
+    // not to a hidden phase warp applied to every pattern.
     float panelPhaseOffset = phase - motionFract(elapsedCycles);
     if (panelPhaseOffset > 0.5f)
         panelPhaseOffset -= 1.0f;
     else if (panelPhaseOffset < -0.5f)
         panelPhaseOffset += 1.0f;
-    phase = motionFract(longClock + spatialDrift + panelPhaseOffset);
+    phase = motionFract(longClock + panelPhaseOffset);
     const float wavePhase = PI2 * phase;
     // Optional physical-aspect correction keeps radial geometry circular on
     // non-square shared canvases (including tall multi-panel stacks).

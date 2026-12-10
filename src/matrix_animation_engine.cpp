@@ -2886,6 +2886,16 @@ bool MatrixAnimationEngine::EvaluatePixel(
         }
     }
 
+    // Transparent matrix backgrounds must also discard authored black
+    // cells, even when a motion pattern uses a non-zero ambient floor above
+    // the legacy intensity threshold. Keep near-black colored pixels from
+    // becoming opaque rectangular matrix backgrounds.
+    if (effect.transparentMatrixBackground &&
+        output.red <= 6u && output.green <= 6u && output.blue <= 6u) {
+        output.alpha = 0u;
+        output.visible = false;
+    }
+
     return true;
 }
 
