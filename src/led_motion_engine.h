@@ -43,11 +43,31 @@ inline LedMotionPattern ResolveMotionPattern(
     uint32_t intervalMs
 ) {
     const auto isRemovedPattern = [](LedMotionPattern pattern) {
-        return pattern == LedMotionPattern::Rolling ||
-            pattern == LedMotionPattern::AlternateRows ||
-            pattern == LedMotionPattern::AlternateColumns ||
-            pattern == LedMotionPattern::MultiAxisCenterBurst ||
-            pattern == LedMotionPattern::MirrorDiagonalDiverge;
+        switch (pattern) {
+        case LedMotionPattern::AccumulateLeftToRight:
+        case LedMotionPattern::AccumulateRightToLeft:
+        case LedMotionPattern::AccumulateCenterOut:
+        case LedMotionPattern::AccumulateEdgesToCenter:
+        case LedMotionPattern::TetrisDrop:
+        case LedMotionPattern::CellularPulse:
+        case LedMotionPattern::Heartbeat:
+        case LedMotionPattern::PrismPulse:
+        case LedMotionPattern::TriangleConverge:
+        case LedMotionPattern::CometOrbit:
+        case LedMotionPattern::TwinStreamSerpentine:
+        case LedMotionPattern::QuadStreamSerpentine:
+        case LedMotionPattern::TwinStreamCurvedPull:
+        case LedMotionPattern::QuadStreamCurvedPull:
+        case LedMotionPattern::ChevronSpiralVortex:
+        case LedMotionPattern::ChevronTeleportBurst:
+            return true;
+        default:
+            return pattern == LedMotionPattern::Rolling ||
+                pattern == LedMotionPattern::AlternateRows ||
+                pattern == LedMotionPattern::AlternateColumns ||
+                pattern == LedMotionPattern::MultiAxisCenterBurst ||
+                pattern == LedMotionPattern::MirrorDiagonalDiverge;
+        }
     };
     if (playback == MotionPlaybackMode::Manual)
         return (effect.motionPattern == LedMotionPattern::RetiredAdvancedMotionSlot ||
@@ -122,8 +142,13 @@ inline LedMotionPattern ResolveMotionPattern(
     };
     const uint32_t count = static_cast<uint32_t>(
         sizeof(sequentialOrder) / sizeof(sequentialOrder[0]));
-    if (playback == MotionPlaybackMode::Sequential)
-        return sequentialOrder[step % count];
+    if (playback == MotionPlaybackMode::Sequential) {
+        for (uint32_t offset = 0; offset < count; ++offset) {
+            const LedMotionPattern candidate = sequentialOrder[(step + offset) % count];
+            if (!isRemovedPattern(candidate)) return candidate;
+        }
+        return LedMotionPattern::LeftToRight;
+    }
     if (playback == MotionPlaybackMode::Automatic) {
         static const LedMotionPattern automaticOrder[] = {
             LedMotionPattern::LeftToRight, LedMotionPattern::CenterOut,
@@ -196,7 +221,11 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::BlackHole
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
-        return automaticOrder[step % size];
+        for (uint32_t offset = 0; offset < size; ++offset) {
+            const LedMotionPattern candidate = automaticOrder[(step + offset) % size];
+            if (!isRemovedPattern(candidate)) return candidate;
+        }
+        return LedMotionPattern::LeftToRight;
     }
     uint32_t value = step ^ (effect.motionPattern == LedMotionPattern::LeftToRight ? 0x9E3779B9u : 0x85EBCA6Bu);
     value ^= value >> 16;
@@ -204,7 +233,11 @@ inline LedMotionPattern ResolveMotionPattern(
     value ^= value >> 15;
     value *= 0x846CA68Bu;
     value ^= value >> 16;
-    return sequentialOrder[value % count];
+    for (uint32_t offset = 0; offset < count; ++offset) {
+        const LedMotionPattern candidate = sequentialOrder[(value + offset) % count];
+        if (!isRemovedPattern(candidate)) return candidate;
+    }
+    return LedMotionPattern::LeftToRight;
 }
 
 inline float GetMotionPhase(uint32_t timeMs, float speed) {
