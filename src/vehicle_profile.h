@@ -52,7 +52,10 @@ enum class LedColorDirection : uint8_t {
     DiagonalDown,
     DiagonalUp,
     CenterOut,
-    EdgeToCenter
+    EdgeToCenter,
+    // Appended native RGB directions; existing profile IDs remain unchanged.
+    RotateClockwise,
+    RotateCounterClockwise
 };
 
 enum class LedLayerBlendMode : uint8_t {
