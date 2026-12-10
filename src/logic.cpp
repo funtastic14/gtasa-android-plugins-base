@@ -400,6 +400,38 @@ static bool DrawMotionPatternSelector(
         "Radial / Orbit", "Ladder / Segmented", "Chevron / Serpentine",
         "Progressive / Pixel", "Laser / Scanner", "Special Effects"
     };
+    const auto isUnavailablePattern = [](VLS::LedMotionPattern pattern) {
+        switch (pattern) {
+        case VLS::LedMotionPattern::AccumulateLeftToRight:
+        case VLS::LedMotionPattern::AccumulateRightToLeft:
+        case VLS::LedMotionPattern::AccumulateCenterOut:
+        case VLS::LedMotionPattern::AccumulateEdgesToCenter:
+        case VLS::LedMotionPattern::TetrisDrop:
+        case VLS::LedMotionPattern::CellularPulse:
+        case VLS::LedMotionPattern::Heartbeat:
+        case VLS::LedMotionPattern::PrismPulse:
+        case VLS::LedMotionPattern::TriangleConverge:
+        case VLS::LedMotionPattern::CometOrbit:
+        case VLS::LedMotionPattern::TwinStreamSerpentine:
+        case VLS::LedMotionPattern::QuadStreamSerpentine:
+        case VLS::LedMotionPattern::TwinStreamCurvedPull:
+        case VLS::LedMotionPattern::QuadStreamCurvedPull:
+        case VLS::LedMotionPattern::ChevronSpiralVortex:
+        case VLS::LedMotionPattern::ChevronTeleportBurst:
+        case VLS::LedMotionPattern::Rolling:
+        case VLS::LedMotionPattern::AlternateRows:
+        case VLS::LedMotionPattern::AlternateColumns:
+        case VLS::LedMotionPattern::MultiAxisCenterBurst:
+        case VLS::LedMotionPattern::MirrorDiagonalDiverge:
+        case VLS::LedMotionPattern::RetiredAdvancedMotionSlot:
+            return true;
+        default:
+            return false;
+        }
+    };
+    const bool sanitizedSelection = isUnavailablePattern(selectedPattern);
+    if (sanitizedSelection)
+        selectedPattern = VLS::LedMotionPattern::LeftToRight;
     // Stable enum IDs are intentionally retained. This table changes only
     // how existing patterns are grouped in the editor; saved profiles and
     // renderer dispatch continue using the original LedMotionPattern values.
@@ -425,13 +457,7 @@ static bool DrawMotionPatternSelector(
         for (int i = 0; i < patternCount && i < IM_ARRAYSIZE(familyForPattern); ++i) {
             const VLS::LedMotionPattern candidate =
                 static_cast<VLS::LedMotionPattern>(i);
-            if (familyForPattern[i] == family &&
-                candidate != VLS::LedMotionPattern::Rolling &&
-                candidate != VLS::LedMotionPattern::AlternateRows &&
-                candidate != VLS::LedMotionPattern::AlternateColumns &&
-                candidate != VLS::LedMotionPattern::MultiAxisCenterBurst &&
-                candidate != VLS::LedMotionPattern::MirrorDiagonalDiverge &&
-                candidate != VLS::LedMotionPattern::RetiredAdvancedMotionSlot) {
+            if (familyForPattern[i] == family && !isUnavailablePattern(candidate)) {
                 selectedPattern = candidate;
                 break;
             }
@@ -444,13 +470,7 @@ static bool DrawMotionPatternSelector(
     for (int i = 0; i < patternCount && i < IM_ARRAYSIZE(familyForPattern); ++i) {
         const VLS::LedMotionPattern candidate =
             static_cast<VLS::LedMotionPattern>(i);
-        if (familyForPattern[i] != family ||
-            candidate == VLS::LedMotionPattern::Rolling ||
-            candidate == VLS::LedMotionPattern::AlternateRows ||
-            candidate == VLS::LedMotionPattern::AlternateColumns ||
-            candidate == VLS::LedMotionPattern::MultiAxisCenterBurst ||
-            candidate == VLS::LedMotionPattern::MirrorDiagonalDiverge ||
-            candidate == VLS::LedMotionPattern::RetiredAdvancedMotionSlot)
+        if (familyForPattern[i] != family || isUnavailablePattern(candidate))
             continue;
         if (i >= 0 && i < patternCount)
             variantNames.push_back(patternNames[i]);
@@ -467,7 +487,7 @@ static bool DrawMotionPatternSelector(
         selectedPattern = variantPatterns[static_cast<size_t>(selectedVariant)];
         return true;
     }
-    return familyChanged;
+    return familyChanged || sanitizedSelection;
 }
 
 
