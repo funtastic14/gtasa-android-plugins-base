@@ -1959,16 +1959,6 @@ inline float EvaluateMotionIntensity(
     }
 
 
-    case LedMotionPattern::BoxCrossfire:
-    case LedMotionPattern::BoxSplitBurst: {
-        // Two compact rectangular motion fields per panel. The side lanes
-        // are independent; the outer margins and center gap remain empty.
-        constexpr float laneWidth = 0.28f;
-        constexpr float laneHeight = 0.72f;
-        constexpr float laneCenters[2] = { 0.27f, 0.73f };
-        const float strokeWidth = std::max(
-            0.115f, 0.82f / static_cast<float>(std::max<uint16_t>(1u, rows)));
-        const float py = (y - (0.5f - laneHeight * 0.5f)) / laneHeight;
        case LedMotionPattern::BoxCrossfire:
     case LedMotionPattern::BoxSplitBurst: {
         // One continuous horizontal field fills the panel. Crossfire sends
