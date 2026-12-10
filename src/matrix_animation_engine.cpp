@@ -190,6 +190,7 @@ static bool UsesPanelLocalGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::ChevronDelayedCascade:
     case LedMotionPattern::BoxCrossfire:
     case LedMotionPattern::BoxSplitBurst:
+    case LedMotionPattern::DragonOrbitFlutter:
         return true;
     default:
         return false;
