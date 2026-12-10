@@ -2236,6 +2236,9 @@ bool MatrixAnimationEngine::EvaluatePixel(
     // colored cells remain valid lit pixels.
     const bool transparentSourcePixel =
         effect.transparentMatrixBackground &&
+        effect.type != LedEffectType::RGB &&
+        effect.type != LedEffectType::RunningText &&
+        effect.type != LedEffectType::StroboEyes &&
         pixel->red <= 6u && pixel->green <= 6u && pixel->blue <= 6u;
 
     if (!std::isfinite(effect.speed) ||
