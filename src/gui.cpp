@@ -243,77 +243,102 @@ void DrawMusicTab(float scale) {
         music.SetLooping(g_bMusicLoop);
 }
 
-void NudgeInterfacePosition(float dx, float dy, float scale) {
-    EnsureLauncherConfig();
-    const ImVec2 display = ImGui::GetIO().DisplaySize;
-    const bool hasImage = g_pButtonTexture && g_pButtonTexture->raster;
-    const ImVec2 launcherSize = hasImage ? ImVec2(84.0f * scale, 84.0f * scale)
-                                         : ImVec2(120.0f * scale, 58.0f * scale);
-    const ImVec2 anchor((display.x - launcherSize.x) * 0.72f,
-                        (display.y - launcherSize.y) * 0.52f);
-    const float oldOffsetX = g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f;
-    const float oldOffsetY = g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : 150.0f;
-    const ImVec2 trainer = EnsureTrainerPosition(display, scale);
-    const float trainerW = std::clamp((g_pTrainerWidth ? g_pTrainerWidth->GetFloat() : 460.0f) * scale,
-        320.0f * scale, std::max(320.0f * scale, display.x - 20.0f * scale));
-    const float trainerH = std::clamp((g_pTrainerHeight ? g_pTrainerHeight->GetFloat() : 340.0f) * scale,
-        240.0f * scale, std::max(240.0f * scale, display.y - 20.0f * scale));
-    const float launcherX = std::clamp(anchor.x + oldOffsetX, 0.0f,
-                                       std::max(0.0f, display.x - launcherSize.x));
-    const float launcherY = std::clamp(anchor.y + oldOffsetY, 0.0f,
-                                       std::max(0.0f, display.y - launcherSize.y));
-
-    // Clamp one shared delta against both rectangles, preserving their
-    // relative offset even when either window approaches a screen edge.
-    const float minDeltaX = std::max(-launcherX, -trainer.x);
-    const float maxDeltaX = std::min(display.x - launcherSize.x - launcherX,
-                                     display.x - trainerW - trainer.x);
-    const float minDeltaY = std::max(-launcherY, -trainer.y);
-    const float maxDeltaY = std::min(display.y - launcherSize.y - launcherY,
-                                     display.y - trainerH - trainer.y);
-    const float appliedX = std::clamp(dx, minDeltaX, std::max(minDeltaX, maxDeltaX));
-    const float appliedY = std::clamp(dy, minDeltaY, std::max(minDeltaY, maxDeltaY));
-
-    if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(oldOffsetX + appliedX);
-    if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(oldOffsetY + appliedY);
-    if (g_pTrainerPosX) g_pTrainerPosX->SetFloat(trainer.x + appliedX);
-    if (g_pTrainerPosY) g_pTrainerPosY->SetFloat(trainer.y + appliedY);
-    if (cfg) cfg->Save();
+void SaveInterfaceConfigAfterEdit() {
+    if (cfg)
+        cfg->Save();
 }
 
 void DrawInterfaceTab(float scale) {
     EnsureLauncherConfig();
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const float logicalDisplayW = std::max(320.0f, display.x / scale);
+    const float logicalDisplayH = std::max(240.0f, display.y / scale);
+
+    ImGui::TextUnformatted("Launcher LED");
+    ImGui::TextWrapped("Launcher position is independent from the ImGui window.");
+    float launcherX = g_pLauncherOffsetX ? g_pLauncherOffsetX->GetFloat() : 0.0f;
+    float launcherY = g_pLauncherOffsetY ? g_pLauncherOffsetY->GetFloat() : 150.0f;
+    if (ImGui::SliderFloat("Launcher X", &launcherX, -logicalDisplayW, logicalDisplayW, "%.0f px")) {
+        if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(launcherX);
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveInterfaceConfigAfterEdit();
+    if (ImGui::SliderFloat("Launcher Y", &launcherY, -logicalDisplayH, logicalDisplayH, "%.0f px")) {
+        if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(launcherY);
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveInterfaceConfigAfterEdit();
+
+    ImGui::Separator();
+    ImGui::TextUnformatted("ImGui window position");
+    const float trainerW = std::clamp(
+        g_pTrainerWidth ? g_pTrainerWidth->GetFloat() : 460.0f,
+        320.0f, logicalDisplayW - 20.0f);
+    const float trainerH = std::clamp(
+        g_pTrainerHeight ? g_pTrainerHeight->GetFloat() : 340.0f,
+        240.0f, logicalDisplayH - 20.0f);
+    float windowX = g_pTrainerPosX ? g_pTrainerPosX->GetFloat() : -1.0f;
+    float windowY = g_pTrainerPosY ? g_pTrainerPosY->GetFloat() : -1.0f;
+    if (windowX < 0.0f) windowX = std::max(0.0f, (display.x - trainerW * scale) * 0.5f);
+    if (windowY < 0.0f) windowY = std::max(0.0f, (display.y - trainerH * scale) * 0.45f);
+    windowX /= scale;
+    windowY /= scale;
+    if (ImGui::SliderFloat("Window X", &windowX, 0.0f,
+                           std::max(0.0f, logicalDisplayW - trainerW), "%.0f px")) {
+        if (g_pTrainerPosX) g_pTrainerPosX->SetFloat(windowX * scale);
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveInterfaceConfigAfterEdit();
+    if (ImGui::SliderFloat("Window Y", &windowY, 0.0f,
+                           std::max(0.0f, logicalDisplayH - trainerH), "%.0f px")) {
+        if (g_pTrainerPosY) g_pTrainerPosY->SetFloat(windowY * scale);
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveInterfaceConfigAfterEdit();
+
+    ImGui::Separator();
+    ImGui::TextUnformatted("ImGui window size");
+    float width = g_pTrainerWidth ? g_pTrainerWidth->GetFloat() : 460.0f;
+    float height = g_pTrainerHeight ? g_pTrainerHeight->GetFloat() : 340.0f;
+    if (ImGui::SliderFloat("Window width", &width, 320.0f,
+                           logicalDisplayW - 20.0f, "%.0f px")) {
+        width = std::clamp(width, 320.0f, logicalDisplayW - 20.0f);
+        if (g_pTrainerWidth) g_pTrainerWidth->SetFloat(width);
+        if (g_pTrainerPosX)
+            g_pTrainerPosX->SetFloat(std::clamp(g_pTrainerPosX->GetFloat(), 0.0f,
+                std::max(0.0f, display.x - width * scale)));
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveInterfaceConfigAfterEdit();
+    if (ImGui::SliderFloat("Window height", &height, 240.0f,
+                           logicalDisplayH - 20.0f, "%.0f px")) {
+        height = std::clamp(height, 240.0f, logicalDisplayH - 20.0f);
+        if (g_pTrainerHeight) g_pTrainerHeight->SetFloat(height);
+        if (g_pTrainerPosY)
+            g_pTrainerPosY->SetFloat(std::clamp(g_pTrainerPosY->GetFloat(), 0.0f,
+                std::max(0.0f, display.y - height * scale)));
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveInterfaceConfigAfterEdit();
+
+    ImGui::Separator();
     float opacityPercent = (g_pUIOpacity ? g_pUIOpacity->GetFloat() : 0.85f) * 100.0f;
     if (ImGui::SliderFloat("UI opacity", &opacityPercent, 25.0f, 100.0f, "%.0f%%")) {
         if (g_pUIOpacity)
             g_pUIOpacity->SetFloat(std::clamp(opacityPercent / 100.0f, 0.25f, 1.0f));
     }
-    if (g_pUIOpacity && ImGui::IsItemDeactivatedAfterEdit() && cfg)
-        cfg->Save();
-    // Compact two-row controls keep every launcher adjustment visible
-    // inside the mobile trainer without requiring the user to scroll.
-    ImGui::Separator();
-    ImGui::TextUnformatted("Launcher position (moves both windows)");
-    const float buttonGap = ImGui::GetStyle().ItemSpacing.x;
-    const float buttonWidth = (ImGui::GetContentRegionAvail().x - buttonGap) * 0.5f;
-    const ImVec2 positionButtonSize(buttonWidth, 36.0f * scale);
-    if (ImGui::Button("X -", positionButtonSize))
-        NudgeInterfacePosition(-10.0f * scale, 0.0f, scale);
-    ImGui::SameLine();
-    if (ImGui::Button("X +", positionButtonSize))
-        NudgeInterfacePosition(10.0f * scale, 0.0f, scale);
-    if (ImGui::Button("Y -", positionButtonSize))
-        NudgeInterfacePosition(0.0f, -10.0f * scale, scale);
-    ImGui::SameLine();
-    if (ImGui::Button("Y +", positionButtonSize))
-        NudgeInterfacePosition(0.0f, 10.0f * scale, scale);
-    if (ImGui::Button("Reset position", ImVec2(-1, 32.0f * scale))) {
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveInterfaceConfigAfterEdit();
+
+    if (ImGui::Button("Reset launcher position", ImVec2(-1, 34.0f * scale))) {
         if (g_pLauncherOffsetX) g_pLauncherOffsetX->SetFloat(0.0f);
         if (g_pLauncherOffsetY) g_pLauncherOffsetY->SetFloat(150.0f);
+        SaveInterfaceConfigAfterEdit();
+    }
+    if (ImGui::Button("Reset ImGui window position", ImVec2(-1, 34.0f * scale))) {
         if (g_pTrainerPosX) g_pTrainerPosX->SetFloat(-1.0f);
         if (g_pTrainerPosY) g_pTrainerPosY->SetFloat(-1.0f);
         g_bTrainerPositionInitialized = false;
-        if (cfg) cfg->Save();
+        SaveInterfaceConfigAfterEdit();
+    }
+    if (ImGui::Button("Reset ImGui window size", ImVec2(-1, 34.0f * scale))) {
+        if (g_pTrainerWidth) g_pTrainerWidth->SetFloat(460.0f);
+        if (g_pTrainerHeight) g_pTrainerHeight->SetFloat(340.0f);
+        g_bTrainerSizeInitialized = false;
+        SaveInterfaceConfigAfterEdit();
     }
 }
 
@@ -323,13 +348,11 @@ void DrawTrainerUI(float scale) {
     const float minW = 320.0f * scale, minH = 240.0f * scale;
     const float maxW = std::max(minW, display.x - 20.0f * scale);
     const float maxH = std::max(minH, display.y - 20.0f * scale);
-    if (!g_bTrainerSizeInitialized) {
-        const float w = g_pTrainerWidth ? g_pTrainerWidth->GetFloat() : 460.0f;
-        const float h = g_pTrainerHeight ? g_pTrainerHeight->GetFloat() : 340.0f;
-        ImGui::SetNextWindowSize(ImVec2(std::clamp(w * scale, minW, maxW),
-                                        std::clamp(h * scale, minH, maxH)), ImGuiCond_Always);
-        g_bTrainerSizeInitialized = true;
-    }
+    const float configuredW = g_pTrainerWidth ? g_pTrainerWidth->GetFloat() : 460.0f;
+    const float configuredH = g_pTrainerHeight ? g_pTrainerHeight->GetFloat() : 340.0f;
+    ImGui::SetNextWindowSize(ImVec2(std::clamp(configuredW * scale, minW, maxW),
+                                    std::clamp(configuredH * scale, minH, maxH)), ImGuiCond_Always);
+    g_bTrainerSizeInitialized = true;
     ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.45f),
                             ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(minW, minH), ImVec2(maxW, maxH));
