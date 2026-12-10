@@ -419,7 +419,9 @@ static bool DrawMotionPatternSelector(
     int family = rawPattern >= 0 && rawPattern < patternCount &&
         rawPattern < IM_ARRAYSIZE(familyForPattern)
         ? familyForPattern[rawPattern] : 9;
-    if (ImGui::Combo(familyLabel, &family, familyNames, IM_ARRAYSIZE(familyNames))) {
+    const bool familyChanged =
+        ImGui::Combo(familyLabel, &family, familyNames, IM_ARRAYSIZE(familyNames));
+    if (familyChanged) {
         for (int i = 0; i < patternCount && i < IM_ARRAYSIZE(familyForPattern); ++i) {
             const VLS::LedMotionPattern candidate =
                 static_cast<VLS::LedMotionPattern>(i);
@@ -457,7 +459,7 @@ static bool DrawMotionPatternSelector(
             selectedVariant = static_cast<int>(variantPatterns.size()) - 1;
     }
     if (variantPatterns.empty())
-        return false;
+        return familyChanged;
     if (ImGui::Combo(variantLabel, &selectedVariant, variantNames.data(),
                      static_cast<int>(variantNames.size()))) {
         selectedVariant = std::max(0, std::min(
@@ -465,7 +467,7 @@ static bool DrawMotionPatternSelector(
         selectedPattern = variantPatterns[static_cast<size_t>(selectedVariant)];
         return true;
     }
-    return false;
+    return familyChanged;
 }
 
 
