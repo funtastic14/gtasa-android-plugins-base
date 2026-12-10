@@ -124,6 +124,48 @@ static uint8_t ClampColor(float value) {
     return static_cast<uint8_t>(value);
 }
 
+static float GetNativeRgbPolarPosition(
+    const GeometryVertex& point,
+    const SurfacePatch& patch
+) {
+    const float extent[3] = {
+        std::max(0.0f, patch.maxBounds.x - patch.minBounds.x),
+        std::max(0.0f, patch.maxBounds.y - patch.minBounds.y),
+        std::max(0.0f, patch.maxBounds.z - patch.minBounds.z)
+    };
+    const float coordinate[3] = {
+        point.x - patch.centroid.x,
+        point.y - patch.centroid.y,
+        point.z - patch.centroid.z
+    };
+
+    // A ring/disc lies in its two largest spatial dimensions. The thinnest
+    // dimension is treated as its normal, so mapping follows the cached
+    // DFF node plane rather than assuming horizontal/vertical screen motion.
+    int axisU = 0;
+    int axisV = 1;
+    if (extent[axisV] > extent[axisU])
+        std::swap(axisU, axisV);
+    for (int axis = 2; axis < 3; ++axis) {
+        if (extent[axis] > extent[axisU]) {
+            axisV = axisU;
+            axisU = axis;
+        } else if (extent[axis] > extent[axisV]) {
+            axisV = axis;
+        }
+    }
+
+    const float radiusSq =
+        coordinate[axisU] * coordinate[axisU] +
+        coordinate[axisV] * coordinate[axisV];
+    if (radiusSq <= 0.0000001f)
+        return 0.5f;
+
+    constexpr float PI = 3.14159265358979323846f;
+    const float angle = std::atan2(coordinate[axisV], coordinate[axisU]);
+    return (angle + PI) / (2.0f * PI);
+}
+
 static void HSVtoRGB(
     float hue,
     uint8_t& red,
@@ -2361,13 +2403,26 @@ static uint32_t RenderNativeLightsBatched(
                         const float dz = std::fabs((local.z - minZ) / depth - 0.5f) * 2.0f;
                         position = 1.0f - std::max(dx, dz); break;
                     }
+                    case LedColorDirection::RotateClockwise:
+                    case LedColorDirection::RotateCounterClockwise:
+                        position = GetNativeRgbPolarPosition(local, patch);
+                        break;
                     case LedColorDirection::LeftToRight:
                     default: position = (local.x - minX) / width; break;
                 }
                 position = std::max(0.0f, std::min(1.0f, position));
                 uint8_t red = solidRed, green = solidGreen, blue = solidBlue;
                 if (colorMode == NativeRgbColorMode::Rainbow) {
-                    HSVtoRGB(position * 360.0f + std::fmod(flowTime * speed, 360.0f), red, green, blue);
+                    float hue = position * 360.0f;
+                    if (direction == LedColorDirection::RotateClockwise) {
+                        // Positive hue drift makes a fixed colour travel clockwise.
+                        hue += flowTime * speed;
+                    } else if (direction == LedColorDirection::RotateCounterClockwise) {
+                        hue -= flowTime * speed;
+                    } else {
+                        hue += std::fmod(flowTime * speed, 360.0f);
+                    }
+                    HSVtoRGB(hue, red, green, blue);
                     const float gray = static_cast<float>(red) * 0.299f + static_cast<float>(green) * 0.587f + static_cast<float>(blue) * 0.114f;
                     red = ClampColor(gray + (static_cast<float>(red) - gray) * saturation);
                     green = ClampColor(gray + (static_cast<float>(green) - gray) * saturation);
