@@ -136,6 +136,18 @@ struct AtomicMesh {
     // One region index per source triangle; UINT32_MAX means no valid region.
     std::vector<uint32_t> nativeRgbTriangleRegion;
     std::vector<NativeRgbSurfaceRegion> nativeRgbRegions;
+    // Cached vehicle-local transform signature and bounds. Static named DFF
+    // nodes skip per-frame vertex transforms; animated parent changes still
+    // invalidate the signature and refresh the cache.
+    bool hasCachedVehicleTransform = false;
+    GeometryVertex cachedTransformOrigin;
+    GeometryVertex cachedTransformX;
+    GeometryVertex cachedTransformY;
+    GeometryVertex cachedTransformZ;
+    bool nativeRgbBoundsValid = false;
+    GeometryVertex nativeRgbBoundsMin;
+    GeometryVertex nativeRgbBoundsMax;
+    GeometryVertex nativeRgbBoundsCenter;
     std::vector<MeshMaterialInfo> materials;
 };
 
