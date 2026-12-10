@@ -768,7 +768,8 @@ static void RenderEditor() {
         static const char* nativeRgbColorNames[] = { "Solid Colour", "Rainbow" };
         static const char* nativeRgbDirectionNames[] = {
             "Left to Right", "Right to Left", "Top to Bottom", "Bottom to Top",
-            "Diagonal Down", "Diagonal Up", "Center to Out", "Out to Center"
+            "Diagonal Down", "Diagonal Up", "Center to Out", "Out to Center",
+            "Rotate Clockwise", "Rotate Counterclockwise"
         };
         auto drawNativeRgbControls = [&](const char* label, VLS::NativeRgbColorMode& mode,
                                          VLS::LedColorDirection& direction,
