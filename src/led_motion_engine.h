@@ -267,6 +267,29 @@ inline float EvaluateMotionIntensity(
     uint8_t stroboPanelGapRows = 0u
 ) {
     constexpr float PI2 = 6.28318530717958647692f;
+
+    // Shared long-running motion clock for every pattern. A stable per-pattern
+    // rate prevents unrelated effects from falling into the same short rhythm.
+    // Two incommensurate low-frequency modulations gently breathe the clock
+    // without reversing it or introducing a discontinuity at a cycle boundary.
+    const float patternKey = static_cast<float>(static_cast<uint32_t>(pattern));
+    const float patternHash = std::sin(patternKey * 12.9898f + 78.233f) * 43758.5453f;
+    const float patternNoise = patternHash - std::floor(patternHash);
+    const float patternRate = 0.44f + 0.16f * patternNoise;
+    const float longClock = elapsedCycles * patternRate
+        + 0.065f * std::sin(elapsedCycles * 0.037f + patternKey * 0.13f)
+        + 0.028f * std::sin(elapsedCycles * 0.011f + patternKey * 0.31f);
+
+    // Tiny continuous spatial phase offsets make neighboring pixels flow
+    // through the animation instead of behaving like one rigid synchronized
+    // block. The offset is smooth in X/Y and never changes event identity.
+    const float spatialDrift =
+        0.018f * std::sin(x * PI2 * 1.7f + y * PI2 * 0.9f + longClock * 0.23f)
+        + 0.008f * std::sin(x * PI2 * 3.1f - y * PI2 * 2.3f - longClock * 0.17f);
+    const auto motionFract = [](float value) {
+        return value - std::floor(value);
+    };
+    phase = motionFract(longClock + spatialDrift);
     const float wavePhase = PI2 * phase;
     // Optional physical-aspect correction keeps radial geometry circular on
     // non-square shared canvases (including tall multi-panel stacks).
@@ -522,7 +545,7 @@ inline float EvaluateMotionIntensity(
 
             // A compact circular LED beacon travels vertically through the
             // empty center channel, crossing panel seams and physical gaps.
-            const float beaconY = fract(elapsedCycles * 0.20f);
+            const float beaconY = fract(longClock * 0.20f);
             const float dx = x - 0.5f;
             const float dy = y - beaconY;
             const float radialDistance = std::sqrt(dx * dx + dy * dy);
@@ -601,7 +624,7 @@ inline float EvaluateMotionIntensity(
             static_cast<uint16_t>(laneCount - 1u));
         const float laneCenter =
             (static_cast<float>(lane) + 0.5f) / static_cast<float>(laneCount);
-        const float cycle = fract(elapsedCycles / 6.0f);
+        const float cycle = fract(longClock / 6.0f);
         const bool teleport = pattern == LedMotionPattern::FiveDragonsTeleport;
         const float laneDelay = static_cast<float>(lane) * 0.055f;
         constexpr float INWARD_DURATION = 0.28f;
@@ -706,7 +729,7 @@ inline float EvaluateMotionIntensity(
             // sweep from the center to the outer edges while paired projectile
             // heads orbit around the complete panel stack.
             constexpr float TWO_PI = 6.28318530717958647692f;
-            const float rotation = fract(elapsedCycles * 0.28f);
+            const float rotation = fract(longClock * 0.28f);
             const float angle = std::atan2(dy, dx);
             const float angle01 = fract(angle / TWO_PI + 0.5f);
             const float spiralA = fract(angle01 - rotation + radius * 1.12f);
@@ -722,7 +745,7 @@ inline float EvaluateMotionIntensity(
             // Projectile heads orbit slowly while their radius breathes
             // across the field, preventing a center-only circular effect.
             const float headRadius = 0.10f + 0.84f *
-                (0.5f + 0.5f * std::sin(elapsedCycles * TWO_PI * 0.12f));
+                (0.5f + 0.5f * std::sin(longClock * TWO_PI * 0.12f));
             const float headAngleA = rotation * TWO_PI;
             const float headAngleB = headAngleA + 3.14159265358979323846f;
             const auto projectileHead = [&](float headAngle) {
@@ -752,7 +775,7 @@ inline float EvaluateMotionIntensity(
         // Halve the acceleration cycle to make both counter-rotating
         // windmills visibly faster while retaining the same smooth ramp.
         constexpr float ACCEL_CYCLE = 1.5f;
-        const float cyclePosition = elapsedCycles / ACCEL_CYCLE;
+        const float cyclePosition = longClock / ACCEL_CYCLE;
         const float cycleIndex = std::floor(cyclePosition);
         const float t = cyclePosition - cycleIndex;
         // Angular velocity eases from 15% to 100%, then back to 15%.
@@ -781,7 +804,7 @@ inline float EvaluateMotionIntensity(
         // a pause, then reappear at the center and travel outward symmetrically.
         // Segment length is resolution-aware so the moving light remains a
         // visible bar (== / short dot train) on both small and large matrices.
-        const float cycle = fract(elapsedCycles / 6.0f);
+        const float cycle = fract(longClock / 6.0f);
         constexpr float INWARD_END = 0.38f;
         constexpr float IMPACT_END = 0.44f;
         constexpr float PAUSE_END = 0.70f;
@@ -1035,7 +1058,7 @@ inline float EvaluateMotionIntensity(
             const float v = std::sin(n * 127.1f + 311.7f) * 43758.5453f;
             return v - std::floor(v);
         };
-        const float clock = elapsedCycles * 0.22f;
+        const float clock = longClock * 0.22f;
         float result = 0.0f;
         for (int burst = 0; burst < 3; ++burst) {
             const float shifted = clock + burst * 0.337f;
@@ -1063,7 +1086,7 @@ inline float EvaluateMotionIntensity(
                 const float by = (y - burstY) * aspectScaleY;
                 const float r = std::sqrt(bx * bx + by * by) * radialNormalization;
                 const float angle = std::atan2(by, bx);
-                const float rotation = seed * 6.2831853f + elapsedCycles * (0.025f + seed2 * 0.018f);
+                const float rotation = seed * 6.2831853f + longClock * (0.025f + seed2 * 0.018f);
                 const float rays = std::pow(clamp01(0.5f + 0.5f *
                     std::cos(angle * (8.0f + std::floor(seed2 * 5.0f)) - rotation)), 4.0f);
                 const float front = 0.025f + burstT * (0.48f + seed2 * 0.16f);
@@ -1082,7 +1105,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::TwinDotVortex: {
         // LIGHTNING STORM V2: top-down growing discharges. Each strike has
         // a deterministic per-event seed, a jagged trunk, recursively branching
-        // lower filaments, and several uneven return flashes. elapsedCycles is
+        // lower filaments, and several uneven return flashes. longClock is
         // deliberately unwrapped so consecutive strikes do not repeat a
         // visibly identical short loop.
         const auto hash01 = [](float n) {
@@ -1097,7 +1120,7 @@ inline float EvaluateMotionIntensity(
             const float f = v - std::floor(v);
             return 1.0f - std::fabs(2.0f * f - 1.0f);
         };
-        const float eventClock = elapsedCycles / 1.37f;
+        const float eventClock = longClock / 1.37f;
         const float eventBase = std::floor(eventClock);
         const float eventPhase = eventClock - eventBase;
         const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
@@ -1218,7 +1241,7 @@ inline float EvaluateMotionIntensity(
         for (int spark = 0; spark < 24; ++spark) {
             const float id = static_cast<float>(spark);
             const float rate = 0.72f + hash01(id * 3.7f) * 0.62f;
-            const float clock = elapsedCycles * 0.17f * rate + id * 0.071f;
+            const float clock = longClock * 0.17f * rate + id * 0.071f;
             const float eventId = std::floor(clock);
             const float t = clock - eventId;
             const float seed = hash01(eventId * 13.7f + id * 7.1f);
@@ -1240,7 +1263,7 @@ inline float EvaluateMotionIntensity(
             result = std::max(result, std::max(head, tail * 0.50f) * envelope);
         }
         const float stemPulse = 0.5f + 0.5f *
-            std::sin(elapsedCycles * 0.31f + std::sin(elapsedCycles * 0.071f) * 2.0f);
+            std::sin(longClock * 0.31f + std::sin(longClock * 0.071f) * 2.0f);
         const float stem = clamp01(1.0f - std::fabs(x - 0.5f) *
             static_cast<float>(std::max<uint16_t>(1u, columns)) * 1.6f) *
             clamp01((y - 0.68f) * 8.0f);
@@ -1254,7 +1277,7 @@ inline float EvaluateMotionIntensity(
             const float v = std::sin(n * 73.9f + 219.1f) * 19341.173f;
             return v - std::floor(v);
         };
-        const float clock = elapsedCycles * 0.16f;
+        const float clock = longClock * 0.16f;
         float result = 0.0f;
         for (int shard = 0; shard < 3; ++shard) {
             const float shifted = clock + shard * 0.29f;
@@ -1262,7 +1285,7 @@ inline float EvaluateMotionIntensity(
             const float t = shifted - eventId;
             const float seed = hash01(eventId * 11.3f + shard * 17.1f);
             const float seed2 = hash01(eventId * 5.7f + shard * 23.9f);
-            const float rotation = elapsedCycles * (0.045f + seed2 * 0.035f) +
+            const float rotation = longClock * (0.045f + seed2 * 0.035f) +
                 seed * 6.2831853f;
             const float sectors = 7.0f + std::floor(seed2 * 5.0f);
             const float sector = 6.2831853f / sectors;
@@ -1294,7 +1317,7 @@ inline float EvaluateMotionIntensity(
             const float v = std::sin(n * 61.7f + 127.1f) * 28411.937f;
             return v - std::floor(v);
         };
-        const float clock = elapsedCycles * 0.17f;
+        const float clock = longClock * 0.17f;
         float result = 0.0f;
         for (int ring = 0; ring < 3; ++ring) {
             const float shifted = clock + ring * 0.3333333f;
@@ -1317,7 +1340,7 @@ inline float EvaluateMotionIntensity(
             const float envelope = std::pow(std::max(0.0f,
                 std::sin(3.14159265f * progress)), 0.62f);
             const float breathe = 0.82f + 0.18f *
-                std::sin(elapsedCycles * (0.21f + seed * 0.06f) + seed2 * 6.2831853f);
+                std::sin(longClock * (0.21f + seed * 0.06f) + seed2 * 6.2831853f);
             result = std::max(result, pulse * envelope * breathe);
         }
         return result;
@@ -1326,9 +1349,9 @@ inline float EvaluateMotionIntensity(
         // AURORA CURTAIN: layered veils use several incommensurate time
         // scales, slow lateral drift and travelling brightness packets. This
         // avoids the obvious short sine loop of the previous version.
-        const float slow = elapsedCycles * 0.083f;
-        const float medium = elapsedCycles * 0.137f;
-        const float fast = elapsedCycles * 0.219f;
+        const float slow = longClock * 0.083f;
+        const float medium = longClock * 0.137f;
+        const float fast = longClock * 0.219f;
         float result = 0.0f;
         for (int veil = 0; veil < 7; ++veil) {
             const float id = static_cast<float>(veil);
@@ -1353,9 +1376,9 @@ inline float EvaluateMotionIntensity(
         // PLASMA ARC: multiple filaments bend and exchange energy. The
         // travelling packets have different non-synchronized speeds, so the
         // arc changes shape continuously instead of sliding as one rigid wave.
-        const float slow = elapsedCycles * 0.091f;
-        const float medium = elapsedCycles * 0.163f;
-        const float fast = elapsedCycles * 0.271f;
+        const float slow = longClock * 0.091f;
+        const float medium = longClock * 0.163f;
+        const float fast = longClock * 0.271f;
         const float travelA = x * 7.2f - slow * 1.8f;
         const float travelB = x * 10.7f + medium * 1.23f;
         const float spine = 0.50f +
@@ -1389,14 +1412,14 @@ inline float EvaluateMotionIntensity(
         for (int piece = 0; piece < 24; ++piece) {
             const float id = static_cast<float>(piece);
             const float rate = 0.72f + hash01(id * 4.17f) * 0.72f;
-            const float clock = elapsedCycles * 0.15f * rate + id * 0.113f;
+            const float clock = longClock * 0.15f * rate + id * 0.113f;
             const float eventId = std::floor(clock);
             const float fall = clock - eventId;
             const float seed = hash01(eventId * 11.7f + id * 3.1f);
             const float seed2 = hash01(eventId * 7.9f + id * 19.3f);
             const float laneX = 0.035f + seed * 0.93f;
             const float sway = 0.018f * std::sin(fall * 6.2831853f * (1.0f + seed2) + seed * 9.0f) +
-                0.012f * std::sin(elapsedCycles * 0.17f + id * 2.3f);
+                0.012f * std::sin(longClock * 0.17f + id * 2.3f);
             const float px = laneX + sway;
             const float py = fall;
             const float ddx = (x - px) * static_cast<float>(std::max<uint16_t>(1u, columns));
