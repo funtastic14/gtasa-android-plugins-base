@@ -289,7 +289,14 @@ inline float EvaluateMotionIntensity(
     const auto motionFract = [](float value) {
         return value - std::floor(value);
     };
-    phase = motionFract(longClock + spatialDrift);
+    // Preserve the caller's panel-specific phase offset while replacing
+    // only the short base cycle with the long-running clock.
+    float panelPhaseOffset = phase - motionFract(elapsedCycles);
+    if (panelPhaseOffset > 0.5f)
+        panelPhaseOffset -= 1.0f;
+    else if (panelPhaseOffset < -0.5f)
+        panelPhaseOffset += 1.0f;
+    phase = motionFract(longClock + spatialDrift + panelPhaseOffset);
     const float wavePhase = PI2 * phase;
     // Optional physical-aspect correction keeps radial geometry circular on
     // non-square shared canvases (including tall multi-panel stacks).
