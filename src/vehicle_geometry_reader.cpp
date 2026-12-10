@@ -1947,6 +1947,29 @@ bool VehicleGeometryReader::RefreshDedicatedRgbMeshTransforms(CVehicle* vehicle)
             target.y = transformed.y;
             target.z = transformed.z;
         }
+
+        for (NativeRgbSurfaceRegion& region : mesh.nativeRgbRegions) {
+            GeometryVertex normalTip = region.localCenter;
+            normalTip.x += region.localNormal.x;
+            normalTip.y += region.localNormal.y;
+            normalTip.z += region.localNormal.z;
+            RwV3d centerVehicle{}, normalTipVehicle{};
+            if (!TransformMeshVertexToVehicle(
+                    mesh.frame->ltm, vehicleTransform, region.localCenter, centerVehicle) ||
+                !TransformMeshVertexToVehicle(
+                    mesh.frame->ltm, vehicleTransform, normalTip, normalTipVehicle))
+                return false;
+            region.vehicleCenter = {centerVehicle.x, centerVehicle.y, centerVehicle.z};
+            float nx = normalTipVehicle.x - centerVehicle.x;
+            float ny = normalTipVehicle.y - centerVehicle.y;
+            float nz = normalTipVehicle.z - centerVehicle.z;
+            const float normalLength = std::sqrt(nx*nx + ny*ny + nz*nz);
+            if (normalLength <= 1e-6f)
+                return false;
+            region.vehicleNormal = {
+                nx / normalLength, ny / normalLength, nz / normalLength
+            };
+        }
     }
     return true;
 }
@@ -2065,6 +2088,54 @@ bool VehicleGeometryReader::ScanDedicatedRgbMeshes(
             target.y = transformed.y;
             target.z = transformed.z;
             mesh.vehicleSpaceVertices.push_back(target);
+        }
+
+        std::vector<RwV3d> localPoints;
+        localPoints.reserve(mesh.vertices.size());
+        for (const GeometryVertex& vertex : mesh.vertices)
+            localPoints.push_back(RwV3d{vertex.x, vertex.y, vertex.z});
+
+        std::vector<GlassPart> connectedRegions;
+        GlassParts(mesh, localPoints, connectedRegions);
+        mesh.nativeRgbTriangleRegion.assign(
+            mesh.triangles.size(), std::numeric_limits<uint32_t>::max());
+        mesh.nativeRgbRegions.clear();
+        mesh.nativeRgbRegions.reserve(connectedRegions.size());
+
+        for (const GlassPart& part : connectedRegions) {
+            if (part.triangleIndices.empty() || part.area <= 1e-6f)
+                continue;
+            NativeRgbSurfaceRegion region;
+            region.localCenter = {part.cx, part.cy, part.cz};
+            region.localNormal = {part.nx, part.ny, part.nz};
+            GeometryVertex normalTip = region.localCenter;
+            normalTip.x += region.localNormal.x;
+            normalTip.y += region.localNormal.y;
+            normalTip.z += region.localNormal.z;
+            RwV3d centerVehicle{}, normalTipVehicle{};
+            if (!TransformMeshVertexToVehicle(
+                    mesh.frame->ltm, vehicleTransform, region.localCenter, centerVehicle) ||
+                !TransformMeshVertexToVehicle(
+                    mesh.frame->ltm, vehicleTransform, normalTip, normalTipVehicle)) {
+                logger->Info("[VLS] Dedicated RGB region transform failed.");
+                return false;
+            }
+            region.vehicleCenter = {centerVehicle.x, centerVehicle.y, centerVehicle.z};
+            float nx = normalTipVehicle.x - centerVehicle.x;
+            float ny = normalTipVehicle.y - centerVehicle.y;
+            float nz = normalTipVehicle.z - centerVehicle.z;
+            const float normalLength = std::sqrt(nx*nx + ny*ny + nz*nz);
+            if (normalLength <= 1e-6f)
+                continue;
+            region.vehicleNormal = {nx / normalLength, ny / normalLength, nz / normalLength};
+
+            const uint32_t regionIndex =
+                static_cast<uint32_t>(mesh.nativeRgbRegions.size());
+            mesh.nativeRgbRegions.push_back(region);
+            for (uint32_t triangleIndex : part.triangleIndices) {
+                if (triangleIndex < mesh.nativeRgbTriangleRegion.size())
+                    mesh.nativeRgbTriangleRegion[triangleIndex] = regionIndex;
+            }
         }
     }
 

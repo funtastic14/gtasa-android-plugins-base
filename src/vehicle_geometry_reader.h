@@ -103,6 +103,15 @@ struct DedicatedRgbNode {
     std::string frameName;
 };
 
+struct NativeRgbSurfaceRegion {
+    // Component-local center/normal are derived once from the copied DFF mesh.
+    // Vehicle-space values are refreshed from the animated frame transform.
+    GeometryVertex localCenter;
+    GeometryVertex localNormal;
+    GeometryVertex vehicleCenter;
+    GeometryVertex vehicleNormal;
+};
+
 struct AtomicMesh {
     uint32_t atomicIndex = 0;
     uint32_t geometryIndex = 0;
@@ -124,6 +133,9 @@ struct AtomicMesh {
     bool hasTextureCoordinates = false;
     std::vector<GeometryVertex> vehicleSpaceVertices;
     std::vector<GeometryTriangle> triangles;
+    // One region index per source triangle; UINT32_MAX means no valid region.
+    std::vector<uint32_t> nativeRgbTriangleRegion;
+    std::vector<NativeRgbSurfaceRegion> nativeRgbRegions;
     std::vector<MeshMaterialInfo> materials;
 };
 

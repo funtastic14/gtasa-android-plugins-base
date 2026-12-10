@@ -126,44 +126,44 @@ static uint8_t ClampColor(float value) {
 
 static float GetNativeRgbPolarPosition(
     const GeometryVertex& point,
-    const SurfacePatch& patch
+    const NativeRgbSurfaceRegion& region
 ) {
-    const float extent[3] = {
-        std::max(0.0f, patch.maxBounds.x - patch.minBounds.x),
-        std::max(0.0f, patch.maxBounds.y - patch.minBounds.y),
-        std::max(0.0f, patch.maxBounds.z - patch.minBounds.z)
-    };
-    const float coordinate[3] = {
-        point.x - patch.centroid.x,
-        point.y - patch.centroid.y,
-        point.z - patch.centroid.z
-    };
+    const float nx = region.vehicleNormal.x;
+    const float ny = region.vehicleNormal.y;
+    const float nz = region.vehicleNormal.z;
+    const float normalLength = std::sqrt(nx*nx + ny*ny + nz*nz);
+    if (normalLength <= 1e-6f)
+        return 0.5f;
 
-    // A ring/disc lies in its two largest spatial dimensions. The thinnest
-    // dimension is treated as its normal, so mapping follows the cached
-    // DFF node plane rather than assuming horizontal/vertical screen motion.
-    int axisU = 0;
-    int axisV = 1;
-    if (extent[axisV] > extent[axisU])
-        std::swap(axisU, axisV);
-    for (int axis = 2; axis < 3; ++axis) {
-        if (extent[axis] > extent[axisU]) {
-            axisV = axisU;
-            axisU = axis;
-        } else if (extent[axis] > extent[axisV]) {
-            axisV = axis;
-        }
+    // Construct a stable orthonormal basis in this component's own plane.
+    // Select the least-parallel reference axis to avoid a near-zero cross product.
+    float rx = 1.0f, ry = 0.0f, rz = 0.0f;
+    if (std::fabs(ny) < std::fabs(nx) && std::fabs(ny) <= std::fabs(nz)) {
+        rx = 0.0f; ry = 1.0f; rz = 0.0f;
+    } else if (std::fabs(nz) < std::fabs(nx) && std::fabs(nz) < std::fabs(ny)) {
+        rx = 0.0f; ry = 0.0f; rz = 1.0f;
     }
+    float ux = ny*rz - nz*ry;
+    float uy = nz*rx - nx*rz;
+    float uz = nx*ry - ny*rx;
+    const float uLength = std::sqrt(ux*ux + uy*uy + uz*uz);
+    if (uLength <= 1e-6f)
+        return 0.5f;
+    ux /= uLength; uy /= uLength; uz /= uLength;
+    const float vx = ny*uz - nz*uy;
+    const float vy = nz*ux - nx*uz;
+    const float vz = nx*uy - ny*ux;
 
-    const float radiusSq =
-        coordinate[axisU] * coordinate[axisU] +
-        coordinate[axisV] * coordinate[axisV];
-    if (radiusSq <= 0.0000001f)
+    const float dx = point.x - region.vehicleCenter.x;
+    const float dy = point.y - region.vehicleCenter.y;
+    const float dz = point.z - region.vehicleCenter.z;
+    const float u = dx*ux + dy*uy + dz*uz;
+    const float v = dx*vx + dy*vy + dz*vz;
+    if (u*u + v*v <= 1e-10f)
         return 0.5f;
 
     constexpr float PI = 3.14159265358979323846f;
-    const float angle = std::atan2(coordinate[axisV], coordinate[axisU]);
-    return (angle + PI) / (2.0f * PI);
+    return (std::atan2(v, u) + PI) / (2.0f * PI);
 }
 
 static void HSVtoRGB(
@@ -2301,6 +2301,14 @@ static uint32_t RenderNativeLightsBatched(
             const uint16_t sourceIndices[3] = {
                 triangle.a, triangle.b, triangle.c
             };
+            const NativeRgbSurfaceRegion* rotationRegion = nullptr;
+            if (isDedicatedNodePatch &&
+                triangleIndex < mesh->nativeRgbTriangleRegion.size()) {
+                const uint32_t regionIndex =
+                    mesh->nativeRgbTriangleRegion[triangleIndex];
+                if (regionIndex < mesh->nativeRgbRegions.size())
+                    rotationRegion = &mesh->nativeRgbRegions[regionIndex];
+            }
 
             // Use each triangle's own geometric normal instead of one
             // averaged patch normal. Curved lamp housings can contain faces
@@ -2361,10 +2369,13 @@ static uint32_t RenderNativeLightsBatched(
                     const float surfaceOffset = front
                         ? profile.nativeLights.headSurfaceOffset
                         : profile.nativeLights.tailSurfaceOffset;
-                    vehicleLocal.x = patch.centroid.x +
-                        (vehicleLocal.x - patch.centroid.x) * widthScale;
-                    vehicleLocal.z = patch.centroid.z +
-                        (vehicleLocal.z - patch.centroid.z) * heightScale;
+                    const GeometryVertex& scaleCenter =
+                        rotationRegion != nullptr
+                            ? rotationRegion->vehicleCenter : patch.centroid;
+                    vehicleLocal.x = scaleCenter.x +
+                        (vehicleLocal.x - scaleCenter.x) * widthScale;
+                    vehicleLocal.z = scaleCenter.z +
+                        (vehicleLocal.z - scaleCenter.z) * heightScale;
 
                     if (!projectedToGlass)
                         vehicleLocal += triangleOutward *
@@ -2405,7 +2416,10 @@ static uint32_t RenderNativeLightsBatched(
                     }
                     case LedColorDirection::RotateClockwise:
                     case LedColorDirection::RotateCounterClockwise:
-                        position = GetNativeRgbPolarPosition(local, patch);
+                        position = rotationRegion != nullptr
+                            ? GetNativeRgbPolarPosition(local, *rotationRegion)
+                            : GetNativeRgbPolarPosition(local, NativeRgbSurfaceRegion{
+                                patch.centroid, patch.normal, patch.centroid, patch.normal});
                         break;
                     case LedColorDirection::LeftToRight:
                     default: position = (local.x - minX) / width; break;
