@@ -3149,12 +3149,12 @@ static void OnGameProcess() {
     static int lastMainMenu = -1;
     static int lastCurrentOption = -9999;
     static int lastOptionProcessing = -9999;
-    const int menuScreen = static_cast<int>(FrontEndMenuManager.CurrentScreen);
-    const int previousScreen = static_cast<int>(FrontEndMenuManager.PreviousScreen);
-    const int inOptionsMenu = static_cast<int>(FrontEndMenuManager.InOptionsMenu);
-    const int mainMenu = static_cast<int>(FrontEndMenuManager.m_MainMenu);
-    const int currentOption = FrontEndMenuManager.CurrentOption;
-    const int optionProcessing = FrontEndMenuManager.OptionProcessing;
+    const int menuScreen = static_cast<int>(FrontEndMenuManager->CurrentScreen);
+    const int previousScreen = static_cast<int>(FrontEndMenuManager->PreviousScreen);
+    const int inOptionsMenu = static_cast<int>(FrontEndMenuManager->InOptionsMenu);
+    const int mainMenu = static_cast<int>(FrontEndMenuManager->m_MainMenu);
+    const int currentOption = FrontEndMenuManager->CurrentOption;
+    const int optionProcessing = FrontEndMenuManager->OptionProcessing;
     if (menuScreen != lastMenuScreen || previousScreen != lastPreviousScreen ||
         inOptionsMenu != lastInOptionsMenu || mainMenu != lastMainMenu ||
         currentOption != lastCurrentOption || optionProcessing != lastOptionProcessing) {
@@ -3341,11 +3341,11 @@ void Shutdown() {
     const int menuShutdownLength = std::snprintf(
         menuShutdownTrace, sizeof(menuShutdownTrace),
         "VLS_GAME_MENU_AT_SHUTDOWN screen=%d previous=%d inOptions=%u mainMenu=%u currentOption=%d optionProcessing=%d\n",
-        static_cast<int>(FrontEndMenuManager.CurrentScreen),
-        static_cast<int>(FrontEndMenuManager.PreviousScreen),
-        static_cast<unsigned int>(FrontEndMenuManager.InOptionsMenu),
-        static_cast<unsigned int>(FrontEndMenuManager.m_MainMenu),
-        FrontEndMenuManager.CurrentOption, FrontEndMenuManager.OptionProcessing);
+        static_cast<int>(FrontEndMenuManager->CurrentScreen),
+        static_cast<int>(FrontEndMenuManager->PreviousScreen),
+        static_cast<unsigned int>(FrontEndMenuManager->InOptionsMenu),
+        static_cast<unsigned int>(FrontEndMenuManager->m_MainMenu),
+        FrontEndMenuManager->CurrentOption, FrontEndMenuManager->OptionProcessing);
     if (menuShutdownLength > 0 && static_cast<size_t>(menuShutdownLength) < sizeof(menuShutdownTrace))
         VLS::ProfileStorage::AppendDiagnosticText(
             "ui_lifecycle_trace.log",
