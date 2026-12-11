@@ -2796,6 +2796,23 @@ static void OnVehicleRender(CVehicle* vehicle) {
 }
 
 static void OnRenderEffects() {
+    // Core heartbeat is independent from ImGui. If it continues after the UI
+    // vanishes, the log proves the vehicle LED/render callbacks stayed alive.
+    static uint32_t uiCoreTraceFrame = 0;
+    ++uiCoreTraceFrame;
+    if (uiCoreTraceFrame % 120 == 0) {
+        char trace[192];
+        const int n = std::snprintf(
+            trace, sizeof(trace),
+            "VLS_CORE_HEARTBEAT frame=%u enabled=%d imguiInitialized=%d editorOpen=%d\\n",
+            uiCoreTraceFrame, g_enabled ? 1 : 0,
+            g_imguiInitialized ? 1 : 0, g_editorOpen ? 1 : 0);
+        if (n > 0 && static_cast<size_t>(n) < sizeof(trace)) {
+            VLS::ProfileStorage::AppendDiagnosticText(
+                "ui_lifecycle_trace.log", std::string(trace, static_cast<size_t>(n)));
+            logger->Info("%s", trace);
+        }
+    }
     if (!g_enabled) {
         g_frameVehicles.clear(); g_frameVehicleSet.clear(); return;
     }
@@ -3283,6 +3300,11 @@ void Init() {
 // ---------------------------------------------------------
 
 void Shutdown() {
+
+    VLS::ProfileStorage::AppendDiagnosticText(
+        "ui_lifecycle_trace.log",
+        "VLS_UI_EVENT event=LOGIC_SHUTDOWN reason=shutdownRwEvent profileSave=about_to_start\\n");
+    logger->Info("VLS_UI_EVENT event=LOGIC_SHUTDOWN reason=shutdownRwEvent profileSave=about_to_start");
 
     logger->Info(
         "Saving Vehicle LED System profiles..."
