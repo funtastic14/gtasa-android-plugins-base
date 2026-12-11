@@ -3338,12 +3338,12 @@ void Init() {
 bool OnRenderWareInit() {
     VLS::ProfileStorage::AppendDiagnosticText(
         "ui_lifecycle_trace.log",
-        "VLS_UI_EVENT event=LOGIC_RW_REINIT begin=1\\n");
+        "VLS_UI_EVENT event=LOGIC_RW_REINIT begin=1undefined");
 
     if (g_imguiInitialized) {
         VLS::ProfileStorage::AppendDiagnosticText(
             "ui_lifecycle_trace.log",
-            "VLS_UI_EVENT event=LOGIC_RW_REINIT result=already_initialized\\n");
+            "VLS_UI_EVENT event=LOGIC_RW_REINIT result=already_initializedundefined");
         return true;
     }
 
@@ -3351,7 +3351,7 @@ bool OnRenderWareInit() {
         logger->Error("VLS_UI_EVENT event=LOGIC_RW_REINIT result=failed");
         VLS::ProfileStorage::AppendDiagnosticText(
             "ui_lifecycle_trace.log",
-            "VLS_UI_EVENT event=LOGIC_RW_REINIT result=failed\\n");
+            "VLS_UI_EVENT event=LOGIC_RW_REINIT result=failedundefined");
         return false;
     }
 
@@ -3359,7 +3359,7 @@ bool OnRenderWareInit() {
     logger->Info("VLS_UI_EVENT event=LOGIC_RW_REINIT result=success");
     VLS::ProfileStorage::AppendDiagnosticText(
         "ui_lifecycle_trace.log",
-        "VLS_UI_EVENT event=LOGIC_RW_REINIT result=success\\n");
+        "VLS_UI_EVENT event=LOGIC_RW_REINIT result=successundefined");
     return true;
 }
 
