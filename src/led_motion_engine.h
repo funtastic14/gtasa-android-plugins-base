@@ -1429,29 +1429,25 @@ inline float EvaluateMotionIntensity(
         return clamp01(arc * travelingFlash + sideGlow);
     }
     case LedMotionPattern::DragonOrbitFlutter: {
-        // Side dragons traverse beyond the visible edges. The complete tail
-        // clears the edge before the direction changes and the dragon re-enters.
-        // Center dragons keep separate concentric counter-rotating orbits.
+        // Side dragons make one uninterrupted vertical pass. The head and
+        // complete tail leave the canvas before the next-cycle re-entry.
+        // No triangular bounce and no wrapped tail across the cycle boundary.
         constexpr float TAU = 6.28318530717958647692f;
-        constexpr int TAIL_SAMPLES = 44;
-        constexpr float SIDE_TAIL_TIME = 0.14f;
+        constexpr int TAIL_SAMPLES = 32;
+        constexpr float SIDE_TAIL_TIME = 0.18f;
         constexpr float CENTER_TAIL_TIME = 0.42f;
-        constexpr float SIDE_OVERSCAN = 1.15f;
+        constexpr float SIDE_OVERSCAN = 1.20f;
         const float localColumns = static_cast<float>(
             std::max<uint16_t>(1u, columns / 3u));
         const float rowScale = static_cast<float>(
             std::max<uint16_t>(1u, rows));
-        const float bodyWidth = 0.82f;
-        const float headWidth = 1.42f;
+        const float bodyWidth = 1.48f;
+        const float headWidth = 2.18f;
         const float tailFadePower = 0.88f;
-
         const auto fract01 = [](float value) {
             return value - std::floor(value);
         };
 
-        // Each direction occupies half a cycle. The head travels beyond the
-        // far edge by more than the tail length, so the entire dragon vanishes
-        // before it reappears at the opposite edge travelling the other way.
         if (x < (1.0f / 3.0f) || x >= (2.0f / 3.0f)) {
             const bool leftSide = x < (1.0f / 3.0f);
             const float localX = leftSide
@@ -1459,9 +1455,7 @@ inline float EvaluateMotionIntensity(
             const float sideSign = leftSide ? 1.0f : -1.0f;
             const float sidePhase = leftSide ? 0.0f : 0.85f;
             const auto sideHeadY = [&](float progress) {
-                const float p = fract01(progress * 2.0f);
-                const float travel = p < 0.5f
-                    ? p * 2.0f : 2.0f - p * 2.0f;
+                const float travel = std::max(0.0f, std::min(1.0f, progress));
                 const float yDown = -SIDE_OVERSCAN +
                     travel * (1.0f + 2.0f * SIDE_OVERSCAN);
                 return leftSide ? yDown : 1.0f - yDown;
@@ -1486,7 +1480,10 @@ inline float EvaluateMotionIntensity(
                 const float age = SIDE_TAIL_TIME *
                     static_cast<float>(sample) /
                     static_cast<float>(TAIL_SAMPLES);
-                const float pastProgress = fract01(phase - age);
+                // No fract here: never wrap the previous pass onto the new entry edge.
+                if (phase < age)
+                    continue;
+                const float pastProgress = phase - age;
                 const float bodyX = sideHeadX(pastProgress);
                 const float bodyY = sideHeadY(pastProgress);
                 const float dx = (localX - bodyX) * localColumns;
@@ -1494,29 +1491,25 @@ inline float EvaluateMotionIntensity(
                 const float distance = std::sqrt(dx * dx + dy * dy);
                 const float fade = std::pow(
                     clamp01(1.0f - age / SIDE_TAIL_TIME), tailFadePower);
-                const float body = clamp01(
-                    1.0f - distance / bodyWidth) * fade;
-                result = std::max(result, body);
+                result = std::max(result,
+                    clamp01(1.0f - distance / bodyWidth) * fade);
             }
             return result;
         }
 
-        // Center dragons retain the approved visual style, but use different
-        // orbit radii so their paths are genuinely distinct, not superimposed.
+        // Center dragons retain their distinct counter-rotating orbits.
         const float localX = (x - (1.0f / 3.0f)) * 3.0f;
         const float dxPixelScale = localColumns;
         const float dyPixelScale = rowScale;
         const float portalX = 0.5f;
         const float portalY = 0.5f;
         float result = 0.0f;
-
         for (int dragon = 0; dragon < 2; ++dragon) {
             const float sign = dragon == 0 ? 1.0f : -1.0f;
             const float startAngle = dragon == 0
                 ? -1.57079632679f : 1.57079632679f;
             const float dragonPhase = dragon == 0 ? 0.0f : 0.72f;
             const float orbitRadius = dragon == 0 ? 0.295f : 0.425f;
-
             const auto orbitPoint = [&](float progress,
                                         float& outX, float& outY) {
                 const float q = fract01(progress);
@@ -1528,33 +1521,27 @@ inline float EvaluateMotionIntensity(
                 outX = portalX + std::cos(angle) * radius;
                 outY = portalY + std::sin(angle) * radius;
             };
-
-            float headX = 0.0f;
-            float headY = 0.0f;
+            float headX = 0.0f, headY = 0.0f;
             orbitPoint(phase, headX, headY);
             const float hdx = (localX - headX) * dxPixelScale;
             const float hdy = (y - headY) * dyPixelScale;
             const float headDistance = std::sqrt(hdx * hdx + hdy * hdy);
             result = std::max(result,
                 clamp01(1.0f - headDistance / headWidth));
-
             for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
                 const float age = CENTER_TAIL_TIME *
                     static_cast<float>(sample) /
                     static_cast<float>(TAIL_SAMPLES);
                 const float pastProgress = fract01(phase - age);
-
-                float bodyX = 0.0f;
-                float bodyY = 0.0f;
+                float bodyX = 0.0f, bodyY = 0.0f;
                 orbitPoint(pastProgress, bodyX, bodyY);
                 const float dx = (localX - bodyX) * dxPixelScale;
                 const float dy = (y - bodyY) * dyPixelScale;
                 const float distance = std::sqrt(dx * dx + dy * dy);
                 const float fade = std::pow(
                     clamp01(1.0f - age / CENTER_TAIL_TIME), tailFadePower);
-                const float body = clamp01(
-                    1.0f - distance / bodyWidth) * fade;
-                result = std::max(result, body);
+                result = std::max(result,
+                    clamp01(1.0f - distance / bodyWidth) * fade);
             }
         }
         return result;

@@ -692,33 +692,6 @@ static void RenderEditor() {
     const ImVec2 launcherMax = ImGui::GetItemRectMax();
     const bool launcherHovered = ImGui::IsItemHovered();
     const bool launcherActive = ImGui::IsItemActive();
-    static uint32_t launcherTraceFrame = 0;
-    ++launcherTraceFrame;
-    if (launcherPressed) {
-        const ImGuiIO &io = ImGui::GetIO();
-        const ImVec2 windowPos = ImGui::GetWindowPos();
-        const ImVec2 windowSize = ImGui::GetWindowSize();
-        char launcherDiagnostic[384];
-        const int launcherDiagnosticLength = std::snprintf(
-            launcherDiagnostic, sizeof(launcherDiagnostic),
-            "VLS_LAUNCHER_TRACE frame=%u window=(%.1f,%.1f %.1fx%.1f) button=(%.1f,%.1f)-(%.1f,%.1f) mouse=(%.1f,%.1f) down=%d clicked=%d hovered=%d active=%d pressed=%d\n",
-            launcherTraceFrame, windowPos.x, windowPos.y, windowSize.x, windowSize.y,
-            launcherMin.x, launcherMin.y, launcherMax.x, launcherMax.y,
-            io.MousePos.x, io.MousePos.y, io.MouseDown[0] ? 1 : 0,
-            io.MouseClicked[0] ? 1 : 0, launcherHovered ? 1 : 0,
-            launcherActive ? 1 : 0, launcherPressed ? 1 : 0
-        );
-        if (launcherDiagnosticLength > 0 && static_cast<size_t>(launcherDiagnosticLength) < sizeof(launcherDiagnostic))
-            VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(launcherDiagnostic, static_cast<size_t>(launcherDiagnosticLength)));
-        logger->Info(
-            "VLS_LAUNCHER_TRACE frame=%u window=(%.1f,%.1f %.1fx%.1f) button=(%.1f,%.1f)-(%.1f,%.1f) mouse=(%.1f,%.1f) down=%d clicked=%d hovered=%d active=%d pressed=%d",
-            launcherTraceFrame, windowPos.x, windowPos.y, windowSize.x, windowSize.y,
-            launcherMin.x, launcherMin.y, launcherMax.x, launcherMax.y,
-            io.MousePos.x, io.MousePos.y, io.MouseDown[0] ? 1 : 0,
-            io.MouseClicked[0] ? 1 : 0, launcherHovered ? 1 : 0,
-            launcherActive ? 1 : 0, launcherPressed ? 1 : 0
-        );
-    }
     if (launcherPressed)
         g_editorOpen = !g_editorOpen;
 
@@ -2839,24 +2812,7 @@ static void OnVehicleRender(CVehicle* vehicle) {
 }
 
 static void OnRenderEffects() {
-    // Core heartbeat is independent from ImGui. If it continues after the UI
-    // vanishes, the log proves the vehicle LED/render callbacks stayed alive.
-    static uint32_t uiCoreTraceFrame = 0;
-    ++uiCoreTraceFrame;
-    if (uiCoreTraceFrame % 120 == 0) {
-        char trace[192];
-        const int n = std::snprintf(
-            trace, sizeof(trace),
-            "VLS_CORE_HEARTBEAT frame=%u enabled=%d imguiInitialized=%d editorOpen=%d\n",
-            uiCoreTraceFrame, g_enabled ? 1 : 0,
-            g_imguiInitialized ? 1 : 0, g_editorOpen ? 1 : 0);
-        if (n > 0 && static_cast<size_t>(n) < sizeof(trace)) {
-            VLS::ProfileStorage::AppendDiagnosticText(
-                "ui_lifecycle_trace.log", std::string(trace, static_cast<size_t>(n)));
-            logger->Info("%s", trace);
-        }
-    }
-    if (!g_enabled) {
+        if (!g_enabled) {
         g_frameVehicles.clear(); g_frameVehicleSet.clear(); return;
     }
     CVehicle* currentVehicle = g_vehicleManager.GetCurrentVehicle();
@@ -3183,42 +3139,7 @@ static void UpdateSequenceRuntime() {
 // ---------------------------------------------------------
 
 static void OnGameProcess() {
-    // Track native GTA front-end screen transitions as well as ImGui windows.
-    // This catches a settings/save screen that exists for only a single frame.
-    static int lastMenuScreen = -9999;
-    static int lastPreviousScreen = -9999;
-    static int lastInOptionsMenu = -1;
-    static int lastMainMenu = -1;
-    static int lastCurrentOption = -9999;
-    static int lastOptionProcessing = -9999;
-    const int menuScreen = static_cast<int>(FrontEndMenuManager->CurrentScreen);
-    const int previousScreen = static_cast<int>(FrontEndMenuManager->PreviousScreen);
-    const int inOptionsMenu = static_cast<int>(FrontEndMenuManager->InOptionsMenu);
-    const int mainMenu = static_cast<int>(FrontEndMenuManager->m_MainMenu);
-    const int currentOption = FrontEndMenuManager->CurrentOption;
-    const int optionProcessing = FrontEndMenuManager->OptionProcessing;
-    if (menuScreen != lastMenuScreen || previousScreen != lastPreviousScreen ||
-        inOptionsMenu != lastInOptionsMenu || mainMenu != lastMainMenu ||
-        currentOption != lastCurrentOption || optionProcessing != lastOptionProcessing) {
-        char menuTrace[256];
-        const int n = std::snprintf(
-            menuTrace, sizeof(menuTrace),
-            "VLS_GAME_MENU_TRACE screen=%d previous=%d inOptions=%d mainMenu=%d currentOption=%d optionProcessing=%d\n",
-            menuScreen, previousScreen, inOptionsMenu, mainMenu, currentOption, optionProcessing);
-        if (n > 0 && static_cast<size_t>(n) < sizeof(menuTrace)) {
-            VLS::ProfileStorage::AppendDiagnosticText(
-                "ui_lifecycle_trace.log", std::string(menuTrace, static_cast<size_t>(n)));
-            logger->Info("%s", menuTrace);
-        }
-        lastMenuScreen = menuScreen;
-        lastPreviousScreen = previousScreen;
-        lastInOptionsMenu = inOptionsMenu;
-        lastMainMenu = mainMenu;
-        lastCurrentOption = currentOption;
-        lastOptionProcessing = optionProcessing;
-    }
-
-    g_frameVehicles.clear();
+        g_frameVehicles.clear();
     g_frameVehicleSet.clear();
 
     g_vehicleManager.Update();
@@ -3378,30 +3299,15 @@ void Init() {
 // not re-register gameplay callbacks. Recreate only the ImGui client here so
 // the editor/launcher return without duplicating vehicle/effect callbacks.
 void OnRenderWareInit() {
-    VLS::ProfileStorage::AppendDiagnosticText(
-        "ui_lifecycle_trace.log",
-        "VLS_UI_EVENT event=LOGIC_RW_REINIT begin=1\n");
-
-    if (g_imguiInitialized) {
-        VLS::ProfileStorage::AppendDiagnosticText(
-            "ui_lifecycle_trace.log",
-            "VLS_UI_EVENT event=LOGIC_RW_REINIT result=already_initialized\n");
+    // RenderWare can be torn down and initialized again during a game session.
+    // Recreate only the ImGui client; gameplay callbacks remain registered once.
+    if (g_imguiInitialized)
         return;
-    }
-
     if (!ImGui_ImplRenderWare_Init(RenderEditor)) {
-        logger->Error("VLS_UI_EVENT event=LOGIC_RW_REINIT result=failed");
-        VLS::ProfileStorage::AppendDiagnosticText(
-            "ui_lifecycle_trace.log",
-            "VLS_UI_EVENT event=LOGIC_RW_REINIT result=failed\n");
+        logger->Error("VLS ImGui reinitialization failed.");
         return;
     }
-
     g_imguiInitialized = true;
-    logger->Info("VLS_UI_EVENT event=LOGIC_RW_REINIT result=success");
-    VLS::ProfileStorage::AppendDiagnosticText(
-        "ui_lifecycle_trace.log",
-        "VLS_UI_EVENT event=LOGIC_RW_REINIT result=success\n");
 }
 
 
@@ -3410,25 +3316,6 @@ void OnRenderWareInit() {
 // ---------------------------------------------------------
 
 void Shutdown() {
-
-    char menuShutdownTrace[256];
-    const int menuShutdownLength = std::snprintf(
-        menuShutdownTrace, sizeof(menuShutdownTrace),
-        "VLS_GAME_MENU_AT_SHUTDOWN screen=%d previous=%d inOptions=%u mainMenu=%u currentOption=%d optionProcessing=%d\n",
-        static_cast<int>(FrontEndMenuManager->CurrentScreen),
-        static_cast<int>(FrontEndMenuManager->PreviousScreen),
-        static_cast<unsigned int>(FrontEndMenuManager->InOptionsMenu),
-        static_cast<unsigned int>(FrontEndMenuManager->m_MainMenu),
-        FrontEndMenuManager->CurrentOption, FrontEndMenuManager->OptionProcessing);
-    if (menuShutdownLength > 0 && static_cast<size_t>(menuShutdownLength) < sizeof(menuShutdownTrace))
-        VLS::ProfileStorage::AppendDiagnosticText(
-            "ui_lifecycle_trace.log",
-            std::string(menuShutdownTrace, static_cast<size_t>(menuShutdownLength)));
-
-    VLS::ProfileStorage::AppendDiagnosticText(
-        "ui_lifecycle_trace.log",
-        "VLS_UI_EVENT event=LOGIC_SHUTDOWN reason=shutdownRwEvent profileSave=about_to_start\n");
-    logger->Info("VLS_UI_EVENT event=LOGIC_SHUTDOWN reason=shutdownRwEvent profileSave=about_to_start");
 
     logger->Info(
         "Saving Vehicle LED System profiles..."

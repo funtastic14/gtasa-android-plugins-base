@@ -59,28 +59,9 @@ static bool RetryWindowOpen(uint32_t now) {
     return g_nextRetryAtMs==0 || static_cast<int32_t>(now-g_nextRetryAtMs)>=0;
 }
 static void WriteDiagnostic(const std::string& status,const std::string& detail) {
-    // Update() runs every game-process frame. Persist only state transitions,
-    // not an identical status/detail snapshot on every frame.
-    if (status == g_lastWrittenDiagnosticStatus &&
-        detail == g_lastWrittenDiagnosticDetail &&
-        g_activeModelId == g_lastWrittenDiagnosticModelId &&
-        g_activeGroup == g_lastWrittenDiagnosticGroup)
-        return;
-    char header[2300]; const uint32_t now=CTimer::GetTimeMS();
-    const uint32_t elapsed=g_firstAttemptAtMs==0?0:now-g_firstAttemptAtMs;
-    const int length=std::snprintf(header,sizeof(header),
-        "VLS VEHICLELIGHTS CUSTOM DIAGNOSTIC\nStatus: %s\nElapsed since first attempt: %u ms\nRetry count: %u\nLast update time: %u ms\nActive model: %d\nActive group: %s\nRender hooks registered: %s\nLast render material swaps: %u\nDetail: %s\n",
-        status.c_str(),(unsigned)elapsed,(unsigned)g_retryCount,(unsigned)now,g_activeModelId,
-        g_activeGroup.empty()?"(none)":g_activeGroup.c_str(),g_renderHooksRegistered?"yes":"no",
-        (unsigned)g_renderMaterialSwaps.size(),detail.c_str());
-    if(length>0 && (size_t)length<sizeof(header)) {
-        g_diagnosticText.assign(header,(size_t)length);
-        ProfileStorage::SaveDiagnosticText("native_rgb_texture.txt",g_diagnosticText);
-        g_lastWrittenDiagnosticStatus = status;
-        g_lastWrittenDiagnosticDetail = detail;
-        g_lastWrittenDiagnosticModelId = g_activeModelId;
-        g_lastWrittenDiagnosticGroup = g_activeGroup;
-    }
+    // Diagnostic report generation is disabled; preserve callers and runtime behavior.
+    (void)status;
+    (void)detail;
 }
 static bool BeginRetry(uint32_t now,const std::string& status,const std::string& detail) {
     if(g_firstAttemptAtMs==0)g_firstAttemptAtMs=now;
