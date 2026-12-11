@@ -19,6 +19,7 @@
 
 #include <plugin-sdk/game_sa/Events.h>
 #include <plugin-sdk/game_sa/base/Timer.h>
+#include <plugin-sdk/game_sa/engine/MenuManager.h>
 #include <plugin-sdk/renderware/imgui/imgui_impl_renderware.h>
 
 #include <algorithm>
@@ -3140,6 +3141,41 @@ static void UpdateSequenceRuntime() {
 // ---------------------------------------------------------
 
 static void OnGameProcess() {
+    // Track native GTA front-end screen transitions as well as ImGui windows.
+    // This catches a settings/save screen that exists for only a single frame.
+    static int lastMenuScreen = -9999;
+    static int lastPreviousScreen = -9999;
+    static int lastInOptionsMenu = -1;
+    static int lastMainMenu = -1;
+    static int lastCurrentOption = -9999;
+    static int lastOptionProcessing = -9999;
+    const int menuScreen = static_cast<int>(FrontEndMenuManager.CurrentScreen);
+    const int previousScreen = static_cast<int>(FrontEndMenuManager.PreviousScreen);
+    const int inOptionsMenu = static_cast<int>(FrontEndMenuManager.InOptionsMenu);
+    const int mainMenu = static_cast<int>(FrontEndMenuManager.m_MainMenu);
+    const int currentOption = FrontEndMenuManager.CurrentOption;
+    const int optionProcessing = FrontEndMenuManager.OptionProcessing;
+    if (menuScreen != lastMenuScreen || previousScreen != lastPreviousScreen ||
+        inOptionsMenu != lastInOptionsMenu || mainMenu != lastMainMenu ||
+        currentOption != lastCurrentOption || optionProcessing != lastOptionProcessing) {
+        char menuTrace[256];
+        const int n = std::snprintf(
+            menuTrace, sizeof(menuTrace),
+            "VLS_GAME_MENU_TRACE screen=%d previous=%d inOptions=%d mainMenu=%d currentOption=%d optionProcessing=%d\\n",
+            menuScreen, previousScreen, inOptionsMenu, mainMenu, currentOption, optionProcessing);
+        if (n > 0 && static_cast<size_t>(n) < sizeof(menuTrace)) {
+            VLS::ProfileStorage::AppendDiagnosticText(
+                "ui_lifecycle_trace.log", std::string(menuTrace, static_cast<size_t>(n)));
+            logger->Info("%s", menuTrace);
+        }
+        lastMenuScreen = menuScreen;
+        lastPreviousScreen = previousScreen;
+        lastInOptionsMenu = inOptionsMenu;
+        lastMainMenu = mainMenu;
+        lastCurrentOption = currentOption;
+        lastOptionProcessing = optionProcessing;
+    }
+
     g_frameVehicles.clear();
     g_frameVehicleSet.clear();
 
@@ -3300,6 +3336,20 @@ void Init() {
 // ---------------------------------------------------------
 
 void Shutdown() {
+
+    char menuShutdownTrace[256];
+    const int menuShutdownLength = std::snprintf(
+        menuShutdownTrace, sizeof(menuShutdownTrace),
+        "VLS_GAME_MENU_AT_SHUTDOWN screen=%d previous=%d inOptions=%u mainMenu=%u currentOption=%d optionProcessing=%d\\n",
+        static_cast<int>(FrontEndMenuManager.CurrentScreen),
+        static_cast<int>(FrontEndMenuManager.PreviousScreen),
+        static_cast<unsigned int>(FrontEndMenuManager.InOptionsMenu),
+        static_cast<unsigned int>(FrontEndMenuManager.m_MainMenu),
+        FrontEndMenuManager.CurrentOption, FrontEndMenuManager.OptionProcessing);
+    if (menuShutdownLength > 0 && static_cast<size_t>(menuShutdownLength) < sizeof(menuShutdownTrace))
+        VLS::ProfileStorage::AppendDiagnosticText(
+            "ui_lifecycle_trace.log",
+            std::string(menuShutdownTrace, static_cast<size_t>(menuShutdownLength)));
 
     VLS::ProfileStorage::AppendDiagnosticText(
         "ui_lifecycle_trace.log",
