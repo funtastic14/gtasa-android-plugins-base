@@ -102,6 +102,7 @@ void ResolvePanelDensity(
         case LedMotionPattern::PairedPanelSegmentedFlutterWaveV2:
         case LedMotionPattern::PairedPanelSegmentedFlutterWaveV3:
         case LedMotionPattern::PairedPanelSegmentedFlutterWaveV4:
+    case LedMotionPattern::DragonOrbitFlutter:
         case LedMotionPattern::DualCounterRotatingWindmills:
         case LedMotionPattern::CenterClashDispersion:
         case LedMotionPattern::MultiAxisCenterBurst:
@@ -190,7 +191,6 @@ static bool UsesPanelLocalGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::ChevronDelayedCascade:
     case LedMotionPattern::BoxCrossfire:
     case LedMotionPattern::BoxSplitBurst:
-    case LedMotionPattern::DragonOrbitFlutter:
         return true;
     default:
         return false;
