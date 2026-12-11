@@ -45,6 +45,12 @@ static ConfigEntry* g_pVLSWindowPosY = nullptr;
 static ConfigEntry* g_pVLSWindowWidth = nullptr;
 static ConfigEntry* g_pVLSWindowHeight = nullptr;
 
+// Keep the editor window stationary while its own X slider is being dragged.
+// The slider's live value is persisted separately and applied after release.
+static bool g_vlsWindowXSliderActive = false;
+static bool g_vlsWindowXAppliedValid = false;
+static float g_vlsWindowXApplied = 0.0f;
+
 static void EnsureVLSWindowConfig() {
     if (!cfg) return;
     if (!g_pVLSWindowPosX) g_pVLSWindowPosX = cfg->Bind("VLSWindowPosX", -1.0f, "VehicleLEDSystem");
@@ -718,8 +724,11 @@ static void RenderEditor() {
 
     ImGui::End();
 
-    if (!g_editorOpen)
+    if (!g_editorOpen) {
+        g_vlsWindowXSliderActive = false;
+        g_vlsWindowXAppliedValid = false;
         return;
+    }
 
     EnsureVLSWindowConfig();
     const ImGuiIO& editorIo = ImGui::GetIO();
@@ -744,7 +753,18 @@ static void RenderEditor() {
     if (g_pVLSWindowPosX) g_pVLSWindowPosX->SetFloat(windowX);
     if (g_pVLSWindowPosY) g_pVLSWindowPosY->SetFloat(windowY);
 
-    ImGui::SetNextWindowPos(ImVec2(windowX, windowY), ImGuiCond_Always);
+    if (!g_vlsWindowXAppliedValid) {
+        g_vlsWindowXApplied = windowX;
+        g_vlsWindowXAppliedValid = true;
+    }
+    if (!g_vlsWindowXSliderActive)
+        g_vlsWindowXApplied = windowX;
+
+    // Do not move the window underneath the active X slider. Otherwise its
+    // hitbox moves relative to the finger and causes reversed/bouncing input.
+    const float appliedWindowX = g_vlsWindowXSliderActive
+        ? g_vlsWindowXApplied : windowX;
+    ImGui::SetNextWindowPos(ImVec2(appliedWindowX, windowY), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(windowWidth, windowHeight), ImGuiCond_Always);
     ImGui::SetNextWindowSizeConstraints(
         ImVec2(minWindowWidth, minWindowHeight),
@@ -770,7 +790,17 @@ static void RenderEditor() {
     if (ImGui::CollapsingHeader("Window Position & Size", ImGuiTreeNodeFlags_DefaultOpen)) {
         const float positionStep = 10.0f;
         bool windowConfigChanged = false;
-        windowConfigChanged |= ImGui::SliderFloat("Window X", &windowX, 0.0f, maxWindowX, "%.0f px");
+        const bool windowXChanged =
+            ImGui::SliderFloat("Window X", &windowX, 0.0f, maxWindowX, "%.0f px");
+        const bool windowXIsActive = ImGui::IsItemActive();
+        if (windowXIsActive) {
+            g_vlsWindowXSliderActive = true;
+        } else if (g_vlsWindowXSliderActive) {
+            // Finger released: commit the final slider value as the new window position.
+            g_vlsWindowXSliderActive = false;
+            g_vlsWindowXApplied = windowX;
+        }
+        windowConfigChanged |= windowXChanged;
         windowConfigChanged |= ImGui::SliderFloat("Window Y", &windowY, 0.0f, maxWindowY, "%.0f px");
         windowConfigChanged |= ImGui::SliderFloat("Window Width", &windowWidth, minWindowWidth, maxWindowWidth, "%.0f px");
         windowConfigChanged |= ImGui::SliderFloat("Window Height", &windowHeight, minWindowHeight, maxWindowHeight, "%.0f px");
@@ -798,6 +828,18 @@ static void RenderEditor() {
         ImGui::Separator();
     }
     ImGui::BeginChild("VLSContent", ImVec2(0.0f, 0.0f), false, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+
+    // Touch scrolling follows the finger directly in the content area. Active
+    // controls (sliders, buttons, inputs) retain their own gestures.
+    const ImGuiIO& contentIo = ImGui::GetIO();
+    if (!ImGui::IsAnyItemActive() &&
+        ImGui::IsWindowHovered() &&
+        ImGui::IsMouseDragging(0, 3.0f) &&
+        std::isfinite(contentIo.MouseDelta.y) &&
+        std::fabs(contentIo.MouseDelta.y) > 0.01f) {
+        ImGui::SetScrollY(ImGui::GetScrollY() - contentIo.MouseDelta.y);
+    }
+
     ImGui::Text("Vehicle LED System");
     if (ImGui::Button("Scroll Up Fast", ImVec2(180.0f, 38.0f)))
         ImGui::SetScrollY(ImGui::GetScrollY() - 300.0f);

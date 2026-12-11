@@ -107,7 +107,6 @@ bool g_TouchDown = false;
 int g_TouchFinger = -1;
 float g_LastTouchY = 0.0f;
 float g_LastTouchX = 0.0f;
-float g_PendingTouchScroll = 0.0f;
 std::array<bool, 2> g_PolledTouchCaptured{};
 std::atomic<uint32_t> g_ImGuiButtonTraceCount{0};
 std::atomic<uint32_t> g_ImGuiQueueTraceCount{0};
@@ -200,13 +199,9 @@ void QueueTouchEvent(ImGuiIO &io, int type, int finger, float x, float y) {
         g_TouchFinger = finger;
         g_LastTouchX = x;
         g_LastTouchY = y;
-        g_PendingTouchScroll = 0.0f;
         io.AddMouseButtonEvent(0, true);
     } else if (type == 3 /* TOUCH_MOVE */) {
         if (g_TouchDown && finger == g_TouchFinger) {
-            const float deltaY = y - g_LastTouchY;
-            if (std::isfinite(deltaY))
-                g_PendingTouchScroll += deltaY;
             g_LastTouchX = x;
             g_LastTouchY = y;
         }
@@ -686,31 +681,6 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
         }
     }
 
-    // Use a stronger touch-to-wheel conversion. ImGui converts one wheel
-    // unit into roughly five font lines, so /8 made small finger motion feel
-    // delayed and weak on the phone screen.
-    static std::atomic<uint32_t> scrollTrace{0};
-    if (std::fabs(g_PendingTouchScroll) >= 0.01f) {
-        ImGuiContext *ctx = ImGui::GetCurrentContext();
-        const bool blockedByWidget = ctx && ctx->ActiveId != 0;
-        const float wheel = -g_PendingTouchScroll / 4.0f;
-        if (ctx && !blockedByWidget)
-            io.AddMouseWheelEvent(0.0f, wheel);
-
-        const uint32_t seq = scrollTrace.fetch_add(1, std::memory_order_relaxed) + 1;
-        if (seq <= 240) {
-            char line[192];
-            const int n = std::snprintf(line, sizeof(line),
-                "VLS_SCROLL_TRACE deltaY=%.2f wheel=%.3f activeId=%u sent=%d\n",
-                g_PendingTouchScroll, wheel, ctx ? ctx->ActiveId : 0u,
-                (ctx && !blockedByWidget) ? 1 : 0);
-            if (n > 0 && static_cast<size_t>(n) < sizeof(line))
-                VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log",
-                    std::string(line, static_cast<size_t>(n)));
-        }
-    }
-    g_PendingTouchScroll = 0.0f;
-
     const float uiScale = std::clamp(static_cast<float>(height) / 720.0f, 0.8f, 2.0f);
     ImGuiStyle &style = ImGui::GetStyle();
     style.FontSizeBase = 22.0f * uiScale;
@@ -818,7 +788,6 @@ void ClientReset(void *) {
     g_TouchFinger = -1;
     g_LastTouchY = 0.0f;
     g_LastTouchX = 0.0f;
-    g_PendingTouchScroll = 0.0f;
     g_PolledTouchCaptured.fill(false);
     g_NVLastAction = {VLS_NV_MULTITOUCH_UP, VLS_NV_MULTITOUCH_UP};
     g_NVLastX.fill(0.0f);
