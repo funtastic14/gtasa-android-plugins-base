@@ -1429,29 +1429,32 @@ inline float EvaluateMotionIntensity(
         return clamp01(arc * travelingFlash + sideGlow);
     }
     case LedMotionPattern::DragonOrbitFlutter: {
-        // Three vertical zones: a descending left dragon, an ascending right
-        // dragon, and two independently counter-rotating dragons in the center.
-        // Each body is reconstructed from earlier positions of its own head.
+        // Three vertical zones: side dragons travel end-to-end and reverse at
+        // each boundary; two center dragons orbit continuously in opposite directions.
+        // Trails are sampled from the same periodic path, including across cycle wrap.
         constexpr float TAU = 6.28318530717958647692f;
-        constexpr float TAIL_TIME = 0.235f;
-        constexpr int TAIL_SAMPLES = 20;
+        constexpr int TAIL_SAMPLES = 44;
+        constexpr float SIDE_TAIL_TIME = 0.44f;
+        constexpr float CENTER_TAIL_TIME = 0.42f;
         const float localColumns = static_cast<float>(
             std::max<uint16_t>(1u, columns / 3u));
         const float rowScale = static_cast<float>(
             std::max<uint16_t>(1u, rows));
-        const float bodyWidth = 0.78f;
-        const float headWidth = 1.35f;
-        const float tailFadePower = 1.10f;
+        const float bodyWidth = 0.82f;
+        const float headWidth = 1.42f;
+        const float tailFadePower = 0.88f;
 
-        const auto smoothUnit = [&](float value) {
-            const float v = clamp01(value);
-            return v * v * (3.0f - 2.0f * v);
+        const auto fract01 = [](float value) {
+            return value - std::floor(value);
+        };
+        const auto triangle = [&](float value) {
+            const float p = fract01(value);
+            return p < 0.5f ? p * 2.0f : 2.0f - p * 2.0f;
         };
 
-        // The side dragons move in one direction only. At the end of a
-        // traversal the head respawns at its own starting edge; it never
-        // reverses at the edge. X undulation is a low-amplitude serpentine
-        // path driven by travel progress, so the whole dragon advances vertically.
+        // Side lanes complete a full down-and-back / up-and-back journey.
+        // The triangular path reverses smoothly at both ends instead of
+        // teleporting the head to its starting edge.
         if (x < (1.0f / 3.0f) || x >= (2.0f / 3.0f)) {
             const bool leftSide = x < (1.0f / 3.0f);
             const float localX = leftSide
@@ -1459,11 +1462,13 @@ inline float EvaluateMotionIntensity(
             const float sideSign = leftSide ? 1.0f : -1.0f;
             const float sidePhase = leftSide ? 0.0f : 0.85f;
             const auto sideHeadY = [&](float progress) {
-                return leftSide ? progress : 1.0f - progress;
+                const float travel = triangle(progress);
+                return leftSide ? travel : 1.0f - travel;
             };
             const auto sideHeadX = [&](float progress) {
+                const float travel = triangle(progress);
                 return 0.5f + sideSign * 0.19f *
-                    std::sin(progress * TAU * 2.15f +
+                    std::sin(travel * TAU * 2.15f +
                              longClock * 0.10f + sidePhase);
             };
 
@@ -1477,23 +1482,19 @@ inline float EvaluateMotionIntensity(
             result = clamp01(1.0f - headDistance / headWidth);
 
             for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
-                const float age = TAIL_TIME *
+                const float age = SIDE_TAIL_TIME *
                     static_cast<float>(sample) /
                     static_cast<float>(TAIL_SAMPLES);
-                const float pastProgress = phase - age;
-
-                // Do not wrap old tail samples across the respawn edge.
-                // The new head starts cleanly at the opposite end of the lane.
-                if (pastProgress < 0.0f)
-                    continue;
-
+                // Wrap history through the cycle boundary: the triangular
+                // path meets itself at the top/bottom, so no visible break occurs.
+                const float pastProgress = fract01(phase - age);
                 const float bodyX = sideHeadX(pastProgress);
                 const float bodyY = sideHeadY(pastProgress);
                 const float dx = (localX - bodyX) * localColumns;
                 const float dy = (y - bodyY) * rowScale;
                 const float distance = std::sqrt(dx * dx + dy * dy);
                 const float fade = std::pow(
-                    clamp01(1.0f - age / TAIL_TIME), tailFadePower);
+                    clamp01(1.0f - age / SIDE_TAIL_TIME), tailFadePower);
                 const float body = clamp01(
                     1.0f - distance / bodyWidth) * fade;
                 result = std::max(result, body);
@@ -1501,13 +1502,13 @@ inline float EvaluateMotionIntensity(
             return result;
         }
 
-        // Center lane: two heads launch from the same central portal, then
-        // circle continuously in opposite directions. Their delayed body
-        // samples use the same orbital path and never wrap into an old orbit.
+        // Center lane: both dragons stay on a complete circular orbit.
+        // Increasing angle is clockwise in screen coordinates (Y points down);
+        // decreasing angle is counter-clockwise. A wrapped history sample keeps
+        // each long tail continuous through every completed revolution.
         const float localX = (x - (1.0f / 3.0f)) * 3.0f;
         const float dxPixelScale = localColumns;
         const float dyPixelScale = rowScale;
-        const float launchTime = 0.14f;
         const float orbitRadius = 0.405f;
         const float portalX = 0.5f;
         const float portalY = 0.5f;
@@ -1521,18 +1522,12 @@ inline float EvaluateMotionIntensity(
 
             const auto orbitPoint = [&](float progress,
                                         float& outX, float& outY) {
-                const float q = clamp01(progress);
-                const float launch = smoothUnit(q / launchTime);
+                const float q = fract01(progress);
                 const float angle = startAngle + sign * TAU * q;
-
-                // A small radial undulation makes the orbiting bodies serpentine
-                // without changing their clockwise / counter-clockwise direction.
-                const float flutterEnvelope = smoothUnit(q / launchTime);
-                const float radialFlutter = 0.032f * flutterEnvelope *
-                    std::sin(q * TAU * 2.25f + longClock * 0.10f + dragonPhase);
-                const float radius = std::max(
-                    0.0f, orbitRadius * launch + radialFlutter);
-
+                const float radialFlutter = 0.025f *
+                    std::sin(q * TAU * 2.25f +
+                             longClock * 0.10f + dragonPhase);
+                const float radius = orbitRadius + radialFlutter;
                 outX = portalX + std::cos(angle) * radius;
                 outY = portalY + std::sin(angle) * radius;
             };
@@ -1547,12 +1542,10 @@ inline float EvaluateMotionIntensity(
                 clamp01(1.0f - headDistance / headWidth));
 
             for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
-                const float age = TAIL_TIME *
+                const float age = CENTER_TAIL_TIME *
                     static_cast<float>(sample) /
                     static_cast<float>(TAIL_SAMPLES);
-                const float pastProgress = phase - age;
-                if (pastProgress < 0.0f)
-                    continue;
+                const float pastProgress = fract01(phase - age);
 
                 float bodyX = 0.0f;
                 float bodyY = 0.0f;
@@ -1561,7 +1554,7 @@ inline float EvaluateMotionIntensity(
                 const float dy = (y - bodyY) * dyPixelScale;
                 const float distance = std::sqrt(dx * dx + dy * dy);
                 const float fade = std::pow(
-                    clamp01(1.0f - age / TAIL_TIME), tailFadePower);
+                    clamp01(1.0f - age / CENTER_TAIL_TIME), tailFadePower);
                 const float body = clamp01(
                     1.0f - distance / bodyWidth) * fade;
                 result = std::max(result, body);
