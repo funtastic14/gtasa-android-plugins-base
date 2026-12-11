@@ -1429,97 +1429,130 @@ inline float EvaluateMotionIntensity(
         return clamp01(arc * travelingFlash + sideGlow);
     }
     case LedMotionPattern::DragonOrbitFlutter: {
-        // Three virtual columns: two counter-moving vertical dragons and a
-        // pair of counter-rotating dragons spiralling out from the center.
-        const float cycle = phase;
-        const float tailLength = 0.235f;
-        const float sideLineWidth = std::max(
-            0.085f, 0.78f / static_cast<float>(
-                std::max<uint16_t>(1u, columns / 3u)));
-        const float sideHeadHeight = std::max(
-            0.055f, 0.82f / static_cast<float>(std::max<uint16_t>(1u, rows)));
-        const float leftHeadY = 0.5f - 0.5f * std::cos(PI2 * cycle);
-        const float leftDirection = std::sin(PI2 * cycle) >= 0.0f ? 1.0f : -1.0f;
-        const float rightHeadY = 1.0f - leftHeadY;
-        const float rightDirection = -leftDirection;
+        // Three virtual columns. Each dragon is generated from its head's
+        // travelled path: body samples are delayed head positions, so the
+        // silhouette is drawn head-first and the tail fades behind it.
+        constexpr float TAU = 6.28318530717958647692f;
+        constexpr float TAIL_TIME = 0.205f;
+        constexpr int TAIL_SAMPLES = 12;
+        const float localColumns = static_cast<float>(
+            std::max<uint16_t>(1u, columns / 3u));
+        const float rowScale = static_cast<float>(
+            std::max<uint16_t>(1u, rows));
+        const float bodyWidth = 0.78f;
+        const float headWidth = 1.35f;
+        const float tailFadePower = 1.10f;
 
+        const auto pingPong = [&](float time) {
+            const float q = motionFract(time);
+            return q < 0.5f ? q * 2.0f : 2.0f - q * 2.0f;
+        };
+        const auto smoothUnit = [&](float value) {
+            const float v = clamp01(value);
+            return v * v * (3.0f - 2.0f * v);
+        };
+        const auto sideHeadY = [&](float time, bool leftSide) {
+            const float travel = pingPong(time);
+            return leftSide ? travel : 1.0f - travel;
+        };
+
+        // Left and right columns: the heads travel vertically, reverse at
+        // the panel edges, and the body follows the exact earlier head path.
         if (x < (1.0f / 3.0f) || x >= (2.0f / 3.0f)) {
             const bool leftSide = x < (1.0f / 3.0f);
-            const float localX = leftSide ? x * 3.0f : x * 3.0f - 2.0f;
-            const float headY = leftSide ? leftHeadY : rightHeadY;
-            const float direction = leftSide ? leftDirection : rightDirection;
-            const float phaseOffset = leftSide ? 0.0f : 3.14159265f;
-            // Low-amplitude travelling bends keep the body dragon-like without
-            // turning the path into a sharp zig-zag.
-            const float bodyCenter = 0.5f + 0.067f * std::sin(
-                y * PI2 * 1.35f - longClock * 0.42f + phaseOffset);
-            const float bodyDistance = std::fabs(localX - bodyCenter);
-            if (bodyDistance > sideLineWidth)
-                return 0.0f;
+            const float localX = leftSide
+                ? x * 3.0f : (x - (2.0f / 3.0f)) * 3.0f;
+            const float headY = sideHeadY(phase, leftSide);
+            const float headX = 0.5f;
+            const float dxHead = (localX - headX) * localColumns;
+            const float dyHead = (y - headY) * rowScale;
+            const float headDistance = std::sqrt(
+                dxHead * dxHead + dyHead * dyHead);
+            float result = clamp01(1.0f - headDistance / headWidth);
 
-            const float behind = direction > 0.0f
-                ? headY - y : y - headY;
-            float body = 0.0f;
-            if (behind >= 0.0f && behind <= tailLength) {
+            for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
+                const float age = TAIL_TIME *
+                    static_cast<float>(sample) /
+                    static_cast<float>(TAIL_SAMPLES);
+                const float pastTime = phase - age;
+                const float bodyY = sideHeadY(pastTime, leftSide);
+                // Two broad, travelling bends reproduce the soft paired
+                // Flutter Wave silhouette rather than a straight light bar.
+                const float bodyX = 0.5f + 0.205f * std::sin(
+                    age / TAIL_TIME * TAU * 2.25f -
+                    longClock * 0.22f + (leftSide ? 0.0f : 1.35f));
+                const float dx = (localX - bodyX) * localColumns;
+                const float dy = (y - bodyY) * rowScale;
+                const float distance = std::sqrt(dx * dx + dy * dy);
                 const float fade = std::pow(
-                    clamp01(1.0f - behind / tailLength), 1.35f);
-                body = clamp01(1.0f - bodyDistance / sideLineWidth) * fade;
+                    clamp01(1.0f - age / TAIL_TIME), tailFadePower);
+                const float body = clamp01(
+                    1.0f - distance / bodyWidth) * fade;
+                result = std::max(result, body);
             }
-
-            const float headCenter = 0.5f + 0.067f * std::sin(
-                headY * PI2 * 1.35f - longClock * 0.42f + phaseOffset);
-            const float headDx = localX - headCenter;
-            const float headDy = (y - headY) * 0.72f;
-            const float headDistance = std::sqrt(headDx * headDx + headDy * headDy);
-            const float head = clamp01(
-                1.0f - headDistance / std::max(sideLineWidth * 1.65f, sideHeadHeight));
-            return std::max(body, head);
+            return result;
         }
 
-        // Center column: each dragon follows an expanding two-turn spiral.
-        // Their angular directions are opposite; the short visible segment
-        // behind each head fades toward the central "portal" point.
-        const float centerLocalX = (x - (1.0f / 3.0f)) * 3.0f;
-        const float dx = centerLocalX - 0.5f;
-        const float dy = y - 0.5f;
-        const float radius = std::sqrt(dx * dx + dy * dy);
-        constexpr float MAX_RADIUS = 0.455f;
-        if (radius > MAX_RADIUS)
-            return 0.0f;
-
-        const float radialProgress = clamp01(radius / MAX_RADIUS);
-        const float behind = cycle - radialProgress;
-        if (behind < 0.0f || behind > 0.285f)
-            return 0.0f;
-
-        const float angle = std::atan2(dy, dx);
-        const float cellScale = std::max(
-            3.0f / static_cast<float>(std::max<uint16_t>(1u, columns)),
-            1.0f / static_cast<float>(std::max<uint16_t>(1u, rows)));
-        const float trailWidth = std::max(0.022f, cellScale * 0.62f);
-        const float headWidth = std::max(0.028f, cellScale * 1.15f);
+        // Center column: two heads launch from the same central portal and
+        // then follow a stable orbit in opposite directions. Their bodies
+        // are delayed samples of those orbital paths, not spiral spokes.
+        const float localX = (x - (1.0f / 3.0f)) * 3.0f;
+        const float centerColumns = localColumns;
+        const float dxPixelScale = centerColumns;
+        const float dyPixelScale = rowScale;
+        const float launchTime = 0.17f;
+        const float orbitRadius = 0.405f;
+        const float portalX = 0.5f;
+        const float portalY = 0.5f;
         float result = 0.0f;
+
         for (int dragon = 0; dragon < 2; ++dragon) {
             const float sign = dragon == 0 ? 1.0f : -1.0f;
             const float startAngle = dragon == 0
                 ? -1.57079632679f : 1.57079632679f;
-            const float bend = 0.075f * std::sin(
-                radialProgress * PI2 * 2.0f - longClock * 0.18f);
-            const float targetAngle = startAngle +
-                sign * PI2 * 2.0f * radialProgress + bend;
-            const float angularDelta = std::atan2(
-                std::sin(angle - targetAngle),
-                std::cos(angle - targetAngle));
-            const float curveDistance = std::fabs(angularDelta) *
-                std::max(radius, 0.055f);
-            const float fade = std::pow(
-                clamp01(1.0f - behind / 0.285f), 1.25f);
-            const float body = clamp01(
-                1.0f - curveDistance / trailWidth) * fade;
-            const float head = clamp01(
-                1.0f - std::fabs(radialProgress - cycle) / headWidth) *
-                clamp01(1.0f - curveDistance / (trailWidth * 1.8f));
-            result = std::max(result, std::max(body, head));
+
+            const auto orbitPoint = [&](float time, float age,
+                                        float& outX, float& outY) {
+                const float q = motionFract(time);
+                const float launch = smoothUnit(q / launchTime);
+                const float radius = orbitRadius * launch;
+                const float angle = startAngle + sign * TAU * q;
+                // A restrained radial flutter gives the orbiting body the
+                // same flowing, undulating character as Flutter Wave Pair.
+                const float flutter = age <= 0.00001f ? 0.0f :
+                    0.032f * std::sin(
+                        age / TAIL_TIME * TAU * 2.15f -
+                        longClock * 0.16f);
+                const float r = std::max(0.0f, radius + flutter);
+                outX = portalX + std::cos(angle) * r;
+                outY = portalY + std::sin(angle) * r;
+            };
+
+            float headX = 0.0f;
+            float headY = 0.0f;
+            orbitPoint(phase, 0.0f, headX, headY);
+            const float hdx = (localX - headX) * dxPixelScale;
+            const float hdy = (y - headY) * dyPixelScale;
+            const float headDistance = std::sqrt(hdx * hdx + hdy * hdy);
+            result = std::max(result,
+                clamp01(1.0f - headDistance / headWidth));
+
+            for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
+                const float age = TAIL_TIME *
+                    static_cast<float>(sample) /
+                    static_cast<float>(TAIL_SAMPLES);
+                float bodyX = 0.0f;
+                float bodyY = 0.0f;
+                orbitPoint(phase - age, age, bodyX, bodyY);
+                const float dx = (localX - bodyX) * dxPixelScale;
+                const float dy = (y - bodyY) * dyPixelScale;
+                const float distance = std::sqrt(dx * dx + dy * dy);
+                const float fade = std::pow(
+                    clamp01(1.0f - age / TAIL_TIME), tailFadePower);
+                const float body = clamp01(
+                    1.0f - distance / bodyWidth) * fade;
+                result = std::max(result, body);
+            }
         }
         return result;
     }
