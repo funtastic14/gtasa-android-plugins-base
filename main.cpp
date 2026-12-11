@@ -22,4 +22,5 @@ ON_MOD_LOAD() {
     logger->Info("Vehicle LED System loaded successfully");
 
     Events::shutdownRwEvent += Logic::Shutdown;
+    Events::initRwEvent += Logic::OnRenderWareInit;
 }
