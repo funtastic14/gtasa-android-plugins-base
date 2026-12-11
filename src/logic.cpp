@@ -2804,7 +2804,7 @@ static void OnRenderEffects() {
         char trace[192];
         const int n = std::snprintf(
             trace, sizeof(trace),
-            "VLS_CORE_HEARTBEAT frame=%u enabled=%d imguiInitialized=%d editorOpen=%d\\n",
+            "VLS_CORE_HEARTBEAT frame=%u enabled=%d imguiInitialized=%d editorOpen=%d\n",
             uiCoreTraceFrame, g_enabled ? 1 : 0,
             g_imguiInitialized ? 1 : 0, g_editorOpen ? 1 : 0);
         if (n > 0 && static_cast<size_t>(n) < sizeof(trace)) {
@@ -3303,7 +3303,7 @@ void Shutdown() {
 
     VLS::ProfileStorage::AppendDiagnosticText(
         "ui_lifecycle_trace.log",
-        "VLS_UI_EVENT event=LOGIC_SHUTDOWN reason=shutdownRwEvent profileSave=about_to_start\\n");
+        "VLS_UI_EVENT event=LOGIC_SHUTDOWN reason=shutdownRwEvent profileSave=about_to_start\n");
     logger->Info("VLS_UI_EVENT event=LOGIC_SHUTDOWN reason=shutdownRwEvent profileSave=about_to_start");
 
     logger->Info(
