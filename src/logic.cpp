@@ -3161,7 +3161,7 @@ static void OnGameProcess() {
         char menuTrace[256];
         const int n = std::snprintf(
             menuTrace, sizeof(menuTrace),
-            "VLS_GAME_MENU_TRACE screen=%d previous=%d inOptions=%d mainMenu=%d currentOption=%d optionProcessing=%d\\n",
+            "VLS_GAME_MENU_TRACE screen=%d previous=%d inOptions=%d mainMenu=%d currentOption=%d optionProcessing=%d\n",
             menuScreen, previousScreen, inOptionsMenu, mainMenu, currentOption, optionProcessing);
         if (n > 0 && static_cast<size_t>(n) < sizeof(menuTrace)) {
             VLS::ProfileStorage::AppendDiagnosticText(
@@ -3340,7 +3340,7 @@ void Shutdown() {
     char menuShutdownTrace[256];
     const int menuShutdownLength = std::snprintf(
         menuShutdownTrace, sizeof(menuShutdownTrace),
-        "VLS_GAME_MENU_AT_SHUTDOWN screen=%d previous=%d inOptions=%u mainMenu=%u currentOption=%d optionProcessing=%d\\n",
+        "VLS_GAME_MENU_AT_SHUTDOWN screen=%d previous=%d inOptions=%u mainMenu=%u currentOption=%d optionProcessing=%d\n",
         static_cast<int>(FrontEndMenuManager.CurrentScreen),
         static_cast<int>(FrontEndMenuManager.PreviousScreen),
         static_cast<unsigned int>(FrontEndMenuManager.InOptionsMenu),
