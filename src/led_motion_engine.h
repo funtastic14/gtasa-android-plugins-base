@@ -1429,12 +1429,12 @@ inline float EvaluateMotionIntensity(
         return clamp01(arc * travelingFlash + sideGlow);
     }
     case LedMotionPattern::DragonOrbitFlutter: {
-        // Three virtual columns. Each dragon is generated from its head's
-        // travelled path: body samples are delayed head positions, so the
-        // silhouette is drawn head-first and the tail fades behind it.
+        // Three vertical zones: a descending left dragon, an ascending right
+        // dragon, and two independently counter-rotating dragons in the center.
+        // Each body is reconstructed from earlier positions of its own head.
         constexpr float TAU = 6.28318530717958647692f;
         constexpr float TAIL_TIME = 0.235f;
-        constexpr int TAIL_SAMPLES = 16;
+        constexpr int TAIL_SAMPLES = 20;
         const float localColumns = static_cast<float>(
             std::max<uint16_t>(1u, columns / 3u));
         const float rowScale = static_cast<float>(
@@ -1443,44 +1443,52 @@ inline float EvaluateMotionIntensity(
         const float headWidth = 1.35f;
         const float tailFadePower = 1.10f;
 
-        const auto pingPong = [&](float time) {
-            const float q = motionFract(time);
-            return q < 0.5f ? q * 2.0f : 2.0f - q * 2.0f;
-        };
         const auto smoothUnit = [&](float value) {
             const float v = clamp01(value);
             return v * v * (3.0f - 2.0f * v);
         };
-        const auto sideHeadY = [&](float time, bool leftSide) {
-            const float travel = pingPong(time);
-            return leftSide ? travel : 1.0f - travel;
-        };
 
-        // Left and right columns: the heads travel vertically, reverse at
-        // the panel edges, and the body follows the exact earlier head path.
+        // The side dragons move in one direction only. At the end of a
+        // traversal the head respawns at its own starting edge; it never
+        // reverses at the edge. X undulation is a low-amplitude serpentine
+        // path driven by travel progress, so the whole dragon advances vertically.
         if (x < (1.0f / 3.0f) || x >= (2.0f / 3.0f)) {
             const bool leftSide = x < (1.0f / 3.0f);
             const float localX = leftSide
                 ? x * 3.0f : (x - (2.0f / 3.0f)) * 3.0f;
-            const float headY = sideHeadY(phase, leftSide);
-            const float headX = 0.5f;
-            const float dxHead = (localX - headX) * localColumns;
-            const float dyHead = (y - headY) * rowScale;
+            const float sideSign = leftSide ? 1.0f : -1.0f;
+            const float sidePhase = leftSide ? 0.0f : 0.85f;
+            const auto sideHeadY = [&](float progress) {
+                return leftSide ? progress : 1.0f - progress;
+            };
+            const auto sideHeadX = [&](float progress) {
+                return 0.5f + sideSign * 0.19f *
+                    std::sin(progress * TAU * 2.15f +
+                             longClock * 0.10f + sidePhase);
+            };
+
+            float result = 0.0f;
+            const float headX = sideHeadX(phase);
+            const float headY = sideHeadY(phase);
+            const float headDx = (localX - headX) * localColumns;
+            const float headDy = (y - headY) * rowScale;
             const float headDistance = std::sqrt(
-                dxHead * dxHead + dyHead * dyHead);
-            float result = clamp01(1.0f - headDistance / headWidth);
+                headDx * headDx + headDy * headDy);
+            result = clamp01(1.0f - headDistance / headWidth);
 
             for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
                 const float age = TAIL_TIME *
                     static_cast<float>(sample) /
                     static_cast<float>(TAIL_SAMPLES);
-                const float pastTime = phase - age;
-                const float bodyY = sideHeadY(pastTime, leftSide);
-                // Two broad, travelling bends reproduce the soft paired
-                // Flutter Wave silhouette rather than a straight light bar.
-                const float bodyX = 0.5f + 0.355f * std::sin(
-                    age / TAIL_TIME * TAU * 2.25f -
-                    longClock * 0.22f + (leftSide ? 0.0f : 1.35f));
+                const float pastProgress = phase - age;
+
+                // Do not wrap old tail samples across the respawn edge.
+                // The new head starts cleanly at the opposite end of the lane.
+                if (pastProgress < 0.0f)
+                    continue;
+
+                const float bodyX = sideHeadX(pastProgress);
+                const float bodyY = sideHeadY(pastProgress);
                 const float dx = (localX - bodyX) * localColumns;
                 const float dy = (y - bodyY) * rowScale;
                 const float distance = std::sqrt(dx * dx + dy * dy);
@@ -1493,14 +1501,13 @@ inline float EvaluateMotionIntensity(
             return result;
         }
 
-        // Center column: two heads launch from the same central portal and
-        // then follow a stable orbit in opposite directions. Their bodies
-        // are delayed samples of those orbital paths, not spiral spokes.
+        // Center lane: two heads launch from the same central portal, then
+        // circle continuously in opposite directions. Their delayed body
+        // samples use the same orbital path and never wrap into an old orbit.
         const float localX = (x - (1.0f / 3.0f)) * 3.0f;
-        const float centerColumns = localColumns;
-        const float dxPixelScale = centerColumns;
+        const float dxPixelScale = localColumns;
         const float dyPixelScale = rowScale;
-        const float launchTime = 0.17f;
+        const float launchTime = 0.14f;
         const float orbitRadius = 0.405f;
         const float portalX = 0.5f;
         const float portalY = 0.5f;
@@ -1510,27 +1517,29 @@ inline float EvaluateMotionIntensity(
             const float sign = dragon == 0 ? 1.0f : -1.0f;
             const float startAngle = dragon == 0
                 ? -1.57079632679f : 1.57079632679f;
+            const float dragonPhase = dragon == 0 ? 0.0f : 0.72f;
 
-            const auto orbitPoint = [&](float time, float age,
+            const auto orbitPoint = [&](float progress,
                                         float& outX, float& outY) {
-                const float q = motionFract(time);
+                const float q = clamp01(progress);
                 const float launch = smoothUnit(q / launchTime);
-                const float radius = orbitRadius * launch;
                 const float angle = startAngle + sign * TAU * q;
-                // A restrained radial flutter gives the orbiting body the
-                // same flowing, undulating character as Flutter Wave Pair.
-                const float flutter = age <= 0.00001f ? 0.0f :
-                    0.078f * std::sin(
-                        age / TAIL_TIME * TAU * 2.15f -
-                        longClock * 0.16f);
-                const float r = std::max(0.0f, radius + flutter);
-                outX = portalX + std::cos(angle) * r;
-                outY = portalY + std::sin(angle) * r;
+
+                // A small radial undulation makes the orbiting bodies serpentine
+                // without changing their clockwise / counter-clockwise direction.
+                const float flutterEnvelope = smoothUnit(q / launchTime);
+                const float radialFlutter = 0.032f * flutterEnvelope *
+                    std::sin(q * TAU * 2.25f + longClock * 0.10f + dragonPhase);
+                const float radius = std::max(
+                    0.0f, orbitRadius * launch + radialFlutter);
+
+                outX = portalX + std::cos(angle) * radius;
+                outY = portalY + std::sin(angle) * radius;
             };
 
             float headX = 0.0f;
             float headY = 0.0f;
-            orbitPoint(phase, 0.0f, headX, headY);
+            orbitPoint(phase, headX, headY);
             const float hdx = (localX - headX) * dxPixelScale;
             const float hdy = (y - headY) * dyPixelScale;
             const float headDistance = std::sqrt(hdx * hdx + hdy * hdy);
@@ -1541,9 +1550,13 @@ inline float EvaluateMotionIntensity(
                 const float age = TAIL_TIME *
                     static_cast<float>(sample) /
                     static_cast<float>(TAIL_SAMPLES);
+                const float pastProgress = phase - age;
+                if (pastProgress < 0.0f)
+                    continue;
+
                 float bodyX = 0.0f;
                 float bodyY = 0.0f;
-                orbitPoint(phase - age, age, bodyX, bodyY);
+                orbitPoint(pastProgress, bodyX, bodyY);
                 const float dx = (localX - bodyX) * dxPixelScale;
                 const float dy = (y - bodyY) * dyPixelScale;
                 const float distance = std::sqrt(dx * dx + dy * dy);
