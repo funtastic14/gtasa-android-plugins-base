@@ -1433,8 +1433,8 @@ inline float EvaluateMotionIntensity(
         // travelled path: body samples are delayed head positions, so the
         // silhouette is drawn head-first and the tail fades behind it.
         constexpr float TAU = 6.28318530717958647692f;
-        constexpr float TAIL_TIME = 0.205f;
-        constexpr int TAIL_SAMPLES = 12;
+        constexpr float TAIL_TIME = 0.235f;
+        constexpr int TAIL_SAMPLES = 16;
         const float localColumns = static_cast<float>(
             std::max<uint16_t>(1u, columns / 3u));
         const float rowScale = static_cast<float>(
@@ -1478,7 +1478,7 @@ inline float EvaluateMotionIntensity(
                 const float bodyY = sideHeadY(pastTime, leftSide);
                 // Two broad, travelling bends reproduce the soft paired
                 // Flutter Wave silhouette rather than a straight light bar.
-                const float bodyX = 0.5f + 0.205f * std::sin(
+                const float bodyX = 0.5f + 0.355f * std::sin(
                     age / TAIL_TIME * TAU * 2.25f -
                     longClock * 0.22f + (leftSide ? 0.0f : 1.35f));
                 const float dx = (localX - bodyX) * localColumns;
@@ -1520,7 +1520,7 @@ inline float EvaluateMotionIntensity(
                 // A restrained radial flutter gives the orbiting body the
                 // same flowing, undulating character as Flutter Wave Pair.
                 const float flutter = age <= 0.00001f ? 0.0f :
-                    0.032f * std::sin(
+                    0.078f * std::sin(
                         age / TAIL_TIME * TAU * 2.15f -
                         longClock * 0.16f);
                 const float r = std::max(0.0f, radius + flutter);
