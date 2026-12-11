@@ -730,6 +730,45 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
 
     ImGui::EndFrame();
 
+    // Record every change in the visible top-level ImGui window set. This catches
+    // one-frame settings/dialog windows that would be missed by periodic logging.
+    static uint32_t uiTraceFrame = 0;
+    static std::string lastWindowSnapshot;
+    ++uiTraceFrame;
+    std::string windowSnapshot;
+    char frameState[256];
+    const int frameStateLength = std::snprintf(
+        frameState, sizeof(frameState),
+        "frame=%u callback=%d windowCount=%d activeId=%u wantMouse=%d wantKeyboard=%d",
+        uiTraceFrame, g_UserRenderCallback ? 1 : 0,
+        g_pImGuiContext ? g_pImGuiContext->Windows.Size : 0,
+        g_pImGuiContext ? g_pImGuiContext->ActiveId : 0u,
+        io.WantCaptureMouse ? 1 : 0, io.WantCaptureKeyboard ? 1 : 0);
+    if (frameStateLength > 0 && static_cast<size_t>(frameStateLength) < sizeof(frameState))
+        windowSnapshot.assign(frameState, static_cast<size_t>(frameStateLength));
+    if (g_pImGuiContext) {
+        for (const ImGuiWindow *win : g_pImGuiContext->Windows) {
+            if (!win->Active || win->Hidden ||
+                (win->Flags & ImGuiWindowFlags_ChildWindow))
+                continue;
+            char windowLine[384];
+            const int windowLineLength = std::snprintf(
+                windowLine, sizeof(windowLine),
+                " | name=\"%s\" pos=(%.1f,%.1f) size=(%.1f,%.1f) flags=0x%08X",
+                win->Name ? win->Name : "(unnamed)",
+                win->Pos.x, win->Pos.y, win->Size.x, win->Size.y,
+                static_cast<unsigned int>(win->Flags));
+            if (windowLineLength > 0 && static_cast<size_t>(windowLineLength) < sizeof(windowLine))
+                windowSnapshot.append(windowLine, static_cast<size_t>(windowLineLength));
+        }
+    }
+    if (windowSnapshot != lastWindowSnapshot || uiTraceFrame % 120 == 0) {
+        const std::string traceLine = "VLS_UI_WINDOW_TRACE " + windowSnapshot + "\\n";
+        VLS::ProfileStorage::AppendDiagnosticText("ui_lifecycle_trace.log", traceLine);
+        logger->Info("%s", traceLine.c_str());
+        lastWindowSnapshot = windowSnapshot;
+    }
+
     // Only touches inside these rectangles reach ImGui; everything else (joystick, camera, gaps between
     // windows) stays with the game. Child windows are clipped by their parent, so only top-level windows count.
     // Collected after EndFrame: until then ImGui's invisible fallback "Debug" window (400x400 at 60,60) is still
@@ -771,6 +810,10 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
 }
 
 void ClientReset(void *) {
+    VLS::ProfileStorage::AppendDiagnosticText(
+        "ui_lifecycle_trace.log",
+        "VLS_UI_EVENT event=CLIENT_RESET renderer_context_preserved=1\\n");
+    logger->Info("VLS_UI_EVENT event=CLIENT_RESET renderer_context_preserved=1");
     g_TouchDown = false;
     g_TouchFinger = -1;
     g_LastTouchY = 0.0f;
@@ -1071,6 +1114,11 @@ void ImGui_ImplRenderWare_Shutdown() {
     if (!g_bInitialized)
         return;
 
+    VLS::ProfileStorage::AppendDiagnosticText(
+        "ui_lifecycle_trace.log",
+        "VLS_UI_EVENT event=BACKEND_SHUTDOWN begin=1\\n");
+    logger->Info("VLS_UI_EVENT event=BACKEND_SHUTDOWN begin=1");
+
     if (g_hClient)
         g_pSharedAPI->remove(g_pSharedAPI->state, g_hClient);
     g_hClient = 0;
@@ -1087,6 +1135,10 @@ void ImGui_ImplRenderWare_Shutdown() {
     }
 
     g_bInitialized = false;
+    VLS::ProfileStorage::AppendDiagnosticText(
+        "ui_lifecycle_trace.log",
+        "VLS_UI_EVENT event=BACKEND_SHUTDOWN complete=1\\n");
+    logger->Info("VLS_UI_EVENT event=BACKEND_SHUTDOWN complete=1");
     logger->Info("ImGui/RW: shutdown completed");
 }
 
