@@ -122,7 +122,7 @@ void TraceImGuiButtonState(const char *stage, const ImGuiIO &io) {
     if (sequence > 240) return;
     char line[320];
     const int length = std::snprintf(line, sizeof(line),
-        "VLS_IMGUI_PIPE_TRACE #%u stage=%s touchDown=%d finger=%d captured=%d/%d mouseDown=%d clicked=%d released=%d queued=%d trickle=%d pos=%.1f,%.1f\\n",
+        "VLS_IMGUI_PIPE_TRACE #%u stage=%s touchDown=%d finger=%d captured=%d/%d mouseDown=%d clicked=%d released=%d queued=%d trickle=%d pos=%.1f,%.1f\n",
         sequence, stage, g_TouchDown ? 1 : 0, g_TouchFinger,
         g_PolledTouchCaptured[0] ? 1 : 0, g_PolledTouchCaptured[1] ? 1 : 0,
         io.MouseDown[0] ? 1 : 0, io.MouseClicked[0] ? 1 : 0, io.MouseReleased[0] ? 1 : 0,
@@ -141,7 +141,7 @@ void TraceImGuiQueueEvent(const char *stage, int type, int finger, float x, floa
     ImGuiContext *ctx = ImGui::GetCurrentContext();
     char line[256];
     const int length = std::snprintf(line, sizeof(line),
-        "VLS_IMGUI_QUEUE_TRACE #%u stage=%s type=%d finger=%d x=%.1f y=%.1f touchDown=%d touchFinger=%d queued=%d\\n",
+        "VLS_IMGUI_QUEUE_TRACE #%u stage=%s type=%d finger=%d x=%.1f y=%.1f touchDown=%d touchFinger=%d queued=%d\n",
         sequence, stage, type, finger, x, y, g_TouchDown ? 1 : 0, g_TouchFinger,
         ctx ? ctx->InputEventsQueue.Size : -1);
     if (length > 0 && static_cast<size_t>(length) < sizeof(line))
@@ -155,7 +155,7 @@ void TracePolledTouch(int finger, bool down, bool captured, float x, float y) {
     if (sequence > 120) return;
     char line[224];
     const int length = std::snprintf(line, sizeof(line),
-        "VLS_IMGUI_POLL_TRACE #%u finger=%d down=%d captured=%d localCaptured=%d touchDown=%d pos=%.1f,%.1f\\n",
+        "VLS_IMGUI_POLL_TRACE #%u finger=%d down=%d captured=%d localCaptured=%d touchDown=%d pos=%.1f,%.1f\n",
         sequence, finger, down ? 1 : 0, captured ? 1 : 0,
         g_PolledTouchCaptured[static_cast<size_t>(finger)] ? 1 : 0,
         g_TouchDown ? 1 : 0, x, y);
@@ -337,7 +337,7 @@ bool IsCapturedLookWidget(void *self) {
     if (captured && n <= 160) {
         char line[192];
         const int len = std::snprintf(line, sizeof(line),
-            "VLS_CAMERA_LOOK_CAPTURE finger=%d touchIndex=%d captured=1\\n", finger, finger);
+            "VLS_CAMERA_LOOK_CAPTURE finger=%d touchIndex=%d captured=1\n", finger, finger);
         if (len > 0 && static_cast<size_t>(len) < sizeof(line))
             VLS::ProfileStorage::AppendDiagnosticText("touch_runtime.log", std::string(line, static_cast<size_t>(len)));
         logger->Info("VLS_CAMERA_LOOK_CAPTURE finger=%d captured=1", finger);
@@ -763,7 +763,7 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
         }
     }
     if (windowSnapshot != lastWindowSnapshot || uiTraceFrame % 120 == 0) {
-        const std::string traceLine = "VLS_UI_WINDOW_TRACE " + windowSnapshot + "\\n";
+        const std::string traceLine = "VLS_UI_WINDOW_TRACE " + windowSnapshot + "\n";
         VLS::ProfileStorage::AppendDiagnosticText("ui_lifecycle_trace.log", traceLine);
         logger->Info("%s", traceLine.c_str());
         lastWindowSnapshot = windowSnapshot;
@@ -812,7 +812,7 @@ void ClientFrame(void *, const ImGuiShared::Touch *events, uint32_t count, int32
 void ClientReset(void *) {
     VLS::ProfileStorage::AppendDiagnosticText(
         "ui_lifecycle_trace.log",
-        "VLS_UI_EVENT event=CLIENT_RESET renderer_context_preserved=1\\n");
+        "VLS_UI_EVENT event=CLIENT_RESET renderer_context_preserved=1\n");
     logger->Info("VLS_UI_EVENT event=CLIENT_RESET renderer_context_preserved=1");
     g_TouchDown = false;
     g_TouchFinger = -1;
@@ -1116,7 +1116,7 @@ void ImGui_ImplRenderWare_Shutdown() {
 
     VLS::ProfileStorage::AppendDiagnosticText(
         "ui_lifecycle_trace.log",
-        "VLS_UI_EVENT event=BACKEND_SHUTDOWN begin=1\\n");
+        "VLS_UI_EVENT event=BACKEND_SHUTDOWN begin=1\n");
     logger->Info("VLS_UI_EVENT event=BACKEND_SHUTDOWN begin=1");
 
     if (g_hClient)
@@ -1137,7 +1137,7 @@ void ImGui_ImplRenderWare_Shutdown() {
     g_bInitialized = false;
     VLS::ProfileStorage::AppendDiagnosticText(
         "ui_lifecycle_trace.log",
-        "VLS_UI_EVENT event=BACKEND_SHUTDOWN complete=1\\n");
+        "VLS_UI_EVENT event=BACKEND_SHUTDOWN complete=1\n");
     logger->Info("VLS_UI_EVENT event=BACKEND_SHUTDOWN complete=1");
     logger->Info("ImGui/RW: shutdown completed");
 }
