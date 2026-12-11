@@ -1,6 +1,5 @@
-name: VLS Mali Diagnostic Build
-# Push to diagnostic branches builds automatically; manual dispatch is optional.
-# Safe touch-coordinate filter candidate: compile both ABIs; Android event dispatcher remains unhooked.
+name: VLS Optimized Build
+# Standard optimized build only: no diagnostic symbols, maps, object dumps, or log artifacts.
 
 on:
   push:
@@ -13,11 +12,11 @@ permissions:
   contents: read
 
 jobs:
-  diagnostic-build:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout polled-touch candidate
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Setup Android NDK r27c
@@ -25,91 +24,32 @@ jobs:
         with:
           ndk-version: r27c
 
-      - name: Enable diagnostic symbols without changing optimization
+      - name: Build optimized binaries
         shell: bash
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("Android.mk")
-          s = p.read_text()
-          s = s.replace(
-              "LOCAL_CFLAGS += -O2 -DNDEBUG -std=c++17",
-              "LOCAL_CFLAGS += -O2 -DNDEBUG -std=c++17 -g -fno-omit-frame-pointer"
-          )
-          s = s.replace(
-              "LOCAL_CPPFLAGS += -Wall -Wextra -Wno-unused-parameter -fvisibility=hidden -fvisibility-inlines-hidden",
-              "LOCAL_CPPFLAGS += -Wall -Wextra -Wno-unused-parameter -fvisibility=hidden -fvisibility-inlines-hidden -g -fno-omit-frame-pointer"
-          )
-          s = s.replace(
-              "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL",
-              "LOCAL_LDFLAGS += -Wl,--exclude-libs,ALL -Wl,-Map,$(LOCAL_PATH)/vls-diagnostic-$(TARGET_ARCH_ABI).map -Wl,--cref"
-          )
-          if "-g -fno-omit-frame-pointer" not in s or "vls-diagnostic-$(TARGET_ARCH_ABI).map" not in s:
-              raise SystemExit("Diagnostic flags could not be applied to Android.mk")
-          p.write_text(s)
-          PY
-          echo "Diagnostic-only changes:"
-          grep -nE 'LOCAL_CFLAGS|LOCAL_CPPFLAGS|LOCAL_LDFLAGS' Android.mk
-
-      - name: Build optimized diagnostic binaries
-        shell: bash
-        run: |
-          set -o pipefail
-          ndk-build -B V=1 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk NDK_DEBUG=0 2>&1 | tee diagnostic-build.log
+          set -euo pipefail
+          ndk-build -B V=1 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk NDK_DEBUG=0
           for bin in libs/armeabi-v7a/libVehicleLEDSystem.so libs/arm64-v8a/libVehicleLEDSystem.so; do
+            test -s "$bin"
             if nm -D "$bin" | grep -q 'AND_TouchEvent'; then
               echo "ERROR: unexpected AND_TouchEvent reference in $bin"
               exit 1
             fi
           done
 
-      - name: Collect symbols, maps, and object files
+      - name: Package install binaries
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p diagnostic-output/binaries diagnostic-output/maps diagnostic-output/objects
-          cp libs/armeabi-v7a/libVehicleLEDSystem.so diagnostic-output/binaries/libVehicleLEDSystem-armeabi-v7a.so
-          cp libs/arm64-v8a/libVehicleLEDSystem.so diagnostic-output/binaries/libVehicleLEDSystem-arm64-v8a.so
-          cp diagnostic-build.log diagnostic-output/
-          for abi in armeabi-v7a arm64-v8a; do
-            map="vls-diagnostic-${abi}.map"
-            if [ -f "$map" ]; then
-              cp "$map" "diagnostic-output/maps/"
-            fi
-            if [ -d "obj/local/$abi/objs" ]; then
-              while IFS= read -r -d '' obj; do
-                rel="${obj#obj/local/$abi/}"
-                mkdir -p "diagnostic-output/objects/$abi/$(dirname "$rel")"
-                cp "$obj" "diagnostic-output/objects/$abi/$rel"
-              done < <(find "obj/local/$abi/objs" -type f -name '*.o' -print0)
-            fi
-          done
-          command -v readelf
-          command -v nm
-          for bin in diagnostic-output/binaries/*.so; do
-            name=$(basename "$bin")
-            readelf -h -S -s "$bin" > "diagnostic-output/$name.readelf.txt"
-            nm -anC "$bin" > "diagnostic-output/$name.nm.txt" || true
-          done
-          # Install package only: keep ABI directories, omit debug symbols/maps/objects.
           mkdir -p package/libs/armeabi-v7a package/libs/arm64-v8a
           cp libs/armeabi-v7a/libVehicleLEDSystem.so package/libs/armeabi-v7a/
           cp libs/arm64-v8a/libVehicleLEDSystem.so package/libs/arm64-v8a/
-      
-      - name: Upload compact install package
+
+      - name: Upload optimized install package
         uses: actions/upload-artifact@v4
         with:
-          name: VLS-MALI-NO-AND-TOUCH-TEST
+          name: VLS-OPTIMIZED-INSTALL
           path: package/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
-
-      - name: Upload diagnostic files separately
-        uses: actions/upload-artifact@v4
-        with:
-          name: VLS-MALI-DIAGNOSTIC-FILES
-          path: diagnostic-output/
-          if-no-files-found: error
-          compression-level: 6
           retention-days: 14

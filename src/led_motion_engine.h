@@ -1429,13 +1429,14 @@ inline float EvaluateMotionIntensity(
         return clamp01(arc * travelingFlash + sideGlow);
     }
     case LedMotionPattern::DragonOrbitFlutter: {
-        // Three vertical zones: side dragons travel end-to-end and reverse at
-        // each boundary; two center dragons orbit continuously in opposite directions.
-        // Trails are sampled from the same periodic path, including across cycle wrap.
+        // Side dragons traverse beyond the visible edges. The complete tail
+        // clears the edge before the direction changes and the dragon re-enters.
+        // Center dragons keep separate concentric counter-rotating orbits.
         constexpr float TAU = 6.28318530717958647692f;
         constexpr int TAIL_SAMPLES = 44;
-        constexpr float SIDE_TAIL_TIME = 0.44f;
+        constexpr float SIDE_TAIL_TIME = 0.14f;
         constexpr float CENTER_TAIL_TIME = 0.42f;
+        constexpr float SIDE_OVERSCAN = 1.15f;
         const float localColumns = static_cast<float>(
             std::max<uint16_t>(1u, columns / 3u));
         const float rowScale = static_cast<float>(
@@ -1447,14 +1448,10 @@ inline float EvaluateMotionIntensity(
         const auto fract01 = [](float value) {
             return value - std::floor(value);
         };
-        const auto triangle = [&](float value) {
-            const float p = fract01(value);
-            return p < 0.5f ? p * 2.0f : 2.0f - p * 2.0f;
-        };
 
-        // Side lanes complete a full down-and-back / up-and-back journey.
-        // The triangular path reverses smoothly at both ends instead of
-        // teleporting the head to its starting edge.
+        // Each direction occupies half a cycle. The head travels beyond the
+        // far edge by more than the tail length, so the entire dragon vanishes
+        // before it reappears at the opposite edge travelling the other way.
         if (x < (1.0f / 3.0f) || x >= (2.0f / 3.0f)) {
             const bool leftSide = x < (1.0f / 3.0f);
             const float localX = leftSide
@@ -1462,13 +1459,17 @@ inline float EvaluateMotionIntensity(
             const float sideSign = leftSide ? 1.0f : -1.0f;
             const float sidePhase = leftSide ? 0.0f : 0.85f;
             const auto sideHeadY = [&](float progress) {
-                const float travel = triangle(progress);
-                return leftSide ? travel : 1.0f - travel;
+                const float p = fract01(progress * 2.0f);
+                const float travel = p < 0.5f
+                    ? p * 2.0f : 2.0f - p * 2.0f;
+                const float yDown = -SIDE_OVERSCAN +
+                    travel * (1.0f + 2.0f * SIDE_OVERSCAN);
+                return leftSide ? yDown : 1.0f - yDown;
             };
             const auto sideHeadX = [&](float progress) {
-                const float travel = triangle(progress);
+                const float travelY = sideHeadY(progress);
                 return 0.5f + sideSign * 0.19f *
-                    std::sin(travel * TAU * 2.15f +
+                    std::sin(travelY * TAU * 2.15f +
                              longClock * 0.10f + sidePhase);
             };
 
@@ -1485,8 +1486,6 @@ inline float EvaluateMotionIntensity(
                 const float age = SIDE_TAIL_TIME *
                     static_cast<float>(sample) /
                     static_cast<float>(TAIL_SAMPLES);
-                // Wrap history through the cycle boundary: the triangular
-                // path meets itself at the top/bottom, so no visible break occurs.
                 const float pastProgress = fract01(phase - age);
                 const float bodyX = sideHeadX(pastProgress);
                 const float bodyY = sideHeadY(pastProgress);
@@ -1502,14 +1501,11 @@ inline float EvaluateMotionIntensity(
             return result;
         }
 
-        // Center lane: both dragons stay on a complete circular orbit.
-        // Increasing angle is clockwise in screen coordinates (Y points down);
-        // decreasing angle is counter-clockwise. A wrapped history sample keeps
-        // each long tail continuous through every completed revolution.
+        // Center dragons retain the approved visual style, but use different
+        // orbit radii so their paths are genuinely distinct, not superimposed.
         const float localX = (x - (1.0f / 3.0f)) * 3.0f;
         const float dxPixelScale = localColumns;
         const float dyPixelScale = rowScale;
-        const float orbitRadius = 0.405f;
         const float portalX = 0.5f;
         const float portalY = 0.5f;
         float result = 0.0f;
@@ -1519,12 +1515,13 @@ inline float EvaluateMotionIntensity(
             const float startAngle = dragon == 0
                 ? -1.57079632679f : 1.57079632679f;
             const float dragonPhase = dragon == 0 ? 0.0f : 0.72f;
+            const float orbitRadius = dragon == 0 ? 0.295f : 0.425f;
 
             const auto orbitPoint = [&](float progress,
                                         float& outX, float& outY) {
                 const float q = fract01(progress);
                 const float angle = startAngle + sign * TAU * q;
-                const float radialFlutter = 0.025f *
+                const float radialFlutter = 0.018f *
                     std::sin(q * TAU * 2.25f +
                              longClock * 0.10f + dragonPhase);
                 const float radius = orbitRadius + radialFlutter;
