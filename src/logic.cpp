@@ -3335,7 +3335,7 @@ void Init() {
 // Shutdown() deliberately saves profiles and releases RW resources; it does
 // not re-register gameplay callbacks. Recreate only the ImGui client here so
 // the editor/launcher return without duplicating vehicle/effect callbacks.
-bool OnRenderWareInit() {
+void OnRenderWareInit() {
     VLS::ProfileStorage::AppendDiagnosticText(
         "ui_lifecycle_trace.log",
         "VLS_UI_EVENT event=LOGIC_RW_REINIT begin=1\n");
@@ -3344,7 +3344,7 @@ bool OnRenderWareInit() {
         VLS::ProfileStorage::AppendDiagnosticText(
             "ui_lifecycle_trace.log",
             "VLS_UI_EVENT event=LOGIC_RW_REINIT result=already_initialized\n");
-        return true;
+        return;
     }
 
     if (!ImGui_ImplRenderWare_Init(RenderEditor)) {
@@ -3352,7 +3352,7 @@ bool OnRenderWareInit() {
         VLS::ProfileStorage::AppendDiagnosticText(
             "ui_lifecycle_trace.log",
             "VLS_UI_EVENT event=LOGIC_RW_REINIT result=failed\n");
-        return false;
+        return;
     }
 
     g_imguiInitialized = true;
@@ -3360,7 +3360,6 @@ bool OnRenderWareInit() {
     VLS::ProfileStorage::AppendDiagnosticText(
         "ui_lifecycle_trace.log",
         "VLS_UI_EVENT event=LOGIC_RW_REINIT result=success\n");
-    return true;
 }
 
 

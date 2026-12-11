@@ -9,7 +9,7 @@ namespace Logic {
 
 void Init();
 void Shutdown();
-bool OnRenderWareInit();
+void OnRenderWareInit();
 
 const VLS::VehicleProfile* GetCurrentProfile();
 
