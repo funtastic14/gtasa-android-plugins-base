@@ -199,6 +199,7 @@ static bool UsesPanelLocalGeometry(LedMotionPattern pattern) {
 
 bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     switch (pattern) {
+    case LedMotionPattern::DragonOrbitFlutter:
     case LedMotionPattern::TetrisDrop:
     case LedMotionPattern::EqualizerBars:
     case LedMotionPattern::LadderSweepPulse:
