@@ -1468,7 +1468,7 @@ inline float EvaluateMotionIntensity(
                     (reverseDirection ? 1.15f : 0.0f);
                 const float dragonClock =
                     elapsedCycles * patternRate * SIDE_SPEED +
-                    panelPhaseOffset + (reverseDirection ? 0.5f : 0.0f);
+                    panelPhaseOffset + (reverseDirection ? 0.12f : 0.0f);
                 const float dragonCycle = std::floor(dragonClock);
                 const float progress = fract01(dragonClock);
 
