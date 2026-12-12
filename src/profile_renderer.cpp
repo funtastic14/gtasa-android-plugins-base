@@ -208,7 +208,9 @@ static CVector TransformPlacementLocalPoint(const CVector& point, const LedTrans
     const float rx=(t.rotationX + t.facingPitch)*k;
     const float ry=(t.rotationY + t.facingYaw)*k;
     const float rz=t.rotationZ*k;
-    float x=point.x-t.x, y=point.y-t.y, z=point.z-t.z;
+    float x=(point.x-t.x) * (t.mirrorHorizontal ? -1.0f : 1.0f);
+    float y=point.y-t.y;
+    float z=(point.z-t.z) * (t.mirrorVertical ? -1.0f : 1.0f);
 
     // Cylindrical/parabolic bend across the LED width. Zero curvature
     // preserves the original flat placement exactly.
