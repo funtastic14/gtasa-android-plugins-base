@@ -448,11 +448,12 @@ static bool DrawMotionPatternSelector(
         1,1,1,4,4,5,5,5,3,2,1,7,7,7,7,7,7,7,7,7,7,7,7,7,5,5,5,5,5,
         5,5,5,2,2,2,2,2,2,2,4,4,3,2,2,2,2,2,2,2,2,2,9,3,3,6,6,6,6,
         6,6,6,4,4,4,4,2,2,2,2,4,6
+        ,9,9,9,9,9,9
     };
     static std::vector<const char*> variantNames;
     static std::vector<VLS::LedMotionPattern> variantPatterns;
-    if (variantNames.capacity() < 130) variantNames.reserve(130);
-    if (variantPatterns.capacity() < 130) variantPatterns.reserve(130);
+    if (variantNames.capacity() < 140) variantNames.reserve(140);
+    if (variantPatterns.capacity() < 140) variantPatterns.reserve(140);
 
     const int rawPattern = static_cast<int>(selectedPattern);
     int family = rawPattern >= 0 && rawPattern < patternCount &&
@@ -1635,7 +1636,9 @@ static void RenderEditor() {
             "Chevron Teleport Burst", "Chevron Spiral Vortex",
             "Dot Spiral", "Twin Dot Vortex", "Double-Core Dot Vortex",
             "Twin-Stream Serpentine", "Quad-Stream Serpentine",
-            "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Black Hole", "Dragon Orbit Flutter"
+            "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Black Hole", "Dragon Orbit Flutter",
+            "Pinball Ricochet", "Kinetic Fan", "Kaleidoscope Shift",
+            "Shatter Rebuild", "Zipper Motion", "Flocking Motion"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
