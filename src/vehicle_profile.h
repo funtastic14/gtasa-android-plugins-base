@@ -228,7 +228,10 @@ enum class LedMotionPattern : uint8_t {
     // Distinct gravitational absorption effect, not a spiral or vortex.
     BlackHole,
     // Three-column dragon motion with opposing vertical lanes and a central orbit.
-    DragonOrbitFlutter
+    DragonOrbitFlutter,
+    // Append-only IDs for the six newly selected procedural patterns.
+    PinballRicochet, KineticFan, KaleidoscopeShift,
+    ShatterRebuild, ZipperMotion, FlockingMotion
 };
 
 
