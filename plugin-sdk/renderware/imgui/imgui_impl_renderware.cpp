@@ -568,6 +568,9 @@ void PollGameTouch(ImGuiIO &io, int width, int height) {
             } else if (g_TouchDown && g_TouchFinger == finger) {
                 const float touchX = position[static_cast<size_t>(finger)].x;
                 const float touchY = position[static_cast<size_t>(finger)].y;
+                // Queue the current pointer position before its wheel delta so
+                // ImGui evaluates the scroll against this frame's touch location.
+                QueueTouchEvent(io, 3, finger, touchX, touchY);
                 if (g_TouchSwipeScrollEligible) {
                     const float totalX = touchX - g_TouchSwipeStartX;
                     const float totalY = touchY - g_TouchSwipeStartY;
@@ -585,7 +588,6 @@ void PollGameTouch(ImGuiIO &io, int width, int height) {
                     }
                 }
                 g_TouchSwipeLastY = touchY;
-                QueueTouchEvent(io, 3, finger, touchX, touchY);
             }
         } else if (!down[static_cast<size_t>(finger)] &&
                    g_PolledTouchCaptured[static_cast<size_t>(finger)]) {
