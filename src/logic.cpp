@@ -1298,6 +1298,11 @@ static void RenderEditor() {
     changed |= DrawSpacedFloatControl("Rotation Y", &placement.transform.rotationY, -180.0f, 180.0f, 0.5f);
     changed |= DrawSpacedFloatControl("Rotation Z", &placement.transform.rotationZ, -180.0f, 180.0f, 0.5f);
     ImGui::Separator();
+    ImGui::Text("Mirror / Flip");
+    changed |= ImGui::Checkbox("Mirror Horizontal", &placement.transform.mirrorHorizontal);
+    changed |= ImGui::Checkbox("Mirror Vertical", &placement.transform.mirrorVertical);
+    ImGui::TextWrapped("Flip the LED placement across its local horizontal or vertical axis. This is independent of Rotation X / Y / Z.");
+    ImGui::Separator();
     ImGui::Text("Curvature / Bend");
     changed |= DrawSpacedFloatControl("Curve Depth", &placement.transform.curvature, -1.5f, 1.5f, 0.01f);
     ImGui::Text("Facing Direction / POV");
@@ -1797,8 +1802,14 @@ static void RenderEditor() {
                 changed |= ImGui::Checkbox("Override Main Motion Pattern",
                     &panel.useCustomMotionPattern);
                 if (!panel.useCustomMotionPattern) {
-                    ImGui::TextWrapped("This panel inherits the main Motion Pattern. Global spiral, circular, center-in/out and burst geometry remains continuous across the full panel stack.");
+                    ImGui::TextWrapped("This panel inherits the main Motion Pattern. Enable Override to edit its pattern, direction, density, phase and mirror orientation.");
                 }
+            }
+            if (independentMode || (coordinatedMode && panel.useCustomMotionPattern)) {
+                ImGui::Separator();
+                ImGui::Text("Panel Override - Mirror");
+                changed |= ImGui::Checkbox("Mirror Horizontal##panel", &panel.mirrorHorizontal);
+                changed |= ImGui::Checkbox("Mirror Vertical##panel", &panel.mirrorVertical);
             }
             if (independentMode || (coordinatedMode && panel.useCustomMotionPattern)) {
                 changed |= DrawMotionPatternSelector(
@@ -2755,6 +2766,8 @@ static void RenderEditor() {
             placement.transform.curvature = 0.0f;
             placement.transform.facingYaw = 0.0f;
             placement.transform.facingPitch = 0.0f;
+            placement.transform.mirrorHorizontal = false;
+            placement.transform.mirrorVertical = false;
             placement.transform.stretchX = 1.0f;
             placement.transform.stretchY = 1.0f;
             g_profileManager.MarkDirty(modelId);
