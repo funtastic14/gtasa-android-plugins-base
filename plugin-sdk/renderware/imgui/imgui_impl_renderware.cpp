@@ -840,6 +840,11 @@ void ClientReset(void *) {
     g_TouchFinger = -1;
     g_LastTouchY = 0.0f;
     g_LastTouchX = 0.0f;
+    g_TouchSwipeScrollEligible = false;
+    g_TouchSwipeScrolling = false;
+    g_TouchSwipeStartX = 0.0f;
+    g_TouchSwipeStartY = 0.0f;
+    g_TouchSwipeLastY = 0.0f;
     g_PolledTouchCaptured.fill(false);
     g_NVLastAction = {VLS_NV_MULTITOUCH_UP, VLS_NV_MULTITOUCH_UP};
     g_NVLastX.fill(0.0f);
