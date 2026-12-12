@@ -240,6 +240,12 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::TwinDotVortex:
     case LedMotionPattern::DoubleCoreDotVortex:
     case LedMotionPattern::BlackHole:
+    case LedMotionPattern::PinballRicochet:
+    case LedMotionPattern::KineticFan:
+    case LedMotionPattern::KaleidoscopeShift:
+    case LedMotionPattern::ShatterRebuild:
+    case LedMotionPattern::ZipperMotion:
+    case LedMotionPattern::FlockingMotion:
         return true;
     default:
         return false;
