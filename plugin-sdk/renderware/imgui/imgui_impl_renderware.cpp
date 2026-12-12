@@ -580,11 +580,11 @@ void PollGameTouch(ImGuiIO &io, int width, int height) {
                         g_TouchSwipeScrolling = true;
                         // Replay the threshold-crossing distance so the first
                         // visible movement is not lost.
-                        io.AddMouseWheelEvent(0.0f, totalY / 110.0f);
+                        io.AddMouseWheelEvent(0.0f, totalY / 75.0f);
                     } else if (g_TouchSwipeScrolling) {
                         const float deltaY = touchY - g_TouchSwipeLastY;
                         if (std::isfinite(deltaY) && std::fabs(deltaY) > 0.01f)
-                            io.AddMouseWheelEvent(0.0f, deltaY / 110.0f);
+                            io.AddMouseWheelEvent(0.0f, deltaY / 75.0f);
                     }
                 }
                 g_TouchSwipeLastY = touchY;
