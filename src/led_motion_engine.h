@@ -1452,47 +1452,69 @@ inline float EvaluateMotionIntensity(
             const bool leftSide = x < (1.0f / 3.0f);
             const float localX = leftSide
                 ? x * 3.0f : (x - (2.0f / 3.0f)) * 3.0f;
-            const float sideSign = leftSide ? 1.0f : -1.0f;
-            const float sidePhase = leftSide ? 0.0f : 0.85f;
-            const auto sideHeadY = [&](float progress) {
-                const float travel = std::max(0.0f, std::min(1.0f, progress));
-                const float yDown = -SIDE_OVERSCAN +
-                    travel * (1.0f + 2.0f * SIDE_OVERSCAN);
-                return leftSide ? yDown : 1.0f - yDown;
-            };
-            const auto sideHeadX = [&](float progress) {
-                const float travelY = sideHeadY(progress);
-                return 0.5f + sideSign * 0.19f *
-                    std::sin(travelY * TAU * 2.15f +
-                             longClock * 0.10f + sidePhase);
-            };
-
+            constexpr float SIDE_SPEED = 0.72f;
             float result = 0.0f;
-            const float headX = sideHeadX(phase);
-            const float headY = sideHeadY(phase);
-            const float headDx = (localX - headX) * localColumns;
-            const float headDy = (y - headY) * rowScale;
-            const float headDistance = std::sqrt(
-                headDx * headDx + headDy * headDy);
-            result = clamp01(1.0f - headDistance / headWidth);
 
-            for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
-                const float age = SIDE_TAIL_TIME *
-                    static_cast<float>(sample) /
-                    static_cast<float>(TAIL_SAMPLES);
-                // No fract here: never wrap the previous pass onto the new entry edge.
-                if (phase < age)
-                    continue;
-                const float pastProgress = phase - age;
-                const float bodyX = sideHeadX(pastProgress);
-                const float bodyY = sideHeadY(pastProgress);
-                const float dx = (localX - bodyX) * localColumns;
-                const float dy = (y - bodyY) * rowScale;
-                const float distance = std::sqrt(dx * dx + dy * dy);
-                const float fade = std::pow(
-                    clamp01(1.0f - age / SIDE_TAIL_TIME), tailFadePower);
+            // Two independent dragons occupy each side column. The second
+            // dragon travels in the opposite vertical direction and is
+            // phase-staggered so both heads remain visually separated.
+            // Use elapsedCycles (not wrapped phase) to keep the slower travel
+            // continuous across animation-frame boundaries.
+            for (int dragon = 0; dragon < 2; ++dragon) {
+                const bool reverseDirection = dragon == 1;
+                const float direction = leftSide ? 1.0f : -1.0f;
+                const float sideSign = reverseDirection ? -direction : direction;
+                const float sidePhase = (leftSide ? 0.0f : 0.85f) +
+                    (reverseDirection ? 1.15f : 0.0f);
+                const float dragonClock =
+                    elapsedCycles * patternRate * SIDE_SPEED +
+                    panelPhaseOffset + (reverseDirection ? 0.5f : 0.0f);
+                const float dragonCycle = std::floor(dragonClock);
+                const float progress = fract01(dragonClock);
+
+                const auto sideHeadY = [&](float travelProgress) {
+                    const float travel = std::max(
+                        0.0f, std::min(1.0f, travelProgress));
+                    const float yDown = -SIDE_OVERSCAN +
+                        travel * (1.0f + 2.0f * SIDE_OVERSCAN);
+                    const float primaryY = leftSide ? yDown : 1.0f - yDown;
+                    return reverseDirection ? 1.0f - primaryY : primaryY;
+                };
+                const auto sideHeadX = [&](float travelProgress) {
+                    const float travelY = sideHeadY(travelProgress);
+                    return 0.5f + sideSign * 0.19f *
+                        std::sin(travelY * TAU * 2.15f +
+                                 longClock * 0.10f + sidePhase);
+                };
+
+                const float headX = sideHeadX(progress);
+                const float headY = sideHeadY(progress);
+                const float headDx = (localX - headX) * localColumns;
+                const float headDy = (y - headY) * rowScale;
+                const float headDistance = std::sqrt(
+                    headDx * headDx + headDy * headDy);
                 result = std::max(result,
-                    clamp01(1.0f - distance / bodyWidth) * fade);
+                    clamp01(1.0f - headDistance / headWidth));
+
+                for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
+                    const float age = SIDE_TAIL_TIME *
+                        static_cast<float>(sample) /
+                        static_cast<float>(TAIL_SAMPLES);
+                    const float pastClock = dragonClock - age;
+                    // Do not wrap the previous trail onto a new entry edge.
+                    if (std::floor(pastClock) != dragonCycle)
+                        continue;
+                    const float pastProgress = fract01(pastClock);
+                    const float bodyX = sideHeadX(pastProgress);
+                    const float bodyY = sideHeadY(pastProgress);
+                    const float dx = (localX - bodyX) * localColumns;
+                    const float dy = (y - bodyY) * rowScale;
+                    const float distance = std::sqrt(dx * dx + dy * dy);
+                    const float fade = std::pow(
+                        clamp01(1.0f - age / SIDE_TAIL_TIME), tailFadePower);
+                    result = std::max(result,
+                        clamp01(1.0f - distance / bodyWidth) * fade);
+                }
             }
             return result;
         }
