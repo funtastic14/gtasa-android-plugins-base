@@ -1428,6 +1428,70 @@ inline float EvaluateMotionIntensity(
         const float arc = std::max(mainArc, branches * 0.84f);
         return clamp01(arc * travelingFlash + sideGlow);
     }
+
+    case LedMotionPattern::PinballRicochet: {
+        const auto hash=[](float v){const float q=std::sin(v*127.1f+311.7f)*43758.5453f;return q-std::floor(q);};
+        const auto tri=[](float v){const float f=v-std::floor(v);return f<0.5f?f*2.0f:2.0f-f*2.0f;};
+        float out=0.0f; const float sx=static_cast<float>(std::max<uint16_t>(columns,1u)),sy=static_cast<float>(std::max<uint16_t>(rows,1u));
+        for(int i=0;i<4;++i){const float id=static_cast<float>(i),speed=0.62f+hash(id+2.0f)*0.42f,t=longClock*speed+id*0.237f;
+            const float vx=(0.24f+hash(id+7.0f)*0.22f)*(i%2?-1.0f:1.0f),vy=(0.19f+hash(id+13.0f)*0.25f)*(i<2?1.0f:-1.0f);
+            const float px=0.07f+0.86f*tri(t*vx+0.19f),py=0.08f+0.84f*tri(t*vy+0.31f);
+            const float dx=(x-px)*sx,dy=(y-py)*sy;float trail=0.0f;
+            for(int k=1;k<=5;++k){const float age=static_cast<float>(k)*0.035f,tx=0.07f+0.86f*tri((t-age)*vx+0.19f),ty=0.08f+0.84f*tri((t-age)*vy+0.31f);
+                const float ddx=(x-tx)*sx,ddy=(y-ty)*sy;trail=std::max(trail,clamp01(1.0f-std::sqrt(ddx*ddx+ddy*ddy)/1.1f)*(1.0f-age/0.22f));}
+            out=std::max(out,std::max(clamp01(1.0f-std::sqrt(dx*dx+dy*dy)/1.35f),trail*0.72f));}
+        return out;
+    }
+    case LedMotionPattern::KineticFan: {
+        const float px=(x-0.5f)*aspectScaleX,py=(y-0.5f)*aspectScaleY,angle=std::atan2(py,px),r=std::sqrt(px*px+py*py);
+        const float open=0.42f+0.34f*(0.5f+0.5f*std::sin(wavePhase)),rotation=wavePhase*0.34f;float best=0.0f;
+        for(int blade=0;blade<7;++blade){const float a=rotation+(static_cast<float>(blade)-3.0f)*open/3.0f;
+            const float delta=std::fabs(std::atan2(std::sin(angle-a),std::cos(angle-a)));
+            const float line=clamp01(1.0f-delta*std::max(r,0.06f)*22.0f);
+            const float reach=clamp01(1.0f-std::fabs(r-(0.12f+0.34f*(0.5f+0.5f*std::sin(wavePhase+blade*0.21f))))*12.0f);
+            best=std::max(best,line*(0.42f+0.58f*reach));}
+        return std::max(clamp01(1.0f-r/0.10f),best*clamp01(1.0f-r/0.72f));
+    }
+    case LedMotionPattern::KaleidoscopeShift: {
+        const float px=(x-0.5f)*aspectScaleX,py=(y-0.5f)*aspectScaleY,r=std::sqrt(px*px+py*py);
+        float a=std::atan2(py,px)+wavePhase*0.16f;const float sector=PI2/6.0f;
+        a=std::fabs(std::fmod(a+sector*0.5f,sector)-sector*0.5f);
+        const float petal=0.5f+0.5f*std::cos(a*6.0f+wavePhase*0.55f);
+        const float boundary=clamp01(1.0f-std::fabs(r-(0.12f+0.48f*petal))*18.0f);
+        const float inner=clamp01(1.0f-std::fabs(r-(0.10f+0.07f*std::sin(wavePhase)))*20.0f);
+        const float spokes=clamp01(1.0f-a*24.0f)*clamp01(1.0f-r/0.72f);
+        return std::max(boundary,std::max(inner*0.8f,spokes*0.52f));
+    }
+    case LedMotionPattern::ShatterRebuild: {
+        const float cycle=phase,scatter=cycle<0.48f?cycle/0.48f:(cycle<0.68f?1.0f:(1.0f-cycle)/0.32f),ease=scatter*scatter*(3.0f-2.0f*scatter);
+        const float gx=x*6.0f,gy=y*4.0f;const int ix=static_cast<int>(std::floor(gx)),iy=static_cast<int>(std::floor(gy));
+        const float id=static_cast<float>(iy*6+ix),cx=(static_cast<float>(ix)+0.5f)/6.0f,cy=(static_cast<float>(iy)+0.5f)/4.0f;
+        const float sx=std::sin(id*12.9898f)*0.5f,sy=std::cos(id*7.233f)*0.5f;
+        const float lx=x-(cx+sx*0.38f*ease),ly=y-(cy+sy*0.42f*ease),rot=(sx-sy)*0.42f*ease;
+        const float rx=lx*std::cos(rot)-ly*std::sin(rot),ry=lx*std::sin(rot)+ly*std::cos(rot);
+        const float hw=0.075f*(1.0f-0.12f*ease),hh=0.105f*(1.0f-0.12f*ease);
+        const float edge=std::min(std::fabs(std::fabs(rx)-hw),std::fabs(std::fabs(ry)-hh));
+        const float inside=(std::fabs(rx)<hw+0.018f&&std::fabs(ry)<hh+0.018f)?1.0f:0.0f;
+        const float fragment=inside*clamp01(1.0f-edge*70.0f),glint=clamp01(1.0f-std::fabs(ease-0.5f)*5.0f)*inside*0.18f;
+        return std::max(fragment,glint);
+    }
+    case LedMotionPattern::ZipperMotion: {
+        const float seam=0.08f+0.84f*phase,distance=std::fabs(x-seam),toothPhase=fract(y*12.0f+phase*1.8f);
+        const float rail=clamp01(1.0f-distance*34.0f),tooth=clamp01(1.0f-std::fabs(toothPhase-0.5f)*8.0f);
+        const float teeth=clamp01(1.0f-distance*22.0f)*tooth;
+        const float left=clamp01(1.0f-std::fabs(x-(seam-0.035f))*16.0f),right=clamp01(1.0f-std::fabs(x-(seam+0.035f))*16.0f);
+        return std::max(rail,std::max(teeth*0.9f,std::max(left,right)*0.22f*(0.5f+0.5f*std::sin(wavePhase))));
+    }
+    case LedMotionPattern::FlockingMotion: {
+        const auto hash=[](float v){const float q=std::sin(v*91.7f+17.3f)*15731.743f;return q-std::floor(q);};
+        const float sx=static_cast<float>(std::max<uint16_t>(columns,1u)),sy=static_cast<float>(std::max<uint16_t>(rows,1u));float result=0.0f;
+        for(int i=0;i<9;++i){const float id=static_cast<float>(i),seed=hash(id+1.0f),t=longClock*0.19f+id*0.071f;
+            const float cx=0.5f+0.34f*std::sin(t*(0.72f+seed*0.28f)+seed*PI2),cy=0.5f+0.34f*std::sin(t*0.83f+id*1.71f);
+            const float dx=(x-cx)*sx,dy=(y-cy)*sy,d=std::sqrt(dx*dx+dy*dy);
+            result=std::max(result,std::max(clamp01(1.0f-d/1.28f),clamp01(1.0f-std::fabs(d-1.7f)/0.75f)*0.26f));}
+        return result;
+    }
+
     case LedMotionPattern::DragonOrbitFlutter: {
         // Side dragons make one uninterrupted vertical pass. The head and
         // complete tail leave the canvas before the next-cycle re-entry.
