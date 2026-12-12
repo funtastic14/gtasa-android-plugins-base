@@ -613,6 +613,8 @@ static bool ReadTransform(
         ReadOptionalFloat(value, "curvature", transform.curvature) &&
         ReadOptionalFloat(value, "facingYaw", transform.facingYaw) &&
         ReadOptionalFloat(value, "facingPitch", transform.facingPitch) &&
+        ReadBool(value, "mirrorHorizontal", transform.mirrorHorizontal) &&
+        ReadBool(value, "mirrorVertical", transform.mirrorVertical) &&
         ReadFloat(value, "width", transform.width) &&
         ReadFloat(value, "height", transform.height) &&
         ReadFloat(value, "stretchX", transform.stretchX) &&
@@ -872,6 +874,8 @@ static bool ReadEffect(
                 !ReadOptionalFloat(item, "densityX", panel.densityX) ||
                 !ReadOptionalFloat(item, "densityY", panel.densityY) ||
                 !ReadOptionalFloat(item, "phaseOffset", panel.phaseOffset) ||
+                !ReadBool(item, "mirrorHorizontal", panel.mirrorHorizontal) ||
+                !ReadBool(item, "mirrorVertical", panel.mirrorVertical) ||
                 !std::isfinite(panel.densityX) || panel.densityX < 0.25f || panel.densityX > 4.0f ||
                 !std::isfinite(panel.densityY) || panel.densityY < 0.25f || panel.densityY > 4.0f ||
                 !std::isfinite(panel.phaseOffset) || panel.phaseOffset < -1.0f || panel.phaseOffset > 1.0f)
@@ -891,7 +895,8 @@ static bool ReadEffect(
                 panel.direction == LedColorDirection::LeftToRight &&
                 panel.densityMode == MotionDensityMode::Adaptive &&
                 panel.densityX == 1.0f && panel.densityY == 1.0f &&
-                panel.phaseOffset == 0.0f;
+                panel.phaseOffset == 0.0f &&
+                !panel.mirrorHorizontal && !panel.mirrorVertical;
         }
         // Profiles saved by the first panel-stack revision serialized seven
         // identical default panels. Migrate that untouched default only;
@@ -1599,6 +1604,12 @@ static bool AppendTransform(
     output += ",\"facingPitch\":";
     if (!AppendFloat(output, transform.facingPitch)) return false;
 
+    output += ",\"mirrorHorizontal\":";
+    output += transform.mirrorHorizontal ? "true" : "false";
+
+    output += ",\"mirrorVertical\":";
+    output += transform.mirrorVertical ? "true" : "false";
+
     output += ",\"width\":";
     if (!AppendFloat(output, transform.width)) return false;
 
@@ -1840,6 +1851,10 @@ static bool AppendEffect(
         if (!AppendFloat(output, panel.densityY)) return false;
         output += ",\"phaseOffset\":";
         if (!AppendFloat(output, panel.phaseOffset)) return false;
+        output += ",\"mirrorHorizontal\":";
+        output += panel.mirrorHorizontal ? "true" : "false";
+        output += ",\"mirrorVertical\":";
+        output += panel.mirrorVertical ? "true" : "false";
         output += "}";
     }
     output += "]";
