@@ -261,6 +261,9 @@ struct StroboWavePanelConfig {
     float densityX = 1.0f;
     float densityY = 1.0f;
     float phaseOffset = 0.0f;
+    // Per-panel orientation overrides; applied in panel-local matrix space.
+    bool mirrorHorizontal = false;
+    bool mirrorVertical = false;
 };
 
 enum class MotionPlaybackMode : uint8_t {
@@ -346,6 +349,10 @@ struct LedTransform {
     // Koreksi arah hadap/POV setelah rotasi pemasangan.
     float facingYaw = 0.0f;
     float facingPitch = 0.0f;
+
+    // Mirror the local LED plane without changing its vehicle-space position.
+    bool mirrorHorizontal = false;
+    bool mirrorVertical = false;
 
     float width = 1.0f;
     float height = 1.0f;
