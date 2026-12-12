@@ -107,6 +107,13 @@ bool g_TouchDown = false;
 int g_TouchFinger = -1;
 float g_LastTouchY = 0.0f;
 float g_LastTouchX = 0.0f;
+// A vertical swipe that begins on blank, scrollable window content is routed
+// to ImGui's wheel channel. Existing widget touches remain ordinary clicks/drags.
+bool g_TouchSwipeScrollEligible = false;
+bool g_TouchSwipeScrolling = false;
+float g_TouchSwipeStartX = 0.0f;
+float g_TouchSwipeStartY = 0.0f;
+float g_TouchSwipeLastY = 0.0f;
 std::array<bool, 2> g_PolledTouchCaptured{};
 std::atomic<uint32_t> g_ImGuiButtonTraceCount{0};
 std::atomic<uint32_t> g_ImGuiQueueTraceCount{0};
@@ -530,17 +537,62 @@ void PollGameTouch(ImGuiIO &io, int width, int height) {
         if (down[static_cast<size_t>(finger)] && captured) {
             if (!g_PolledTouchCaptured[static_cast<size_t>(finger)]) {
                 g_PolledTouchCaptured[static_cast<size_t>(finger)] = true;
-                if (!g_TouchDown)
-                    QueueTouchEvent(io, 2, finger, position[static_cast<size_t>(finger)].x,
-                                    position[static_cast<size_t>(finger)].y);
+                if (!g_TouchDown) {
+                    const float touchX = position[static_cast<size_t>(finger)].x;
+                    const float touchY = position[static_cast<size_t>(finger)].y;
+                    g_TouchSwipeEligible = false;
+                    g_TouchSwipeScrolling = false;
+                    g_TouchSwipeStartX = touchX;
+                    g_TouchSwipeStartY = touchY;
+                    g_TouchSwipeLastY = touchY;
+
+                    // Arm swipe scrolling only when the gesture starts on
+                    // unoccupied content of a window that actually overflows.
+                    // Buttons, sliders, inputs, title bars and scrollbars keep
+                    // their existing ImGui touch behavior.
+                    ImGuiContext *ctx = ImGui::GetCurrentContext();
+                    ImGuiWindow *window = ctx ? ctx->HoveredWindow : nullptr;
+                    if (window && window->Active && !window->Hidden &&
+                        !(window->Flags & (ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoScrollWithMouse)) &&
+                        window->ScrollMax.y > 1.0f && ctx->HoveredId == 0) {
+                        const ImVec2 point(touchX, touchY);
+                        const float scrollbarWidth = ImGui::GetStyle().ScrollbarSize;
+                        const ImRect content = window->InnerRect;
+                        if (content.Contains(point) &&
+                            touchX < content.Max.x - scrollbarWidth) {
+                            g_TouchSwipeScrollEligible = true;
+                        }
+                    }
+                    QueueTouchEvent(io, 2, finger, touchX, touchY);
+                }
             } else if (g_TouchDown && g_TouchFinger == finger) {
-                QueueTouchEvent(io, 3, finger, position[static_cast<size_t>(finger)].x,
-                                position[static_cast<size_t>(finger)].y);
+                const float touchX = position[static_cast<size_t>(finger)].x;
+                const float touchY = position[static_cast<size_t>(finger)].y;
+                if (g_TouchSwipeScrollEligible) {
+                    const float totalX = touchX - g_TouchSwipeStartX;
+                    const float totalY = touchY - g_TouchSwipeStartY;
+                    if (!g_TouchSwipeScrolling &&
+                        std::fabs(totalY) >= 8.0f &&
+                        std::fabs(totalY) > std::fabs(totalX) * 1.15f) {
+                        g_TouchSwipeScrolling = true;
+                        // Replay the threshold-crossing distance so the first
+                        // visible movement is not lost.
+                        io.AddMouseWheelEvent(0.0f, totalY / 110.0f);
+                    } else if (g_TouchSwipeScrolling) {
+                        const float deltaY = touchY - g_TouchSwipeLastY;
+                        if (std::isfinite(deltaY) && std::fabs(deltaY) > 0.01f)
+                            io.AddMouseWheelEvent(0.0f, deltaY / 110.0f);
+                    }
+                }
+                g_TouchSwipeLastY = touchY;
+                QueueTouchEvent(io, 3, finger, touchX, touchY);
             }
         } else if (!down[static_cast<size_t>(finger)] &&
                    g_PolledTouchCaptured[static_cast<size_t>(finger)]) {
             if (g_TouchDown && g_TouchFinger == finger)
                 QueueTouchEvent(io, 1, finger, g_LastTouchX, g_LastTouchY);
+            g_TouchSwipeScrollEligible = false;
+            g_TouchSwipeScrolling = false;
             g_PolledTouchCaptured[static_cast<size_t>(finger)] = false;
         }
     }
