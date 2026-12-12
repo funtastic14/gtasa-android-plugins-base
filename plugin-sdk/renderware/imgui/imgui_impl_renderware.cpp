@@ -540,7 +540,7 @@ void PollGameTouch(ImGuiIO &io, int width, int height) {
                 if (!g_TouchDown) {
                     const float touchX = position[static_cast<size_t>(finger)].x;
                     const float touchY = position[static_cast<size_t>(finger)].y;
-                    g_TouchSwipeEligible = false;
+                    g_TouchSwipeScrollEligible = false;
                     g_TouchSwipeScrolling = false;
                     g_TouchSwipeStartX = touchX;
                     g_TouchSwipeStartY = touchY;
