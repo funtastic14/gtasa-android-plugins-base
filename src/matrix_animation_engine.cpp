@@ -348,6 +348,11 @@ float EvaluatePanelMotion(
             static_cast<float>(std::max<uint16_t>(1u, effect.stroboPanelColumns));
         y = (static_cast<float>(localRow) + 0.5f) /
             static_cast<float>(std::max<uint16_t>(1u, effect.stroboPanelRows));
+        // Mirror first in panel-local coordinates, then apply the selected
+        // directional transform and density. This keeps mirror independent
+        // from motion direction and does not affect neighboring panels.
+        if (panel.mirrorHorizontal) x = 1.0f - x;
+        if (panel.mirrorVertical) y = 1.0f - y;
         ApplyPanelDirection(panel.direction, x, y);
 
         float densityX = 1.0f, densityY = 1.0f;
