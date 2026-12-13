@@ -138,7 +138,10 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::DoubleCoreDotVortex,
         LedMotionPattern::TwinStreamSerpentine, LedMotionPattern::QuadStreamSerpentine,
         LedMotionPattern::TwinStreamCurvedPull, LedMotionPattern::QuadStreamCurvedPull,
-        LedMotionPattern::BlackHole
+        LedMotionPattern::BlackHole, LedMotionPattern::PinballRicochet,
+        LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
+        LedMotionPattern::HolographicDimension, LedMotionPattern::MorphingGeometry,
+        LedMotionPattern::MeteorGalaxy
     };
     const uint32_t count = static_cast<uint32_t>(
         sizeof(sequentialOrder) / sizeof(sequentialOrder[0]));
@@ -218,7 +221,10 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::DoubleCoreDotVortex,
             LedMotionPattern::TwinStreamSerpentine, LedMotionPattern::QuadStreamSerpentine,
             LedMotionPattern::TwinStreamCurvedPull, LedMotionPattern::QuadStreamCurvedPull,
-        LedMotionPattern::BlackHole
+            LedMotionPattern::BlackHole, LedMotionPattern::PinballRicochet,
+            LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
+            LedMotionPattern::HolographicDimension, LedMotionPattern::MorphingGeometry,
+            LedMotionPattern::MeteorGalaxy
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         for (uint32_t offset = 0; offset < size; ++offset) {
@@ -267,7 +273,7 @@ inline MotionFrameState BuildMotionFrameState(
     // explicitly selected one fixed pattern.
     if (playback != MotionPlaybackMode::Manual && state.cycleIndex > 0u) {
         const uint32_t transitionMs = std::min<uint32_t>(
-            360u, std::max<uint32_t>(120u, state.intervalMs / 3u));
+            1400u, std::max<uint32_t>(500u, state.intervalMs / 3u));
         const uint32_t phaseMs = timeMs % state.intervalMs;
         if (phaseMs < transitionMs) {
             state.previousPattern = ResolveMotionPattern(
@@ -309,7 +315,19 @@ inline float EvaluateMotionIntensity(
         static_cast<uint32_t>(pattern) * 2654435761u + 2246822519u;
     const float patternNoise =
         static_cast<float>((patternHash >> 8u) & 0xFFFFu) / 65535.0f;
-    const float patternRate = 0.44f + 0.16f * patternNoise;
+    float patternRate = 0.44f + 0.16f * patternNoise;
+    // The six selected showcase patterns deliberately run on longer clocks.
+    // This gives each one enough time to complete its full multi-phase motion
+    // before the seamless loop returns to its opening composition.
+    switch (pattern) {
+    case LedMotionPattern::PinballRicochet: patternRate = 0.17f; break;
+    case LedMotionPattern::KineticFan: patternRate = 0.15f; break;
+    case LedMotionPattern::MechanicalIris: patternRate = 0.12f; break;
+    case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
+    case LedMotionPattern::MorphingGeometry: patternRate = 0.11f; break;
+    case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
+    default: break;
+    }
     const float longClock = elapsedCycles * patternRate;
     const auto motionFract = [](float value) {
         return value - std::floor(value);
@@ -1430,66 +1448,301 @@ inline float EvaluateMotionIntensity(
     }
 
     case LedMotionPattern::PinballRicochet: {
-        const auto hash=[](float v){const float q=std::sin(v*127.1f+311.7f)*43758.5453f;return q-std::floor(q);};
-        const auto tri=[](float v){const float f=v-std::floor(v);return f<0.5f?f*2.0f:2.0f-f*2.0f;};
-        float out=0.0f; const float sx=static_cast<float>(std::max<uint16_t>(columns,1u)),sy=static_cast<float>(std::max<uint16_t>(rows,1u));
-        for(int i=0;i<4;++i){const float id=static_cast<float>(i),speed=0.62f+hash(id+2.0f)*0.42f,t=longClock*speed+id*0.237f;
-            const float vx=(0.24f+hash(id+7.0f)*0.22f)*(i%2?-1.0f:1.0f),vy=(0.19f+hash(id+13.0f)*0.25f)*(i<2?1.0f:-1.0f);
-            const float px=0.07f+0.86f*tri(t*vx+0.19f),py=0.08f+0.84f*tri(t*vy+0.31f);
-            const float dx=(x-px)*sx,dy=(y-py)*sy;float trail=0.0f;
-            for(int k=1;k<=5;++k){const float age=static_cast<float>(k)*0.035f,tx=0.07f+0.86f*tri((t-age)*vx+0.19f),ty=0.08f+0.84f*tri((t-age)*vy+0.31f);
-                const float ddx=(x-tx)*sx,ddy=(y-ty)*sy;trail=std::max(trail,clamp01(1.0f-std::sqrt(ddx*ddx+ddy*ddy)/1.1f)*(1.0f-age/0.22f));}
-            out=std::max(out,std::max(clamp01(1.0f-std::sqrt(dx*dx+dy*dy)/1.35f),trail*0.72f));}
-        return out;
-    }
-    case LedMotionPattern::KineticFan: {
-        const float px=(x-0.5f)*aspectScaleX,py=(y-0.5f)*aspectScaleY,angle=std::atan2(py,px),r=std::sqrt(px*px+py*py);
-        const float open=0.42f+0.34f*(0.5f+0.5f*std::sin(wavePhase)),rotation=wavePhase*0.34f;float best=0.0f;
-        for(int blade=0;blade<7;++blade){const float a=rotation+(static_cast<float>(blade)-3.0f)*open/3.0f;
-            const float delta=std::fabs(std::atan2(std::sin(angle-a),std::cos(angle-a)));
-            const float line=clamp01(1.0f-delta*std::max(r,0.06f)*22.0f);
-            const float reach=clamp01(1.0f-std::fabs(r-(0.12f+0.34f*(0.5f+0.5f*std::sin(wavePhase+blade*0.21f))))*12.0f);
-            best=std::max(best,line*(0.42f+0.58f*reach));}
-        return std::max(clamp01(1.0f-r/0.10f),best*clamp01(1.0f-r/0.72f));
-    }
-    case LedMotionPattern::KaleidoscopeShift: {
-        const float px=(x-0.5f)*aspectScaleX,py=(y-0.5f)*aspectScaleY,r=std::sqrt(px*px+py*py);
-        float a=std::atan2(py,px)+wavePhase*0.16f;const float sector=PI2/6.0f;
-        a=std::fabs(std::fmod(a+sector*0.5f,sector)-sector*0.5f);
-        const float petal=0.5f+0.5f*std::cos(a*6.0f+wavePhase*0.55f);
-        const float boundary=clamp01(1.0f-std::fabs(r-(0.12f+0.48f*petal))*18.0f);
-        const float inner=clamp01(1.0f-std::fabs(r-(0.10f+0.07f*std::sin(wavePhase)))*20.0f);
-        const float spokes=clamp01(1.0f-a*24.0f)*clamp01(1.0f-r/0.72f);
-        return std::max(boundary,std::max(inner*0.8f,spokes*0.52f));
-    }
-    case LedMotionPattern::ShatterRebuild: {
-        const float cycle=phase,scatter=cycle<0.48f?cycle/0.48f:(cycle<0.68f?1.0f:(1.0f-cycle)/0.32f),ease=scatter*scatter*(3.0f-2.0f*scatter);
-        const float gx=x*6.0f,gy=y*4.0f;const int ix=static_cast<int>(std::floor(gx)),iy=static_cast<int>(std::floor(gy));
-        const float id=static_cast<float>(iy*6+ix),cx=(static_cast<float>(ix)+0.5f)/6.0f,cy=(static_cast<float>(iy)+0.5f)/4.0f;
-        const float sx=std::sin(id*12.9898f)*0.5f,sy=std::cos(id*7.233f)*0.5f;
-        const float lx=x-(cx+sx*0.38f*ease),ly=y-(cy+sy*0.42f*ease),rot=(sx-sy)*0.42f*ease;
-        const float rx=lx*std::cos(rot)-ly*std::sin(rot),ry=lx*std::sin(rot)+ly*std::cos(rot);
-        const float hw=0.075f*(1.0f-0.12f*ease),hh=0.105f*(1.0f-0.12f*ease);
-        const float edge=std::min(std::fabs(std::fabs(rx)-hw),std::fabs(std::fabs(ry)-hh));
-        const float inside=(std::fabs(rx)<hw+0.018f&&std::fabs(ry)<hh+0.018f)?1.0f:0.0f;
-        const float fragment=inside*clamp01(1.0f-edge*70.0f),glint=clamp01(1.0f-std::fabs(ease-0.5f)*5.0f)*inside*0.18f;
-        return std::max(fragment,glint);
-    }
-    case LedMotionPattern::ZipperMotion: {
-        const float seam=0.08f+0.84f*phase,distance=std::fabs(x-seam),toothPhase=fract(y*12.0f+phase*1.8f);
-        const float rail=clamp01(1.0f-distance*34.0f),tooth=clamp01(1.0f-std::fabs(toothPhase-0.5f)*8.0f);
-        const float teeth=clamp01(1.0f-distance*22.0f)*tooth;
-        const float left=clamp01(1.0f-std::fabs(x-(seam-0.035f))*16.0f),right=clamp01(1.0f-std::fabs(x-(seam+0.035f))*16.0f);
-        return std::max(rail,std::max(teeth*0.9f,std::max(left,right)*0.22f*(0.5f+0.5f*std::sin(wavePhase))));
-    }
-    case LedMotionPattern::FlockingMotion: {
-        const auto hash=[](float v){const float q=std::sin(v*91.7f+17.3f)*15731.743f;return q-std::floor(q);};
-        const float sx=static_cast<float>(std::max<uint16_t>(columns,1u)),sy=static_cast<float>(std::max<uint16_t>(rows,1u));float result=0.0f;
-        for(int i=0;i<9;++i){const float id=static_cast<float>(i),seed=hash(id+1.0f),t=longClock*0.19f+id*0.071f;
-            const float cx=0.5f+0.34f*std::sin(t*(0.72f+seed*0.28f)+seed*PI2),cy=0.5f+0.34f*std::sin(t*0.83f+id*1.71f);
-            const float dx=(x-cx)*sx,dy=(y-cy)*sy,d=std::sqrt(dx*dx+dy*dy);
-            result=std::max(result,std::max(clamp01(1.0f-d/1.28f),clamp01(1.0f-std::fabs(d-1.7f)/0.75f)*0.26f));}
+        // A busy pinball field: ten independent balls ricochet on smooth,
+        // deterministic paths. Short sampled tails make their movement legible
+        // without allocating particles or storing per-frame state.
+        const auto hash01 = [](float v) {
+            const float q = std::sin(v * 127.1f + 311.7f) * 43758.5453f;
+            return q - std::floor(q);
+        };
+        const auto triangle = [](float v) {
+            const float f = v - std::floor(v);
+            return f < 0.5f ? f * 2.0f : 2.0f - f * 2.0f;
+        };
+        const float sx = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float sy = static_cast<float>(std::max<uint16_t>(1u, rows));
+        float result = 0.0f;
+        for (int ball = 0; ball < 10; ++ball) {
+            const float id = static_cast<float>(ball);
+            const float seed = hash01(id + 1.0f);
+            const float speed = 0.52f + hash01(id + 13.0f) * 0.46f;
+            const float vx = (0.23f + hash01(id + 27.0f) * 0.24f) *
+                ((ball & 1) ? -1.0f : 1.0f);
+            const float vy = (0.19f + hash01(id + 41.0f) * 0.27f) *
+                ((ball & 2) ? -1.0f : 1.0f);
+            const float t = longClock * speed + seed * 3.7f;
+            const auto ballX = [&](float at) {
+                return 0.07f + 0.86f * triangle(
+                    at * vx + seed * 0.71f +
+                    0.045f * std::sin(at * 0.31f + id));
+            };
+            const auto ballY = [&](float at) {
+                return 0.08f + 0.84f * triangle(
+                    at * vy + seed * 1.37f +
+                    0.052f * std::sin(at * 0.27f + id * 1.9f));
+            };
+            const float px = ballX(t);
+            const float py = ballY(t);
+            const float dx = (x - px) * sx;
+            const float dy = (y - py) * sy;
+            const float head = clamp01(1.0f -
+                std::sqrt(dx * dx + dy * dy) / (0.78f + seed * 0.28f));
+            float trail = 0.0f;
+            for (int sample = 1; sample <= 4; ++sample) {
+                const float age = static_cast<float>(sample) * 0.042f;
+                const float tx = ballX(t - age);
+                const float ty = ballY(t - age);
+                const float ddx = (x - tx) * sx;
+                const float ddy = (y - ty) * sy;
+                const float fade = 1.0f - static_cast<float>(sample) * 0.19f;
+                trail = std::max(trail, clamp01(1.0f -
+                    std::sqrt(ddx * ddx + ddy * ddy) / 1.65f) * fade);
+            }
+            result = std::max(result, std::max(head, trail * 0.72f));
+        }
         return result;
+    }
+
+    case LedMotionPattern::KineticFan: {
+        // Two counter-rotating fan layers complete a real 360-degree turn.
+        // Blade reach, aperture and the secondary rotor breathe on slower,
+        // independent cycles so the visual keeps evolving during each turn.
+        const float px = (x - 0.5f) * aspectScaleX;
+        const float py = (y - 0.5f) * aspectScaleY;
+        const float angle = std::atan2(py, px);
+        const float radiusLocal = std::sqrt(px * px + py * py);
+        const float rotation = wavePhase;
+        const float reverseRotation = -wavePhase * 0.72f + 0.58f;
+        const float aperture = 0.62f +
+            0.22f * std::sin(wavePhase * 0.25f + 0.4f);
+        float primary = 0.0f;
+        float secondary = 0.0f;
+        for (int blade = 0; blade < 8; ++blade) {
+            const float bladeAngle = rotation +
+                static_cast<float>(blade) * (PI2 / 8.0f);
+            const float delta = std::fabs(std::atan2(
+                std::sin(angle - bladeAngle), std::cos(angle - bladeAngle)));
+            const float reach = 0.26f + 0.39f *
+                (0.5f + 0.5f * std::sin(wavePhase * 0.5f + blade * 0.61f));
+            const float line = clamp01(1.0f -
+                delta * std::max(radiusLocal, 0.055f) * 29.0f);
+            const float tip = clamp01(1.0f -
+                std::fabs(radiusLocal - reach) * 15.0f);
+            primary = std::max(primary, line *
+                (0.54f + 0.46f * tip) *
+                clamp01((aperture - radiusLocal + 0.16f) * 5.0f));
+        }
+        for (int blade = 0; blade < 5; ++blade) {
+            const float bladeAngle = reverseRotation +
+                static_cast<float>(blade) * (PI2 / 5.0f);
+            const float delta = std::fabs(std::atan2(
+                std::sin(angle - bladeAngle), std::cos(angle - bladeAngle)));
+            const float line = clamp01(1.0f -
+                delta * std::max(radiusLocal, 0.05f) * 24.0f);
+            const float reach = 0.18f + 0.25f *
+                (0.5f + 0.5f * std::sin(wavePhase * 0.37f + blade * 1.1f));
+            secondary = std::max(secondary, line *
+                clamp01(1.0f - std::fabs(radiusLocal - reach) * 13.0f));
+        }
+        const float ringA = clamp01(1.0f -
+            std::fabs(radiusLocal - (0.48f + 0.06f * std::sin(wavePhase * 0.5f))) * 23.0f);
+        const float ringB = clamp01(1.0f -
+            std::fabs(radiusLocal - (0.68f + 0.035f * std::sin(wavePhase * 0.25f + 1.2f))) * 27.0f);
+        const float hub = clamp01(1.0f - radiusLocal * 13.0f);
+        return clamp01(std::max(hub, std::max(primary,
+            std::max(secondary * 0.76f, std::max(ringA * 0.48f, ringB * 0.32f)))));
+    }
+
+    case LedMotionPattern::MechanicalIris: {
+        // Layered camera-iris blades open and close with eased motion.
+        // A second, counter-rotating iris and two guide rings prevent the
+        // effect from reading as a single static polygon.
+        const float px = (x - 0.5f) * aspectScaleX;
+        const float py = (y - 0.5f) * aspectScaleY;
+        const float angle = std::atan2(py, px);
+        const float r = std::sqrt(px * px + py * py);
+        const float open = 0.5f - 0.5f * std::cos(wavePhase);
+        const float aperture = 0.075f + 0.56f * open;
+        const float rotation = wavePhase * 0.14f;
+        float blades = 0.0f;
+        float innerBlades = 0.0f;
+        for (int blade = 0; blade < 8; ++blade) {
+            const float a = rotation + blade * (PI2 / 8.0f);
+            const float delta = std::fabs(std::atan2(
+                std::sin(angle - a), std::cos(angle - a)));
+            const float edge = clamp01(1.0f -
+                delta * std::max(r, 0.045f) * 31.0f);
+            const float bladeReach = aperture *
+                (0.88f + 0.12f * std::sin(wavePhase * 0.5f + blade * 0.73f));
+            const float body = clamp01(1.0f -
+                std::fabs(r - bladeReach * 0.58f) * 9.0f);
+            blades = std::max(blades, edge *
+                std::max(body * 0.78f, clamp01(1.0f - r / bladeReach) * 0.42f));
+            const float innerA = -rotation * 0.8f + blade * (PI2 / 8.0f) + 0.19f;
+            const float innerDelta = std::fabs(std::atan2(
+                std::sin(angle - innerA), std::cos(angle - innerA)));
+            innerBlades = std::max(innerBlades, clamp01(1.0f -
+                innerDelta * std::max(r, 0.04f) * 25.0f) *
+                clamp01(1.0f - std::fabs(r - aperture * 0.43f) * 12.0f));
+        }
+        const float apertureEdge = clamp01(1.0f -
+            std::fabs(r - aperture) * 34.0f);
+        const float outerRing = clamp01(1.0f -
+            std::fabs(r - 0.70f) * 31.0f);
+        const float hub = clamp01(1.0f - r * 15.0f);
+        return clamp01(std::max(hub * (0.52f + 0.48f * (1.0f - open)),
+            std::max(apertureEdge, std::max(blades,
+                std::max(innerBlades * 0.72f, outerRing * 0.28f)))));
+    }
+
+    case LedMotionPattern::HolographicDimension: {
+        // Four holographic spaces morph into one another: a concentric tunnel,
+        // a rotating cube, a hexagonal portal and a perspective grid. The
+        // cross-fade is continuous, with no hard scene cut at phase boundaries.
+        const float px = (x - 0.5f) * aspectScaleX;
+        const float py = (y - 0.5f) * aspectScaleY;
+        const float r = std::sqrt(px * px + py * py);
+        const float angle = std::atan2(py, px);
+        const float stagePosition = phase * 4.0f;
+        const int stage = static_cast<int>(std::floor(stagePosition)) & 3;
+        const float local = stagePosition - std::floor(stagePosition);
+        const float blend = local * local * (3.0f - 2.0f * local);
+        const float rotatedX = px * std::cos(wavePhase * 0.16f) -
+            py * std::sin(wavePhase * 0.16f);
+        const float rotatedY = px * std::sin(wavePhase * 0.16f) +
+            py * std::cos(wavePhase * 0.16f);
+        const float cubeRadius = std::max(std::fabs(rotatedX), std::fabs(rotatedY));
+        const float hexRadius = r * (1.0f + 0.16f *
+            std::cos(6.0f * angle + wavePhase * 0.08f));
+        const float tunnel = std::max(
+            clamp01(1.0f - std::fabs(fract(r * 7.0f - phase * 0.82f) - 0.5f) * 12.0f),
+            clamp01(1.0f - std::fabs(r - (0.14f + 0.48f *
+                (0.5f + 0.5f * std::sin(wavePhase * 0.5f)))) * 22.0f));
+        const float cubeTarget = 0.16f + 0.43f *
+            (0.5f + 0.5f * std::sin(wavePhase * 0.5f));
+        const float cube = std::max(
+            clamp01(1.0f - std::fabs(cubeRadius - cubeTarget) * 28.0f),
+            clamp01(1.0f - std::fabs(std::fabs(rotatedX) - 0.34f) * 24.0f) * 0.48f);
+        const float hexTarget = 0.18f + 0.42f *
+            (0.5f + 0.5f * std::sin(wavePhase * 0.5f + 1.0f));
+        const float portal = std::max(
+            clamp01(1.0f - std::fabs(hexRadius - hexTarget) * 30.0f),
+            clamp01(1.0f - std::fabs(std::sin(angle * 3.0f + wavePhase * 0.08f)) * 22.0f) *
+                clamp01(1.0f - r / 0.72f) * 0.38f);
+        const float perspective = std::max(
+            clamp01(1.0f - std::fabs(rotatedX) * 2.2f) *
+                clamp01(1.0f - std::fabs(rotatedY) * 2.0f) * 0.28f,
+            clamp01(1.0f - std::fabs(fract((angle / PI2 + 0.5f) * 12.0f) - 0.5f) * 12.0f) *
+                clamp01(r * 1.7f) * 0.62f);
+        const float forms[4] = {tunnel, cube, portal, perspective};
+        const float a = forms[stage];
+        const float b = forms[(stage + 1) & 3];
+        const float centerPulse = clamp01(1.0f - r * 8.0f) *
+            (0.28f + 0.12f * std::sin(wavePhase));
+        return clamp01(std::max(centerPulse, a * (1.0f - blend) + b * blend));
+    }
+
+    case LedMotionPattern::MorphingGeometry: {
+        // A continuous shape morph: triangle, rounded square, hexagon and
+        // star-like contours flow into one another. Nested outlines and spokes
+        // keep the canvas active while the main silhouette changes.
+        const float px = (x - 0.5f) * aspectScaleX;
+        const float py = (y - 0.5f) * aspectScaleY;
+        const float r = std::sqrt(px * px + py * py);
+        const float angle = std::atan2(py, px);
+        const float stagePosition = phase * 4.0f;
+        const int stage = static_cast<int>(std::floor(stagePosition)) & 3;
+        const float local = stagePosition - std::floor(stagePosition);
+        const float blend = local * local * (3.0f - 2.0f * local);
+        const float rotation = wavePhase * 0.11f;
+        const float shapeA[4] = {3.0f, 4.0f, 6.0f, 8.0f};
+        const float shapeB[4] = {4.0f, 6.0f, 8.0f, 3.0f};
+        const float nA = shapeA[stage];
+        const float nB = shapeB[stage];
+        const float radialA = 0.36f + 0.15f *
+            std::cos(nA * (angle - rotation) + wavePhase * 0.08f);
+        const float radialB = 0.36f + 0.15f *
+            std::cos(nB * (angle - rotation) + wavePhase * 0.08f);
+        const float contourRadius = radialA * (1.0f - blend) + radialB * blend;
+        const float outer = clamp01(1.0f -
+            std::fabs(r - contourRadius) * 31.0f);
+        const float innerRadius = contourRadius * 0.54f;
+        const float inner = clamp01(1.0f -
+            std::fabs(r - innerRadius) * 26.0f);
+        const float orbit = clamp01(1.0f -
+            std::fabs(r - (0.17f + 0.045f * std::sin(wavePhase * 0.5f))) * 27.0f);
+        const float spokes = clamp01(1.0f -
+            std::fabs(std::sin((angle - rotation) * nA)) * 25.0f) *
+            clamp01(1.0f - r / 0.72f);
+        const float center = clamp01(1.0f - r * 17.0f) *
+            (0.48f + 0.22f * std::sin(wavePhase * 0.5f));
+        return clamp01(std::max(center, std::max(outer,
+            std::max(inner * 0.72f, std::max(orbit * 0.42f, spokes * 0.36f)))));
+    }
+
+    case LedMotionPattern::MeteorGalaxy: {
+        // A slow rotating galaxy with multiple curved meteor passes. Each
+        // meteor fades at both ends of its flight, so event rollover never
+        // produces a visible teleport or a short repetitive loop.
+        const auto hash01 = [](float v) {
+            const float q = std::sin(v * 83.3f + 191.7f) * 31821.271f;
+            return q - std::floor(q);
+        };
+        const float px = (x - 0.5f) * aspectScaleX;
+        const float py = (y - 0.5f) * aspectScaleY;
+        const float r = std::sqrt(px * px + py * py);
+        const float angle = std::atan2(py, px);
+        const float galaxyAngle = angle - wavePhase * 0.12f;
+        const float armA = clamp01(1.0f -
+            std::fabs(std::sin(galaxyAngle * 2.0f + r * 15.0f)) * 17.0f) *
+            clamp01(r * 2.4f) * clamp01(1.0f - r * 1.25f);
+        const float armB = clamp01(1.0f -
+            std::fabs(std::sin(galaxyAngle * 2.0f + r * 15.0f + 1.4f)) * 17.0f) *
+            clamp01(r * 2.4f) * clamp01(1.0f - r * 1.25f);
+        const float orbitRing = clamp01(1.0f -
+            std::fabs(r - (0.28f + 0.07f * std::sin(wavePhase * 0.25f))) * 25.0f);
+        float meteors = 0.0f;
+        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
+        for (int meteor = 0; meteor < 7; ++meteor) {
+            const float id = static_cast<float>(meteor);
+            const float seed = hash01(id + 1.0f);
+            const float seed2 = hash01(id + 17.0f);
+            const float eventClock = longClock * (0.42f + seed * 0.12f) +
+                id * 0.173f;
+            const float age = eventClock - std::floor(eventClock);
+            const float fadeIn = clamp01(age / 0.10f);
+            const float fadeOut = clamp01((1.0f - age) / 0.16f);
+            const float envelope = fadeIn * fadeOut;
+            const float startX = 0.06f + seed * 0.88f;
+            const float endX = 0.06f + seed2 * 0.88f;
+            const float headX = startX + (endX - startX) * age +
+                0.10f * std::sin(age * 3.14159265f + seed * PI2);
+            const float headY = -0.06f + age * 1.12f;
+            const float dx = (x - headX) * cols;
+            const float dy = (y - headY) * rowsF;
+            const float head = clamp01(1.0f -
+                std::sqrt(dx * dx + dy * dy) / (0.72f + seed2 * 0.34f));
+            float tail = 0.0f;
+            for (int sample = 1; sample <= 3; ++sample) {
+                const float pastAge = std::max(0.0f,
+                    age - static_cast<float>(sample) * 0.026f);
+                const float tx = startX + (endX - startX) * pastAge +
+                    0.10f * std::sin(pastAge * 3.14159265f + seed * PI2);
+                const float ty = -0.06f + pastAge * 1.12f;
+                const float ddx = (x - tx) * cols;
+                const float ddy = (y - ty) * rowsF;
+                tail = std::max(tail, clamp01(1.0f -
+                    std::sqrt(ddx * ddx + ddy * ddy) / 2.4f) *
+                    (1.0f - static_cast<float>(sample) * 0.20f));
+            }
+            meteors = std::max(meteors,
+                std::max(head, tail * 0.72f) * envelope);
+        }
+        const float starTwinkle = 0.10f *
+            (0.5f + 0.5f * std::sin(wavePhase * 1.7f + x * 31.0f + y * 19.0f));
+        return clamp01(std::max(meteors, std::max(armA * 0.48f,
+            std::max(armB * 0.40f, orbitRing * 0.30f))) + starTwinkle);
     }
 
     case LedMotionPattern::DragonOrbitFlutter: {
