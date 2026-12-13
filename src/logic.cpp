@@ -3446,13 +3446,16 @@ void Shutdown() {
         );
     }
 
-    if (g_imguiInitialized) {
-        ImGui_ImplRenderWare_Shutdown();
-        g_imguiInitialized = false;
-    }
+    // Do NOT shut down the ImGui client here. This function is registered on
+    // shutdownRwEvent, which runs during RenderWare resets as well as teardown.
+    // The shared ImGui coordinator has already called ClientReset() while
+    // RenderWare was alive; ClientReset releases GPU rasters but intentionally
+    // preserves this client's ImGui context and registration. Removing the
+    // client here makes the launcher/editor disappear and there is no reliable
+    // second registration point after every reset.
+    LogVLSUiDiagnostic("shutdown-imgui-client-preserved");
 
     g_currentProfile = nullptr;
-    LogVLSUiDiagnostic("shutdown-imgui-released");
 
     g_frameVehicles.clear();
     g_frameVehicleSet.clear();
