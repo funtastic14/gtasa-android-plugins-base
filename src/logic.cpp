@@ -1643,7 +1643,7 @@ static void RenderEditor() {
             "Twin-Stream Serpentine", "Quad-Stream Serpentine",
             "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Black Hole", "Dragon Orbit Flutter",
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
-            "Holographic Dimension", "Morphing Geometry", "Meteor Galaxy"
+            "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
