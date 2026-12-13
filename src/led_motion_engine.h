@@ -140,7 +140,7 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::TwinStreamCurvedPull, LedMotionPattern::QuadStreamCurvedPull,
         LedMotionPattern::BlackHole, LedMotionPattern::PinballRicochet,
         LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
-        LedMotionPattern::HolographicDimension, LedMotionPattern::MorphingGeometry,
+        LedMotionPattern::HolographicDimension, LedMotionPattern::HolographicKaleidoscope,
         LedMotionPattern::MeteorGalaxy
     };
     const uint32_t count = static_cast<uint32_t>(
@@ -223,7 +223,7 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::TwinStreamCurvedPull, LedMotionPattern::QuadStreamCurvedPull,
             LedMotionPattern::BlackHole, LedMotionPattern::PinballRicochet,
             LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
-            LedMotionPattern::HolographicDimension, LedMotionPattern::MorphingGeometry,
+            LedMotionPattern::HolographicDimension, LedMotionPattern::HolographicKaleidoscope,
             LedMotionPattern::MeteorGalaxy
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
@@ -324,7 +324,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::KineticFan: patternRate = 0.15f; break;
     case LedMotionPattern::MechanicalIris: patternRate = 0.12f; break;
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
-    case LedMotionPattern::MorphingGeometry: patternRate = 0.11f; break;
+    case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
     default: break;
     }
@@ -1699,42 +1699,61 @@ inline float EvaluateMotionIntensity(
         return clamp01(std::max(centerPulse, a * (1.0f - blend) + b * blend));
     }
 
-    case LedMotionPattern::MorphingGeometry: {
-        // A continuous shape morph: triangle, rounded square, hexagon and
-        // star-like contours flow into one another. Nested outlines and spokes
-        // keep the canvas active while the main silhouette changes.
+    case LedMotionPattern::HolographicKaleidoscope: {
+        // A continuously rotating kaleidoscopic hologram. Four distinct
+        // mirrored constructions crossfade in sequence; the actual radial
+        // facets, petals and polygon edges move, rather than merely recoloring.
         const float px = (x - 0.5f) * aspectScaleX;
         const float py = (y - 0.5f) * aspectScaleY;
-        const float r = std::sqrt(px * px + py * py);
+        const float radius = std::sqrt(px * px + py * py);
         const float angle = std::atan2(py, px);
+        const float rotation = wavePhase;
         const float stagePosition = phase * 4.0f;
         const int stage = static_cast<int>(std::floor(stagePosition)) & 3;
         const float local = stagePosition - std::floor(stagePosition);
         const float blend = local * local * (3.0f - 2.0f * local);
-        const float rotation = wavePhase * 0.11f;
-        const float shapeA[4] = {3.0f, 4.0f, 6.0f, 8.0f};
-        const float shapeB[4] = {4.0f, 6.0f, 8.0f, 3.0f};
-        const float nA = shapeA[stage];
-        const float nB = shapeB[stage];
-        const float radialA = 0.36f + 0.15f *
-            std::cos(nA * (angle - rotation) + wavePhase * 0.08f);
-        const float radialB = 0.36f + 0.15f *
-            std::cos(nB * (angle - rotation) + wavePhase * 0.08f);
-        const float contourRadius = radialA * (1.0f - blend) + radialB * blend;
-        const float outer = smooth01(clamp01(
-            1.0f - std::fabs(r - contourRadius) * 22.0f));
-        const float innerRadius = contourRadius * 0.54f;
-        const float inner = smooth01(clamp01(
-            1.0f - std::fabs(r - innerRadius) * 19.0f));
-        const float orbit = clamp01(1.0f -
-            std::fabs(r - (0.17f + 0.045f * std::sin(wavePhase * 0.5f))) * 27.0f);
-        const float spokes = clamp01(1.0f -
-            std::fabs(std::sin((angle - rotation) * nA)) * 25.0f) *
-            clamp01(1.0f - r / 0.72f);
-        const float center = clamp01(1.0f - r * 17.0f) *
-            (0.48f + 0.22f * std::sin(wavePhase * 0.5f));
-        return clamp01(std::max(center, std::max(outer,
-            std::max(inner * 0.72f, std::max(orbit * 0.42f, spokes * 0.36f)))));
+
+        const auto hologramForm = [&](int form) {
+            const float sectors[4] = {8.0f, 6.0f, 10.0f, 12.0f};
+            const float count = sectors[form & 3];
+            const float wedge = PI2 / count;
+            float folded = std::fmod(angle - rotation + PI2, wedge);
+            if (folded < 0.0f) folded += wedge;
+            folded = std::min(folded, wedge - folded);
+            const float mirrorAngle = folded * count;
+            const float petal = std::cos(mirrorAngle);
+            const float facet = std::cos(mirrorAngle * 2.0f);
+            const float radialPulse = 0.035f * std::sin(wavePhase * 2.0f - radius * 17.0f);
+            const float petalRadius = 0.30f + 0.105f * petal +
+                0.035f * std::cos(wavePhase - radius * 11.0f);
+            const float crystalRadius = 0.49f + 0.075f * facet + radialPulse;
+            const float innerRadius = 0.17f + 0.045f * std::sin(wavePhase + mirrorAngle);
+            const float petalEdge = smooth01(clamp01(
+                1.0f - std::fabs(radius - petalRadius) * 24.0f));
+            const float crystalEdge = smooth01(clamp01(
+                1.0f - std::fabs(radius - crystalRadius) * 21.0f));
+            const float innerEdge = smooth01(clamp01(
+                1.0f - std::fabs(radius - innerRadius) * 27.0f));
+            const float facetLines = clamp01(
+                1.0f - std::fabs(std::sin(mirrorAngle * 0.5f)) * 30.0f) *
+                clamp01(1.0f - radius / 0.72f);
+            const float movingShards = clamp01(
+                1.0f - std::fabs(radius -
+                    (0.22f + 0.20f * (0.5f + 0.5f * std::sin(
+                        wavePhase * 2.0f + mirrorAngle * 1.5f)))) * 19.0f);
+            return clamp01(std::max(
+                petalEdge,
+                std::max(crystalEdge * 0.78f,
+                    std::max(innerEdge * 0.62f,
+                        std::max(facetLines * 0.42f, movingShards * 0.55f)))));
+        };
+
+        const float current = hologramForm(stage);
+        const float next = hologramForm((stage + 1) & 3);
+        const float center = clamp01(1.0f - radius * 18.0f) *
+            (0.48f + 0.20f * std::sin(wavePhase * 2.0f));
+        const float hologram = current * (1.0f - blend) + next * blend;
+        return clamp01(std::max(center, hologram));
     }
 
     case LedMotionPattern::MeteorGalaxy: {
