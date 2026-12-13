@@ -2481,17 +2481,13 @@ bool MatrixAnimationEngine::EvaluatePixel(
 
             if (insideEye) {
                 if (blinkAmount > 0.01f) {
-                    // The eyelid is a filled surface, not a white one-pixel slit.
-                    // Blend the complete eye aperture toward the configured lid
-                    // color as it closes; at full blink every eye pixel is the
-                    // selected closed-eye color (black by default).
-                    const float close = Clamp01(blinkAmount);
-                    red = static_cast<uint8_t>(
-                        effect.red * (1.0f - close) + effect.eyeClosedRed * close);
-                    green = static_cast<uint8_t>(
-                        effect.green * (1.0f - close) + effect.eyeClosedGreen * close);
-                    blue = static_cast<uint8_t>(
-                        effect.blue * (1.0f - close) + effect.eyeClosedBlue * close);
+                    // As soon as a blink starts, use the configured closed-eye
+                    // color for the eye surface. Do not blend the old eyeball
+                    // tint through the lid: that leaves a pale-blue cast during
+                    // the closing animation, even when the lid color is black.
+                    red = effect.eyeClosedRed;
+                    green = effect.eyeClosedGreen;
+                    blue = effect.eyeClosedBlue;
                     preserveEyeDetailColor = true;
                     intensity = 1.0f;
                 } else if (!hasCustomEyeTexture) {
