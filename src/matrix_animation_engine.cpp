@@ -242,10 +242,10 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::BlackHole:
     case LedMotionPattern::PinballRicochet:
     case LedMotionPattern::KineticFan:
-    case LedMotionPattern::KaleidoscopeShift:
-    case LedMotionPattern::ShatterRebuild:
-    case LedMotionPattern::ZipperMotion:
-    case LedMotionPattern::FlockingMotion:
+    case LedMotionPattern::MechanicalIris:
+    case LedMotionPattern::HolographicDimension:
+    case LedMotionPattern::MorphingGeometry:
+    case LedMotionPattern::MeteorGalaxy:
         return true;
     default:
         return false;
