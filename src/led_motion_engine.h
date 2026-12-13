@@ -1542,7 +1542,7 @@ inline float EvaluateMotionIntensity(
         const float angle = std::atan2(py, px);
         const float radiusLocal = std::sqrt(px * px + py * py);
         const float rotorAngle = wavePhase;
-        const float reverseRotor = -wavePhase * 0.68f + 0.41f;
+        const float reverseRotor = -wavePhase + 0.41f;
         float primary = 0.0f;
         float secondary = 0.0f;
 
@@ -1586,7 +1586,7 @@ inline float EvaluateMotionIntensity(
             const float delta = std::fabs(std::atan2(
                 std::sin(angle - bladeAngle), std::cos(angle - bladeAngle)));
             const float shutter = 0.5f - 0.5f *
-                std::cos(-wavePhase * 0.68f + offset);
+                std::cos(-wavePhase + offset);
             const float reach = 0.18f + 0.28f * shutter;
             const float halfWidth = 0.045f + 0.035f * shutter;
             const float angularCoverage = smooth01(clamp01(
@@ -1620,7 +1620,7 @@ inline float EvaluateMotionIntensity(
         const float r = std::sqrt(px * px + py * py);
         const float open = 0.5f - 0.5f * std::cos(wavePhase);
         const float aperture = 0.075f + 0.56f * open;
-        const float rotation = wavePhase * 0.14f;
+        const float rotation = wavePhase;
         float blades = 0.0f;
         float innerBlades = 0.0f;
         for (int blade = 0; blade < 8; ++blade) {
@@ -1630,7 +1630,7 @@ inline float EvaluateMotionIntensity(
             const float edge = clamp01(1.0f -
                 delta * std::max(r, 0.045f) * 31.0f);
             const float bladeReach = aperture *
-                (0.88f + 0.12f * std::sin(wavePhase * 0.5f + blade * 0.73f));
+                (0.88f + 0.12f * std::sin(wavePhase + blade * 0.73f));
             const float body = clamp01(1.0f -
                 std::fabs(r - bladeReach * 0.58f) * 9.0f);
             blades = std::max(blades, edge *
@@ -1664,15 +1664,15 @@ inline float EvaluateMotionIntensity(
         const int stage = static_cast<int>(std::floor(stagePosition)) & 3;
         const float local = stagePosition - std::floor(stagePosition);
         const float blend = local * local * (3.0f - 2.0f * local);
-        const float rotatedX = px * std::cos(wavePhase * 0.16f) -
-            py * std::sin(wavePhase * 0.16f);
-        const float rotatedY = px * std::sin(wavePhase * 0.16f) +
-            py * std::cos(wavePhase * 0.16f);
+        const float rotatedX = px * std::cos(wavePhase) -
+            py * std::sin(wavePhase);
+        const float rotatedY = px * std::sin(wavePhase) +
+            py * std::cos(wavePhase);
         const float cubeRadius = std::max(std::fabs(rotatedX), std::fabs(rotatedY));
         const float hexRadius = r * (1.0f + 0.16f *
-            std::cos(6.0f * angle + wavePhase * 0.08f));
+            std::cos(6.0f * angle + wavePhase));
         const float tunnel = std::max(
-            clamp01(1.0f - std::fabs(fract(r * 7.0f - phase * 0.82f) - 0.5f) * 12.0f),
+            clamp01(1.0f - std::fabs(fract(r * 7.0f - phase) - 0.5f) * 12.0f),
             clamp01(1.0f - std::fabs(r - (0.14f + 0.48f *
                 (0.5f + 0.5f * std::sin(wavePhase * 0.5f)))) * 22.0f));
         const float cubeTarget = 0.16f + 0.43f *
@@ -1684,7 +1684,7 @@ inline float EvaluateMotionIntensity(
             (0.5f + 0.5f * std::sin(wavePhase * 0.5f + 1.0f));
         const float portal = std::max(
             clamp01(1.0f - std::fabs(hexRadius - hexTarget) * 30.0f),
-            clamp01(1.0f - std::fabs(std::sin(angle * 3.0f + wavePhase * 0.08f)) * 22.0f) *
+            clamp01(1.0f - std::fabs(std::sin(angle * 3.0f + wavePhase)) * 22.0f) *
                 clamp01(1.0f - r / 0.72f) * 0.38f);
         const float perspective = std::max(
             clamp01(1.0f - std::fabs(rotatedX) * 2.2f) *
@@ -1749,7 +1749,7 @@ inline float EvaluateMotionIntensity(
         const float py = (y - 0.5f) * aspectScaleY;
         const float r = std::sqrt(px * px + py * py);
         const float angle = std::atan2(py, px);
-        const float galaxyAngle = angle - wavePhase * 0.12f;
+        const float galaxyAngle = angle - wavePhase;
         const float armA = smooth01(clamp01(1.0f -
             std::fabs(std::sin(galaxyAngle * 2.0f + r * 15.0f)) * 12.0f)) *
             clamp01(r * 2.4f) * clamp01(1.0f - r * 1.25f);
@@ -1757,7 +1757,7 @@ inline float EvaluateMotionIntensity(
             std::fabs(std::sin(galaxyAngle * 2.0f + r * 15.0f + 1.4f)) * 12.0f)) *
             clamp01(r * 2.4f) * clamp01(1.0f - r * 1.25f);
         const float orbitRing = clamp01(1.0f -
-            std::fabs(r - (0.28f + 0.07f * std::sin(wavePhase * 0.25f))) * 25.0f);
+            std::fabs(r - (0.28f + 0.07f * std::sin(wavePhase))) * 25.0f);
         float meteors = 0.0f;
         const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
         const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
@@ -1767,15 +1767,19 @@ inline float EvaluateMotionIntensity(
             const float seed2 = hash01(id + 17.0f);
             const float eventClock = longClock * (0.42f + seed * 0.12f) +
                 id * 0.173f;
-            const float age = eventClock - std::floor(eventClock);
-            const float fadeIn = clamp01(age / 0.10f);
-            const float fadeOut = clamp01((1.0f - age) / 0.16f);
-            const float envelope = fadeIn * fadeOut;
+            const float cycleAge = eventClock - std::floor(eventClock);
+            // Reflect the flight phase at both ends: the meteor reverses
+            // along its path instead of teleporting to its launch point.
+            const float age = cycleAge < 0.5f
+                ? cycleAge * 2.0f : (1.0f - cycleAge) * 2.0f;
+            const float edgeFade = std::min(age, 1.0f - age);
+            const float envelope = smooth01(clamp01(edgeFade / 0.13f));
             const float startX = 0.06f + seed * 0.88f;
             const float endX = 0.06f + seed2 * 0.88f;
-            const float headX = startX + (endX - startX) * age +
-                0.10f * std::sin(age * 3.14159265f + seed * PI2);
-            const float headY = -0.06f + age * 1.12f;
+            const float easedAge = age * age * (3.0f - 2.0f * age);
+            const float headX = startX + (endX - startX) * easedAge +
+                0.10f * std::sin(easedAge * 3.14159265f + seed * PI2);
+            const float headY = -0.06f + easedAge * 1.12f;
             const float dx = (x - headX) * cols;
             const float dy = (y - headY) * rowsF;
             const float head = clamp01(1.0f -
@@ -1784,9 +1788,11 @@ inline float EvaluateMotionIntensity(
             for (int sample = 1; sample <= 3; ++sample) {
                 const float pastAge = std::max(0.0f,
                     age - static_cast<float>(sample) * 0.026f);
-                const float tx = startX + (endX - startX) * pastAge +
-                    0.10f * std::sin(pastAge * 3.14159265f + seed * PI2);
-                const float ty = -0.06f + pastAge * 1.12f;
+                const float pastEasedAge = pastAge * pastAge *
+                    (3.0f - 2.0f * pastAge);
+                const float tx = startX + (endX - startX) * pastEasedAge +
+                    0.10f * std::sin(pastEasedAge * 3.14159265f + seed * PI2);
+                const float ty = -0.06f + pastEasedAge * 1.12f;
                 const float ddx = (x - tx) * cols;
                 const float ddy = (y - ty) * rowsF;
                 tail = std::max(tail, clamp01(1.0f -
