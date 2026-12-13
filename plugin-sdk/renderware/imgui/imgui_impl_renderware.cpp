@@ -1073,6 +1073,12 @@ const ImGuiShared::API *AcquireSharedAPI() {
 } // namespace
 
 bool ImGui_ImplRenderWare_InitRenderer() {
+    if (!g_pImGuiContext) {
+        logger->Error("ImGui/RW: renderer recovery requested without an ImGui context");
+        return false;
+    }
+    ImGui::SetCurrentContext(g_pImGuiContext);
+
     g_pfnDrawIndexed = GetMainLibrarySymbol<DrawIndexedFn>(
         "_Z35RwIm2DRenderIndexedPrimitive_BUGFIX15RwPrimitiveTypeP14RwOpenGLVertexiPti");
     if (!g_pfnDrawIndexed)
@@ -1182,6 +1188,12 @@ void ImGui_ImplRenderWare_Shutdown() {
 }
 
 void ImGui_ImplRenderWare_SetShutdownProtection(bool enabled) {
+    // Once VLS has registered its persistent launcher/editor client, no later
+    // caller may silently unlock the backend and destroy its context/client.
+    if (g_bShutdownProtected && !enabled) {
+        logger->Info("ImGui/RW: attempted shutdown-protection removal blocked");
+        return;
+    }
     g_bShutdownProtected = enabled;
     logger->Info("ImGui/RW: shutdown protection %s", enabled ? "enabled" : "disabled");
 }
