@@ -358,15 +358,31 @@ inline float EvaluateMotionIntensity(
     const auto clamp01 = [](float value) {
         return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
     };
+    const auto smooth01 = [&](float value) {
+        value = clamp01(value);
+        return value * value * (3.0f - 2.0f * value);
+    };
+    // Soft-edged moving fronts retain their shape but avoid the hard,
+    // pixel-stepped cutoff that made sweeps and bursts look staccato.
+    const auto softLine = [&](float distance, float halfWidth, float feather) {
+        const float coverage = clamp01(
+            (halfWidth + feather - std::fabs(distance)) /
+            std::max(0.001f, feather * 2.0f));
+        return smooth01(coverage);
+    };
 
     switch (pattern) {
     case LedMotionPattern::LeftToRight: {
         const float d = fract(phase - x);
-        return d < 0.24f ? 1.0f - d / 0.24f : 0.035f;
+        const float head = softLine(d - 0.105f, 0.0f, 0.105f);
+        const float tail = softLine(d - 0.29f, 0.0f, 0.24f) * 0.42f;
+        return std::max(0.025f, std::max(head, tail));
     }
     case LedMotionPattern::RightToLeft: {
         const float d = fract(phase - (1.0f - x));
-        return d < 0.24f ? 1.0f - d / 0.24f : 0.035f;
+        const float head = softLine(d - 0.105f, 0.0f, 0.105f);
+        const float tail = softLine(d - 0.29f, 0.0f, 0.24f) * 0.42f;
+        return std::max(0.025f, std::max(head, tail));
     }
     case LedMotionPattern::CenterOut: {
         // Matrix layouts radiate from the true two-dimensional center;
@@ -392,15 +408,25 @@ inline float EvaluateMotionIntensity(
         return 1.0f - phase;
     case LedMotionPattern::Rolling:
         return fract(x * 3.0f - phase) < 0.48f ? 1.0f : 0.04f;
-    case LedMotionPattern::Flow:
-        return 0.15f + 0.85f * (0.5f + 0.5f *
-            std::sin(wavePhase - (x + y) * PI2 * 2.0f));
-    case LedMotionPattern::Wave:
-        // One broad wave across the placement instead of two tightly packed cycles.
-        return 0.5f + 0.5f * std::sin(wavePhase + x * PI2);
+    case LedMotionPattern::Flow: {
+        // Broad diagonal flow with a gentle cross-current; lower spatial
+        // frequency keeps adjacent LEDs and stacked panels visually connected.
+        const float travel = x * 0.78f + y * 0.52f;
+        const float crossCurrent = std::sin(wavePhase * 0.48f + y * PI2 * 0.62f);
+        const float flow = 0.5f + 0.5f * std::sin(
+            wavePhase - travel * PI2 * 1.35f + crossCurrent * 0.24f);
+        return 0.10f + 0.90f * smooth01(flow);
+    }
+    case LedMotionPattern::Wave: {
+        // A wide traveling crest with a mild vertical bend, not a sharp
+        // repeating stripe; the phase remains continuous across the canvas.
+        const float travel = x + 0.16f * std::sin(y * PI2);
+        return 0.08f + 0.92f * (0.5f + 0.5f *
+            std::sin(wavePhase - travel * PI2 * 0.92f));
+    }
     case LedMotionPattern::Diagonal: {
-        const float d = fract(phase - fract(x + y));
-        return d < 0.25f ? 1.0f - d / 0.25f : 0.03f;
+        const float d = fract(phase - (x + y) * 0.5f);
+        return std::max(0.025f, softLine(d - 0.105f, 0.0f, 0.15f));
     }
     case LedMotionPattern::CenterCollision:
     case LedMotionPattern::DiagonalCollision: {
@@ -438,8 +464,7 @@ inline float EvaluateMotionIntensity(
         const float burstPhase = pattern == LedMotionPattern::DiagonalCenterBurst
             ? (phase - 0.28f) / 0.72f : phase;
         const float front = burstPhase;
-        const float wave = clamp01(1.0f -
-            std::fabs(radialDistance - front) * 13.0f);
+        const float wave = softLine(radialDistance - front, 0.018f, 0.070f);
         return 0.025f + 0.975f * wave;
     }
     case LedMotionPattern::MultiCollision: {
@@ -455,13 +480,13 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::CrossBurst: {
         const float front = phase * 0.5f;
-        const float horizontal = clamp01(1.0f - std::fabs(std::fabs(y - 0.5f) - front) * 20.0f);
-        const float vertical = clamp01(1.0f - std::fabs(std::fabs(x - 0.5f) - front) * 20.0f);
+        const float horizontal = softLine(std::fabs(y - 0.5f) - front, 0.012f, 0.050f);
+        const float vertical = softLine(std::fabs(x - 0.5f) - front, 0.012f, 0.050f);
         return 0.025f + 0.975f * std::max(horizontal, vertical);
     }
     case LedMotionPattern::RadialBurst: {
-        const float first = clamp01(1.0f - std::fabs(radius - phase) * 18.0f);
-        const float second = clamp01(1.0f - std::fabs(radius - (phase * 0.72f + 0.22f)) * 18.0f);
+        const float first = softLine(radius - phase, 0.012f, 0.052f);
+        const float second = softLine(radius - (phase * 0.72f + 0.22f), 0.012f, 0.052f);
         return 0.025f + 0.975f * std::max(first, second * 0.72f);
     }
     case LedMotionPattern::PingPong: {
@@ -1485,8 +1510,12 @@ inline float EvaluateMotionIntensity(
             const float py = ballY(t);
             const float dx = (x - px) * sx;
             const float dy = (y - py) * sy;
-            const float head = clamp01(1.0f -
-                std::sqrt(dx * dx + dy * dy) / (0.78f + seed * 0.28f));
+            // Larger luminous core: the ball should read as a bright,
+            // rounded LED cluster rather than a single tiny pixel.
+            const float headRadius = 1.35f + seed * 0.42f;
+            const float headDistance = std::sqrt(dx * dx + dy * dy);
+            const float head = smooth01(clamp01(
+                (headRadius - headDistance + 0.42f) / 0.84f));
             float trail = 0.0f;
             for (int sample = 1; sample <= 4; ++sample) {
                 const float age = static_cast<float>(sample) * 0.042f;
@@ -1495,8 +1524,8 @@ inline float EvaluateMotionIntensity(
                 const float ddx = (x - tx) * sx;
                 const float ddy = (y - ty) * sy;
                 const float fade = 1.0f - static_cast<float>(sample) * 0.19f;
-                trail = std::max(trail, clamp01(1.0f -
-                    std::sqrt(ddx * ddx + ddy * ddy) / 1.65f) * fade);
+                trail = std::max(trail, smooth01(clamp01(
+                    (2.05f - std::sqrt(ddx * ddx + ddy * ddy)) / 1.45f)) * fade);
             }
             result = std::max(result, std::max(head, trail * 0.72f));
         }
@@ -1524,8 +1553,8 @@ inline float EvaluateMotionIntensity(
                 std::sin(angle - bladeAngle), std::cos(angle - bladeAngle)));
             const float reach = 0.26f + 0.39f *
                 (0.5f + 0.5f * std::sin(wavePhase * 0.5f + blade * 0.61f));
-            const float line = clamp01(1.0f -
-                delta * std::max(radiusLocal, 0.055f) * 29.0f);
+            const float line = smooth01(clamp01(1.0f -
+                delta * std::max(radiusLocal, 0.055f) * 20.0f));
             const float tip = clamp01(1.0f -
                 std::fabs(radiusLocal - reach) * 15.0f);
             primary = std::max(primary, line *
@@ -1537,8 +1566,8 @@ inline float EvaluateMotionIntensity(
                 static_cast<float>(blade) * (PI2 / 5.0f);
             const float delta = std::fabs(std::atan2(
                 std::sin(angle - bladeAngle), std::cos(angle - bladeAngle)));
-            const float line = clamp01(1.0f -
-                delta * std::max(radiusLocal, 0.05f) * 24.0f);
+            const float line = smooth01(clamp01(1.0f -
+                delta * std::max(radiusLocal, 0.05f) * 17.0f));
             const float reach = 0.18f + 0.25f *
                 (0.5f + 0.5f * std::sin(wavePhase * 0.37f + blade * 1.1f));
             secondary = std::max(secondary, line *
@@ -1585,10 +1614,10 @@ inline float EvaluateMotionIntensity(
                 innerDelta * std::max(r, 0.04f) * 25.0f) *
                 clamp01(1.0f - std::fabs(r - aperture * 0.43f) * 12.0f));
         }
-        const float apertureEdge = clamp01(1.0f -
-            std::fabs(r - aperture) * 34.0f);
-        const float outerRing = clamp01(1.0f -
-            std::fabs(r - 0.70f) * 31.0f);
+        const float apertureEdge = smooth01(clamp01(
+            1.0f - std::fabs(r - aperture) * 23.0f));
+        const float outerRing = smooth01(clamp01(
+            1.0f - std::fabs(r - 0.70f) * 21.0f));
         const float hub = clamp01(1.0f - r * 15.0f);
         return clamp01(std::max(hub * (0.52f + 0.48f * (1.0f - open)),
             std::max(apertureEdge, std::max(blades,
@@ -1664,11 +1693,11 @@ inline float EvaluateMotionIntensity(
         const float radialB = 0.36f + 0.15f *
             std::cos(nB * (angle - rotation) + wavePhase * 0.08f);
         const float contourRadius = radialA * (1.0f - blend) + radialB * blend;
-        const float outer = clamp01(1.0f -
-            std::fabs(r - contourRadius) * 31.0f);
+        const float outer = smooth01(clamp01(
+            1.0f - std::fabs(r - contourRadius) * 22.0f));
         const float innerRadius = contourRadius * 0.54f;
-        const float inner = clamp01(1.0f -
-            std::fabs(r - innerRadius) * 26.0f);
+        const float inner = smooth01(clamp01(
+            1.0f - std::fabs(r - innerRadius) * 19.0f));
         const float orbit = clamp01(1.0f -
             std::fabs(r - (0.17f + 0.045f * std::sin(wavePhase * 0.5f))) * 27.0f);
         const float spokes = clamp01(1.0f -
@@ -1693,11 +1722,11 @@ inline float EvaluateMotionIntensity(
         const float r = std::sqrt(px * px + py * py);
         const float angle = std::atan2(py, px);
         const float galaxyAngle = angle - wavePhase * 0.12f;
-        const float armA = clamp01(1.0f -
-            std::fabs(std::sin(galaxyAngle * 2.0f + r * 15.0f)) * 17.0f) *
+        const float armA = smooth01(clamp01(1.0f -
+            std::fabs(std::sin(galaxyAngle * 2.0f + r * 15.0f)) * 12.0f)) *
             clamp01(r * 2.4f) * clamp01(1.0f - r * 1.25f);
-        const float armB = clamp01(1.0f -
-            std::fabs(std::sin(galaxyAngle * 2.0f + r * 15.0f + 1.4f)) * 17.0f) *
+        const float armB = smooth01(clamp01(1.0f -
+            std::fabs(std::sin(galaxyAngle * 2.0f + r * 15.0f + 1.4f)) * 12.0f)) *
             clamp01(r * 2.4f) * clamp01(1.0f - r * 1.25f);
         const float orbitRing = clamp01(1.0f -
             std::fabs(r - (0.28f + 0.07f * std::sin(wavePhase * 0.25f))) * 25.0f);
