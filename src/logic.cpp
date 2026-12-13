@@ -3386,10 +3386,8 @@ void Init() {
         );
     } else {
         g_imguiInitialized = true;
-        ImGui_ImplRenderWare_SetShutdownProtection(true);
-
-        logger->Info(
-            "VLS ImGui editor initialized; forced backend shutdown protection enabled."
+logger->Info(
+            "VLS ImGui editor initialized."
         );
     }
 
@@ -3408,31 +3406,30 @@ void Init() {
 // not re-register gameplay callbacks. Recreate only the ImGui client here so
 // the editor/launcher return without duplicating vehicle/effect callbacks.
 void OnRenderWareInit() {
-    ++g_uiDiagRwInitCount;
-    LogVLSUiDiagnostic("rw-init-enter");
+    VLS::ProfileStorage::AppendDiagnosticText(
+        "ui_lifecycle_trace.log",
+        "VLS_UI_EVENT event=LOGIC_RW_REINIT begin=1\n");
 
-    // The ImGui context and shared-client registration survive ClientReset().
-    // Re-resolve RenderWare renderer entry points after the game recreates RW;
-    // do not skip this just because the logical ImGui client still exists.
     if (g_imguiInitialized) {
-        if (!ImGui_ImplRenderWare_InitRenderer()) {
-            logger->Error("VLS ImGui renderer recovery failed; client/context preserved for retry.");
-            LogVLSUiDiagnostic("rw-init-renderer-recovery-failed");
-            return;
-        }
-        ImGui_ImplRenderWare_SetShutdownProtection(true);
-        logger->Info("VLS ImGui renderer recovered; existing launcher/editor client preserved.");
-        LogVLSUiDiagnostic("rw-init-renderer-recovered");
+        VLS::ProfileStorage::AppendDiagnosticText(
+            "ui_lifecycle_trace.log",
+            "VLS_UI_EVENT event=LOGIC_RW_REINIT result=already_initialized\n");
         return;
     }
 
     if (!ImGui_ImplRenderWare_Init(RenderEditor)) {
-        logger->Error("VLS ImGui reinitialization failed.");
+        logger->Error("VLS_UI_EVENT event=LOGIC_RW_REINIT result=failed");
+        VLS::ProfileStorage::AppendDiagnosticText(
+            "ui_lifecycle_trace.log",
+            "VLS_UI_EVENT event=LOGIC_RW_REINIT result=failed\n");
         return;
     }
+
     g_imguiInitialized = true;
-    ImGui_ImplRenderWare_SetShutdownProtection(true);
-    LogVLSUiDiagnostic("rw-init-client-restored");
+    logger->Info("VLS_UI_EVENT event=LOGIC_RW_REINIT result=success");
+    VLS::ProfileStorage::AppendDiagnosticText(
+        "ui_lifecycle_trace.log",
+        "VLS_UI_EVENT event=LOGIC_RW_REINIT result=success\n");
 }
 
 
@@ -3440,31 +3437,63 @@ void OnRenderWareInit() {
 // Shutdown
 // ---------------------------------------------------------
 
-void OnRenderWareShutdown() {
-    ++g_uiDiagShutdownCount;
-    LogVLSUiDiagnostic("rw-shutdown-enter");
+void Shutdown() {
 
-    // This event is a RenderWare resource reset, NOT a VLS/plugin shutdown.
-    // Preserve the live profile, animation/sequence controllers, pending
-    // profile state, gameplay callbacks, ImGui context and shared-client handle.
-    // Only release objects whose pointers belong to the old RenderWare scene.
-    logger->Info("VLS RenderWare reset: preserving gameplay and UI runtime.");
+    char menuShutdownTrace[256];
+    const int menuShutdownLength = std::snprintf(
+        menuShutdownTrace, sizeof(menuShutdownTrace),
+        "VLS_GAME_MENU_AT_SHUTDOWN screen=%d previous=%d inOptions=%u mainMenu=%u currentOption=%d optionProcessing=%d\n",
+        static_cast<int>(FrontEndMenuManager->CurrentScreen),
+        static_cast<int>(FrontEndMenuManager->PreviousScreen),
+        static_cast<unsigned int>(FrontEndMenuManager->InOptionsMenu),
+        static_cast<unsigned int>(FrontEndMenuManager->m_MainMenu),
+        FrontEndMenuManager->CurrentOption, FrontEndMenuManager->OptionProcessing);
+    if (menuShutdownLength > 0 && static_cast<size_t>(menuShutdownLength) < sizeof(menuShutdownTrace))
+        VLS::ProfileStorage::AppendDiagnosticText(
+            "ui_lifecycle_trace.log",
+            std::string(menuShutdownTrace, static_cast<size_t>(menuShutdownLength)));
 
-    if (g_profileManager.SaveAll()) {
-        logger->Info("VLS profiles saved successfully.");
-    } else {
-        logger->Info("Some VLS profiles could not be saved.");
-    }
+    VLS::ProfileStorage::AppendDiagnosticText(
+        "ui_lifecycle_trace.log",
+        "VLS_UI_EVENT event=LOGIC_SHUTDOWN reason=shutdownRwEvent profileSave=about_to_start\n");
+    logger->Info("VLS_UI_EVENT event=LOGIC_SHUTDOWN reason=shutdownRwEvent profileSave=about_to_start");
 
-    // Native VehicleLights textures and DFF geometry are RW-owned resources.
-    // Release those safely before RW teardown; OnGameProcess reloads/rebuilds
-    // them against the newly initialized scene without resetting LED effects.
+    logger->Info(
+        "Saving Vehicle LED System profiles..."
+    );
+
+    ResetAnimationRuntime();
     VLS::NativeRgbTextureManager::Shutdown();
     ResetVehicleGeometryScan();
+
+    if (g_profileManager.SaveAll()) {
+        logger->Info(
+            "VLS profiles saved successfully."
+        );
+    } else {
+        logger->Info(
+            "Some VLS profiles could not be saved."
+        );
+    }
+
+    if (g_imguiInitialized) {
+        ImGui_ImplRenderWare_Shutdown();
+        g_imguiInitialized = false;
+    }
+
+    g_currentProfile = nullptr;
+
     g_frameVehicles.clear();
     g_frameVehicleSet.clear();
 
-    LogVLSUiDiagnostic("rw-shutdown-runtime-preserved");
+    g_pendingProfileLoads.clear();
+    g_profileLoadAttempted.clear();
+
+    g_lastLoggedModelId = -2;
+
+    logger->Info(
+        "Vehicle LED System shutdown completed."
+    );
 }
 
 const VLS::VehicleProfile* GetCurrentProfile() {
