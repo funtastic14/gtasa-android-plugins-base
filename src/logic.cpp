@@ -171,12 +171,13 @@ static VLS::VehicleProfile* EnsureEditorProfile(int modelId) {
     if (modelId < 0)
         return nullptr;
 
-    // Retry a previously blocked read only when the user explicitly opens the editor.
-    // Never manufacture a placeholder while an existing profile is unreadable.
+    // Retry a blocked persisted profile when the editor is explicitly opened.
     EnsureProfileLoaded(modelId, true);
-    if (g_profileManager.IsLoadBlocked(modelId))
-        return nullptr;
 
+    // Keep the editor and live VLS runtime available even if an existing file
+    // cannot be read. GetOrCreate is memory-only in this case: MarkDirty and
+    // Save are rejected by VehicleProfileManager while the load remains blocked,
+    // so the unreadable on-disk profile is never overwritten.
     VLS::VehicleProfile* profile =
         g_profileManager.Find(modelId);
 
@@ -859,11 +860,19 @@ static void RenderEditor() {
         EnsureEditorProfile(modelId);
 
     if (profile == nullptr) {
-        ImGui::Text("Profile unavailable.");
+        ImGui::Text("Vehicle profile could not be initialized.");
         ImGui::EndChild();
         ImGui::PopStyleVar();
         ImGui::End();
         return;
+    }
+
+    if (g_profileManager.IsLoadBlocked(modelId)) {
+        ImGui::TextWrapped(
+            "WARNING: Saved profile could not be read. VLS controls are available "
+            "using temporary defaults, but changes cannot be saved until the "
+            "original profile file is repaired. The existing file is protected."
+        );
     }
 
     ImGui::Separator();
@@ -3190,10 +3199,22 @@ static void OnGameProcess() {
         return;
     }
 
-    const VLS::VehicleProfile& profile =
-        g_profileManager.GetProfileOrDefault(modelId);
+    // A vehicle without a saved profile must receive the same starter
+    // placement/effect that the editor historically creates. This also makes
+    // new vehicles active in-game without requiring the user to open ImGui.
+    VLS::VehicleProfile* activeProfile =
+        g_profileManager.Find(modelId);
+    if (activeProfile == nullptr || activeProfile->placements.empty())
+        activeProfile = EnsureEditorProfile(modelId);
 
-    g_currentProfile = &profile;
+    if (activeProfile == nullptr) {
+        g_currentProfile = nullptr;
+        ResetVehicleGeometryScan();
+        return;
+    }
+
+    const VLS::VehicleProfile& profile = *activeProfile;
+    g_currentProfile = activeProfile;
 
     const bool nativeRgbRequested =
         g_enabled &&
