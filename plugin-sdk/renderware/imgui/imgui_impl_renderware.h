@@ -12,7 +12,9 @@ typedef void (*ImGui_RenderCallback)();
 bool ImGui_ImplRenderWare_Init(ImGui_RenderCallback renderCallback = nullptr);
 
 // Destroys the ImGui context and its textures. Hooks stay installed and pass input through to the game.
+// Active VLS clients can lock this operation for the lifetime of the plugin.
 void ImGui_ImplRenderWare_Shutdown();
+void ImGui_ImplRenderWare_SetShutdownProtection(bool enabled);
 
 // Low-level renderer APIs (for developers who manage their own ImGui context and frame loop)
 bool ImGui_ImplRenderWare_InitRenderer();
