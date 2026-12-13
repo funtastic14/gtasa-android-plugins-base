@@ -125,6 +125,10 @@ static uint32_t g_uiDiagRwInitCount = 0;
 static uint32_t g_uiDiagShutdownCount = 0;
 static bool g_uiDiagLastEditorOpen = false;
 static bool g_uiDiagLastImguiInitialized = false;
+static int g_uiDiagLastProfileModel = -999;
+static const VLS::VehicleProfile* g_uiDiagLastProfile = nullptr;
+static unsigned int g_uiDiagLastPlacementCount = 0;
+static bool g_uiDiagLastProfileBlocked = false;
 
 static void LogVLSUiDiagnostic(const char* stage, int modelId = -999,
                                const VLS::VehicleProfile* profile = nullptr) {
@@ -919,8 +923,19 @@ static void RenderEditor() {
         return;
     }
 
-    LogVLSUiDiagnostic("editor-profile-ready", modelId, profile);
-    if (g_profileManager.IsLoadBlocked(modelId)) {
+    const bool profileBlocked = g_profileManager.IsLoadBlocked(modelId);
+    const unsigned int placementCount = static_cast<unsigned int>(profile->placements.size());
+    if (modelId != g_uiDiagLastProfileModel ||
+        profile != g_uiDiagLastProfile ||
+        placementCount != g_uiDiagLastPlacementCount ||
+        profileBlocked != g_uiDiagLastProfileBlocked) {
+        LogVLSUiDiagnostic("editor-profile-state-change", modelId, profile);
+        g_uiDiagLastProfileModel = modelId;
+        g_uiDiagLastProfile = profile;
+        g_uiDiagLastPlacementCount = placementCount;
+        g_uiDiagLastProfileBlocked = profileBlocked;
+    }
+    if (profileBlocked) {
         ImGui::TextWrapped(
             "WARNING: Saved profile could not be read. VLS controls are available "
             "using temporary defaults, but changes cannot be saved until the "
