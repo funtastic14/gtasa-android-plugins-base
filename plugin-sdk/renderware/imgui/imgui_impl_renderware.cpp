@@ -61,7 +61,6 @@ constexpr int32_t VLS_NV_MULTITOUCH_CANCEL = 4;
 
 // Client: this plugin's own ImGui context. Every plugin built from this template is a client.
 bool g_bInitialized = false;
-bool g_bShutdownProtected = false;
 ImGuiContext *g_pImGuiContext = nullptr;
 ImGui_RenderCallback g_UserRenderCallback = nullptr;
 const ImGuiShared::API *g_pSharedAPI = nullptr;
@@ -1152,10 +1151,6 @@ bool ImGui_ImplRenderWare_Init(ImGui_RenderCallback renderCallback) {
 }
 
 void ImGui_ImplRenderWare_Shutdown() {
-    if (g_bShutdownProtected) {
-        logger->Info("ImGui/RW: shutdown blocked by active VLS UI protection");
-        return;
-    }
     if (!g_bInitialized)
         return;
 
@@ -1187,16 +1182,6 @@ void ImGui_ImplRenderWare_Shutdown() {
     logger->Info("ImGui/RW: shutdown completed");
 }
 
-void ImGui_ImplRenderWare_SetShutdownProtection(bool enabled) {
-    // Once VLS has registered its persistent launcher/editor client, no later
-    // caller may silently unlock the backend and destroy its context/client.
-    if (g_bShutdownProtected && !enabled) {
-        logger->Info("ImGui/RW: attempted shutdown-protection removal blocked");
-        return;
-    }
-    g_bShutdownProtected = enabled;
-    logger->Info("ImGui/RW: shutdown protection %s", enabled ? "enabled" : "disabled");
-}
 
 bool ImGui_ImplRenderWare_RenderDrawData(ImDrawData *drawData) {
     static_assert(sizeof(ImDrawIdx) == sizeof(RwImVertexIndex), "RenderWare requires 16-bit indices");
