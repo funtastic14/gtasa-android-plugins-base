@@ -118,6 +118,29 @@ static bool g_nativeRgbRenderDiagnosticLogged = false;
 // Detailed diagnostic files are opt-in; routine gameplay should not recreate them.
 static constexpr bool ENABLE_AUTOMATIC_DIAGNOSTIC_FILES = false;
 
+// Temporary UI/lifecycle diagnostics. Throttled to avoid per-frame log spam.
+static uint32_t g_uiDiagLastPeriodicMs = 0;
+static uint32_t g_uiDiagRenderFrames = 0;
+static uint32_t g_uiDiagRwInitCount = 0;
+static uint32_t g_uiDiagShutdownCount = 0;
+static bool g_uiDiagLastEditorOpen = false;
+static bool g_uiDiagLastImguiInitialized = false;
+
+static void LogVLSUiDiagnostic(const char* stage, int modelId = -999,
+                               const VLS::VehicleProfile* profile = nullptr) {
+    const uint32_t now = CTimer::GetTimeMS();
+    logger->Info(
+        "[VLS-UI-DIAG] stage=%s time=%u frame=%u rwInit=%u shutdown=%u "
+        "imgui=%d editor=%d model=%d profile=%p placements=%u blocked=%d",
+        stage, now, g_uiDiagRenderFrames, g_uiDiagRwInitCount,
+        g_uiDiagShutdownCount, g_imguiInitialized ? 1 : 0,
+        g_editorOpen ? 1 : 0, modelId, static_cast<const void*>(profile),
+        profile ? static_cast<unsigned int>(profile->placements.size()) : 0u,
+        modelId >= 0 && g_profileManager.IsLoadBlocked(modelId) ? 1 : 0
+    );
+}
+
+
 
 // ---------------------------------------------------------
 // Profile helpers
@@ -653,6 +676,27 @@ static void DrawTouchKeyboard(
 }
 
 static void RenderEditor() {
+    ++g_uiDiagRenderFrames;
+    const uint32_t diagNow = CTimer::GetTimeMS();
+    const int diagModelId = g_vehicleManager.GetCurrentModelId();
+    if (g_editorOpen != g_uiDiagLastEditorOpen ||
+        g_imguiInitialized != g_uiDiagLastImguiInitialized) {
+        LogVLSUiDiagnostic("state-transition", diagModelId);
+        g_uiDiagLastEditorOpen = g_editorOpen;
+        g_uiDiagLastImguiInitialized = g_imguiInitialized;
+    }
+    if (diagNow - g_uiDiagLastPeriodicMs >= 2000u) {
+        g_uiDiagLastPeriodicMs = diagNow;
+        const ImGuiIO& diagIo = ImGui::GetIO();
+        logger->Info(
+            "[VLS-UI-DIAG] heartbeat frame=%u display=%.0fx%.0f "
+            "model=%d imgui=%d editor=%d captureMouse=%d captureKeys=%d",
+            g_uiDiagRenderFrames, diagIo.DisplaySize.x, diagIo.DisplaySize.y,
+            diagModelId, g_imguiInitialized ? 1 : 0, g_editorOpen ? 1 : 0,
+            diagIo.WantCaptureMouse ? 1 : 0, diagIo.WantCaptureKeyboard ? 1 : 0
+        );
+    }
+
 
     // Engage capture immediately on frames where the editor is already open.
 
@@ -680,7 +724,7 @@ static void RenderEditor() {
         ImGuiWindowFlags_AlwaysAutoResize |
         ImGuiWindowFlags_NoSavedSettings;
 
-    ImGui::Begin(
+    const bool launcherBeginVisible = ImGui::Begin(
         "VLS Launcher",
         nullptr,
         launcherFlags
@@ -697,6 +741,10 @@ static void RenderEditor() {
     if (launcherPressed)
         g_editorOpen = !g_editorOpen;
 
+    if (launcherPressed)
+        LogVLSUiDiagnostic("launcher-pressed", diagModelId);
+    if (!launcherBeginVisible)
+        logger->Info("[VLS-UI-DIAG] launcher Begin returned false.");
     ImGui::End();
 
     if (!g_editorOpen) {
@@ -752,11 +800,13 @@ static void RenderEditor() {
         ImGuiWindowFlags_NoResize |
         ImGuiWindowFlags_NoCollapse;
 
-    if (!ImGui::Begin(
-            "Vehicle LED System",
-            &g_editorOpen,
-            editorFlags
-        )) {
+    const bool editorBeginVisible = ImGui::Begin(
+        "Vehicle LED System",
+        &g_editorOpen,
+        editorFlags
+    );
+    if (!editorBeginVisible) {
+        LogVLSUiDiagnostic("editor-window-not-visible", diagModelId);
         ImGui::End();
         return;
     }
@@ -840,6 +890,7 @@ static void RenderEditor() {
         g_vehicleManager.GetCurrentModelId();
 
     if (modelId < 0) {
+        LogVLSUiDiagnostic("editor-return-no-vehicle", modelId);
         ImGui::Spacing();
         ImGui::Text(
             "Enter a vehicle to edit its profile."
@@ -860,6 +911,7 @@ static void RenderEditor() {
         EnsureEditorProfile(modelId);
 
     if (profile == nullptr) {
+        LogVLSUiDiagnostic("editor-return-profile-null", modelId, profile);
         ImGui::Text("Vehicle profile could not be initialized.");
         ImGui::EndChild();
         ImGui::PopStyleVar();
@@ -867,6 +919,7 @@ static void RenderEditor() {
         return;
     }
 
+    LogVLSUiDiagnostic("editor-profile-ready", modelId, profile);
     if (g_profileManager.IsLoadBlocked(modelId)) {
         ImGui::TextWrapped(
             "WARNING: Saved profile could not be read. VLS controls are available "
@@ -3336,10 +3389,14 @@ void Init() {
 // not re-register gameplay callbacks. Recreate only the ImGui client here so
 // the editor/launcher return without duplicating vehicle/effect callbacks.
 void OnRenderWareInit() {
+    ++g_uiDiagRwInitCount;
+    LogVLSUiDiagnostic("rw-init-enter");
     // RenderWare can be torn down and initialized again during a game session.
     // Recreate only the ImGui client; gameplay callbacks remain registered once.
-    if (g_imguiInitialized)
+    if (g_imguiInitialized) {
+        LogVLSUiDiagnostic("rw-init-skipped-already-initialized");
         return;
+    }
     if (!ImGui_ImplRenderWare_Init(RenderEditor)) {
         logger->Error("VLS ImGui reinitialization failed.");
         return;
@@ -3353,6 +3410,8 @@ void OnRenderWareInit() {
 // ---------------------------------------------------------
 
 void Shutdown() {
+    ++g_uiDiagShutdownCount;
+    LogVLSUiDiagnostic("shutdown-enter");
 
     logger->Info(
         "Saving Vehicle LED System profiles..."
@@ -3378,6 +3437,7 @@ void Shutdown() {
     }
 
     g_currentProfile = nullptr;
+    LogVLSUiDiagnostic("shutdown-imgui-released");
 
     g_frameVehicles.clear();
     g_frameVehicleSet.clear();
