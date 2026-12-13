@@ -680,14 +680,17 @@ static void DrawTouchKeyboard(
 }
 
 static void DrawVLSRecoveryButton() {
-    const ImGuiIO& io = ImGui::GetIO();
-    const float buttonWidth = 156.0f;
-    const float buttonHeight = 52.0f;
-    const float x = std::max(8.0f, io.DisplaySize.x - buttonWidth - 12.0f);
+    // Keep the recovery control in the free HUD gap immediately to the right
+    // of the fixed VLS launcher (x=290, width about 172), below the map HUD
+    // and before the Giroflex siren icon. Do not place it over the weapon HUD.
+    const float buttonWidth = 124.0f;
+    const float buttonHeight = 58.0f;
+    const float x = 470.0f;
+    const float y = 50.0f;
 
-    // This is a separate, always-drawn window. It does not depend on the
-    // launcher window or on g_editorOpen, so it can restore a hidden editor.
-    ImGui::SetNextWindowPos(ImVec2(x, 12.0f), ImGuiCond_Always);
+    // This is a separate window, independent of the launcher and editor-open
+    // state, so it can restore the editor if the launcher itself disappears.
+    ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(buttonWidth, buttonHeight), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.88f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f, 6.0f));
@@ -697,11 +700,10 @@ static void DrawVLSRecoveryButton() {
         ImGuiWindowFlags_NoResize |
         ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoFocusOnAppearing |
-        ImGuiWindowFlags_AlwaysAutoResize;
+        ImGuiWindowFlags_NoFocusOnAppearing;
 
     if (ImGui::Begin("VLS Recovery###VLSRecoveryButton", nullptr, flags)) {
-        if (ImGui::Button("VLS RECOVER", ImVec2(144.0f, 40.0f))) {
+        if (ImGui::Button("VLS RECOVER", ImVec2(112.0f, 42.0f))) {
             const bool wasOpen = g_editorOpen;
             g_editorOpen = true;
             if (!wasOpen) {
