@@ -1533,53 +1533,81 @@ inline float EvaluateMotionIntensity(
     }
 
     case LedMotionPattern::KineticFan: {
-        // Two counter-rotating fan layers complete a real 360-degree turn.
-        // Blade reach, aperture and the secondary rotor breathe on slower,
-        // independent cycles so the visual keeps evolving during each turn.
+        // A full 360-degree rotor plus a 12-segment shutter. Each segment is
+        // spaced exactly 30 degrees apart and opens/closes in a smooth domino
+        // sequence. The rotor angle is continuous across the phase wrap;
+        // shutter geometry is driven by periodic sine/cosine, never a reset.
         const float px = (x - 0.5f) * aspectScaleX;
         const float py = (y - 0.5f) * aspectScaleY;
         const float angle = std::atan2(py, px);
         const float radiusLocal = std::sqrt(px * px + py * py);
-        const float rotation = wavePhase;
-        const float reverseRotation = -wavePhase * 0.72f + 0.58f;
-        const float aperture = 0.62f +
-            0.22f * std::sin(wavePhase * 0.25f + 0.4f);
+        const float rotorAngle = wavePhase;
+        const float reverseRotor = -wavePhase * 0.68f + 0.41f;
         float primary = 0.0f;
         float secondary = 0.0f;
-        for (int blade = 0; blade < 8; ++blade) {
-            const float bladeAngle = rotation +
-                static_cast<float>(blade) * (PI2 / 8.0f);
+
+        // Twelve moving shutter blades: one blade follows the previous blade
+        // by 30 degrees. Their length and angular opening change in sequence,
+        // so the geometry itself unfolds like a mechanical window shutter.
+        for (int blade = 0; blade < 12; ++blade) {
+            const float bladeOffset = static_cast<float>(blade) * (PI2 / 12.0f);
+            const float bladePhase = wavePhase + bladeOffset;
+            const float shutter = 0.5f - 0.5f * std::cos(bladePhase);
+            const float bladeAngle = rotorAngle + bladeOffset;
             const float delta = std::fabs(std::atan2(
                 std::sin(angle - bladeAngle), std::cos(angle - bladeAngle)));
-            const float reach = 0.26f + 0.39f *
-                (0.5f + 0.5f * std::sin(wavePhase * 0.5f + blade * 0.61f));
-            const float line = smooth01(clamp01(1.0f -
-                delta * std::max(radiusLocal, 0.055f) * 20.0f));
-            const float tip = clamp01(1.0f -
-                std::fabs(radiusLocal - reach) * 15.0f);
-            primary = std::max(primary, line *
-                (0.54f + 0.46f * tip) *
-                clamp01((aperture - radiusLocal + 0.16f) * 5.0f));
+
+            const float halfWidth = 0.075f + 0.105f * shutter;
+            const float angularCoverage = smooth01(clamp01(
+                (halfWidth + 0.025f - delta) / 0.05f));
+            const float innerEdge = 0.075f + 0.065f * (1.0f - shutter);
+            const float outerEdge = 0.27f + 0.43f * shutter;
+            const float innerCoverage = smooth01(clamp01(
+                (radiusLocal - innerEdge + 0.035f) / 0.07f));
+            const float outerCoverage = smooth01(clamp01(
+                (outerEdge - radiusLocal + 0.035f) / 0.07f));
+            const float bladeBody = angularCoverage *
+                innerCoverage * outerCoverage;
+
+            // A moving tip highlight makes the changing blade length legible
+            // on low-resolution LED matrices without relying on color motion.
+            const float tip = smooth01(clamp01(
+                (0.055f - std::fabs(radiusLocal - outerEdge)) / 0.055f));
+            primary = std::max(primary,
+                bladeBody * (0.62f + 0.24f * shutter) + tip * angularCoverage * 0.18f);
         }
-        for (int blade = 0; blade < 5; ++blade) {
-            const float bladeAngle = reverseRotation +
-                static_cast<float>(blade) * (PI2 / 5.0f);
+
+        // A second counter-rotating rotor supplies a distinct, faster inner
+        // mechanism. Its six blades also change reach, rather than remaining
+        // a fixed texture beneath the main fan.
+        for (int blade = 0; blade < 6; ++blade) {
+            const float offset = static_cast<float>(blade) * (PI2 / 6.0f);
+            const float bladeAngle = reverseRotor + offset;
             const float delta = std::fabs(std::atan2(
                 std::sin(angle - bladeAngle), std::cos(angle - bladeAngle)));
-            const float line = smooth01(clamp01(1.0f -
-                delta * std::max(radiusLocal, 0.05f) * 17.0f));
-            const float reach = 0.18f + 0.25f *
-                (0.5f + 0.5f * std::sin(wavePhase * 0.37f + blade * 1.1f));
-            secondary = std::max(secondary, line *
-                clamp01(1.0f - std::fabs(radiusLocal - reach) * 13.0f));
+            const float shutter = 0.5f - 0.5f *
+                std::cos(-wavePhase * 0.68f + offset);
+            const float reach = 0.18f + 0.28f * shutter;
+            const float halfWidth = 0.045f + 0.035f * shutter;
+            const float angularCoverage = smooth01(clamp01(
+                (halfWidth + 0.025f - delta) / 0.05f));
+            const float radialCoverage = smooth01(clamp01(
+                (reach - radiusLocal + 0.035f) / 0.07f)) *
+                smooth01(clamp01((radiusLocal - 0.075f + 0.035f) / 0.07f));
+            secondary = std::max(secondary, angularCoverage * radialCoverage);
         }
+
+        // Rotating guide rings and the central hub anchor the moving blades.
+        const float ringRotation = 0.5f + 0.5f * std::sin(wavePhase);
         const float ringA = clamp01(1.0f -
-            std::fabs(radiusLocal - (0.48f + 0.06f * std::sin(wavePhase * 0.5f))) * 23.0f);
+            std::fabs(radiusLocal - (0.48f + 0.055f * ringRotation)) * 23.0f);
         const float ringB = clamp01(1.0f -
-            std::fabs(radiusLocal - (0.68f + 0.035f * std::sin(wavePhase * 0.25f + 1.2f))) * 27.0f);
+            std::fabs(radiusLocal - (0.68f + 0.035f *
+                std::sin(wavePhase * 0.5f + 1.2f))) * 27.0f);
         const float hub = clamp01(1.0f - radiusLocal * 13.0f);
         return clamp01(std::max(hub, std::max(primary,
-            std::max(secondary * 0.76f, std::max(ringA * 0.48f, ringB * 0.32f)))));
+            std::max(secondary * 0.78f,
+                std::max(ringA * 0.46f, ringB * 0.30f)))));
     }
 
     case LedMotionPattern::MechanicalIris: {
