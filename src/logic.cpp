@@ -804,9 +804,12 @@ static void RenderEditor() {
         ImGuiWindowFlags_NoResize |
         ImGuiWindowFlags_NoCollapse;
 
+    // The editor may be hidden/shown only through the LED launcher. Do not
+    // expose ImGui's title-bar close control, which could silently clear the
+    // editor-open state while leaving the launcher visible.
     const bool editorBeginVisible = ImGui::Begin(
         "Vehicle LED System",
-        &g_editorOpen,
+        nullptr,
         editorFlags
     );
     if (!editorBeginVisible) {
@@ -3383,9 +3386,10 @@ void Init() {
         );
     } else {
         g_imguiInitialized = true;
+        ImGui_ImplRenderWare_SetShutdownProtection(true);
 
         logger->Info(
-            "VLS ImGui editor initialized."
+            "VLS ImGui editor initialized; forced backend shutdown protection enabled."
         );
     }
 
