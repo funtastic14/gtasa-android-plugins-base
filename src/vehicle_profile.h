@@ -230,8 +230,8 @@ enum class LedMotionPattern : uint8_t {
     // Three-column dragon motion with opposing vertical lanes and a central orbit.
     DragonOrbitFlutter,
     // Append-only IDs for the six newly selected procedural patterns.
-    PinballRicochet, KineticFan, KaleidoscopeShift,
-    ShatterRebuild, ZipperMotion, FlockingMotion
+    PinballRicochet, KineticFan, MechanicalIris,
+    HolographicDimension, MorphingGeometry, MeteorGalaxy
 };
 
 
