@@ -3491,9 +3491,17 @@ void Shutdown() {
         );
     }
 
+    // Do not destroy the ImGui client here. shutdownRwEvent is registered
+    // BEFORE CGame::ShutdownRenderWare. The shared RenderWare provider performs
+    // Coordinator::Reset() during the actual shutdown and calls ClientReset()
+    // while RenderWare is still alive. ClientReset releases GPU textures but
+    // deliberately preserves this client's context and registration so the
+    // launcher/editor can resume after initRwEvent.
     if (g_imguiInitialized) {
-        ImGui_ImplRenderWare_Shutdown();
-        g_imguiInitialized = false;
+        VLS::ProfileStorage::AppendDiagnosticText(
+            "ui_lifecycle_trace.log",
+            "VLS_UI_EVENT event=BACKEND_PRESERVED reason=shutdownRwEvent_waiting_for_coordinator_reset\n");
+        logger->Info("VLS_UI_EVENT event=BACKEND_PRESERVED reason=shutdownRwEvent_waiting_for_coordinator_reset");
     }
 
     g_currentProfile = nullptr;
