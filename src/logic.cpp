@@ -679,6 +679,43 @@ static void DrawTouchKeyboard(
     }
 }
 
+static void DrawVLSRecoveryButton() {
+    const ImGuiIO& io = ImGui::GetIO();
+    const float buttonWidth = 156.0f;
+    const float buttonHeight = 52.0f;
+    const float x = std::max(8.0f, io.DisplaySize.x - buttonWidth - 12.0f);
+
+    // This is a separate, always-drawn window. It does not depend on the
+    // launcher window or on g_editorOpen, so it can restore a hidden editor.
+    ImGui::SetNextWindowPos(ImVec2(x, 12.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(buttonWidth, buttonHeight), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.88f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f, 6.0f));
+
+    const ImGuiWindowFlags flags =
+        ImGuiWindowFlags_NoTitleBar |
+        ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoFocusOnAppearing |
+        ImGuiWindowFlags_AlwaysAutoResize;
+
+    if (ImGui::Begin("VLS Recovery###VLSRecoveryButton", nullptr, flags)) {
+        if (ImGui::Button("VLS RECOVER", ImVec2(144.0f, 40.0f))) {
+            const bool wasOpen = g_editorOpen;
+            g_editorOpen = true;
+            if (!wasOpen) {
+                g_vlsWindowXSliderActive = false;
+                g_vlsWindowXAppliedValid = false;
+            }
+            LogVLSUiDiagnostic("recovery-button-pressed", g_vehicleManager.GetCurrentModelId());
+            logger->Info("[VLS-UI-RECOVERY] editor activation requested; existing ImGui client/context retained.");
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
 static void RenderEditor() {
     ++g_uiDiagRenderFrames;
     const uint32_t diagNow = CTimer::GetTimeMS();
@@ -764,6 +801,7 @@ static void RenderEditor() {
     if (!g_editorOpen) {
         g_vlsWindowXSliderActive = false;
         g_vlsWindowXAppliedValid = false;
+        DrawVLSRecoveryButton();
         return;
     }
 
@@ -830,6 +868,7 @@ static void RenderEditor() {
             LogVLSUiDiagnostic("editor-window-not-visible", diagModelId);
         }
         ImGui::End();
+        DrawVLSRecoveryButton();
         return;
     }
 
@@ -921,6 +960,7 @@ static void RenderEditor() {
         ImGui::EndChild();
     ImGui::PopStyleVar();
         ImGui::End();
+        DrawVLSRecoveryButton();
         return;
     }
 
@@ -938,6 +978,7 @@ static void RenderEditor() {
         ImGui::EndChild();
         ImGui::PopStyleVar();
         ImGui::End();
+        DrawVLSRecoveryButton();
         return;
     }
 
@@ -1157,6 +1198,7 @@ static void RenderEditor() {
         ImGui::EndChild();
     ImGui::PopStyleVar();
         ImGui::End();
+        DrawVLSRecoveryButton();
         return;
     }
 
@@ -1271,6 +1313,7 @@ static void RenderEditor() {
     if (placement.effects.empty()) {
         ImGui::TextWrapped("Add an effect to this LED placement to begin.");
         ImGui::EndChild(); ImGui::PopStyleVar(); ImGui::End();
+        DrawVLSRecoveryButton();
         return;
     }
     ImGui::Text("Effects on this LED: %d", static_cast<int>(placement.effects.size()));
@@ -2882,6 +2925,8 @@ static void RenderEditor() {
     ImGui::EndChild();
     ImGui::PopStyleVar();
         ImGui::End();
+    // Draw last so the recovery control remains tappable above the editor.
+    DrawVLSRecoveryButton();
 }
 
 
