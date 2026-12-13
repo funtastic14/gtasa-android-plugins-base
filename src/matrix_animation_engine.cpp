@@ -244,7 +244,7 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::KineticFan:
     case LedMotionPattern::MechanicalIris:
     case LedMotionPattern::HolographicDimension:
-    case LedMotionPattern::MorphingGeometry:
+    case LedMotionPattern::HolographicKaleidoscope:
     case LedMotionPattern::MeteorGalaxy:
         return true;
     default:
