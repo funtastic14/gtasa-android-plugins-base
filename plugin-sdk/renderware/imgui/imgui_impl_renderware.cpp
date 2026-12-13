@@ -61,6 +61,7 @@ constexpr int32_t VLS_NV_MULTITOUCH_CANCEL = 4;
 
 // Client: this plugin's own ImGui context. Every plugin built from this template is a client.
 bool g_bInitialized = false;
+bool g_bShutdownProtected = false;
 ImGuiContext *g_pImGuiContext = nullptr;
 ImGui_RenderCallback g_UserRenderCallback = nullptr;
 const ImGuiShared::API *g_pSharedAPI = nullptr;
@@ -859,8 +860,14 @@ void ClientReset(void *) {
     if (g_pImGuiContext) {
         ImGui::SetCurrentContext(g_pImGuiContext);
         for (auto *texture : ImGui::GetPlatformIO().Textures) {
-            if (texture->BackendUserData)
-                DestroyTexture(texture);
+            if (!texture->BackendUserData)
+                continue;
+            const bool recreateAfterReset =
+                texture->Status == ImTextureStatus_OK ||
+                texture->Status == ImTextureStatus_WantUpdates;
+            DestroyTexture(texture);
+            if (recreateAfterReset)
+                texture->SetStatus(ImTextureStatus_WantCreate);
         }
     }
 
@@ -1139,6 +1146,10 @@ bool ImGui_ImplRenderWare_Init(ImGui_RenderCallback renderCallback) {
 }
 
 void ImGui_ImplRenderWare_Shutdown() {
+    if (g_bShutdownProtected) {
+        logger->Info("ImGui/RW: shutdown blocked by active VLS UI protection");
+        return;
+    }
     if (!g_bInitialized)
         return;
 
@@ -1168,6 +1179,11 @@ void ImGui_ImplRenderWare_Shutdown() {
         "VLS_UI_EVENT event=BACKEND_SHUTDOWN complete=1\n");
     logger->Info("VLS_UI_EVENT event=BACKEND_SHUTDOWN complete=1");
     logger->Info("ImGui/RW: shutdown completed");
+}
+
+void ImGui_ImplRenderWare_SetShutdownProtection(bool enabled) {
+    g_bShutdownProtected = enabled;
+    logger->Info("ImGui/RW: shutdown protection %s", enabled ? "enabled" : "disabled");
 }
 
 bool ImGui_ImplRenderWare_RenderDrawData(ImDrawData *drawData) {
