@@ -8,7 +8,7 @@ struct VehicleProfile;
 namespace Logic {
 
 void Init();
-void OnRenderWareShutdown();
+void Shutdown();
 void OnRenderWareInit();
 
 const VLS::VehicleProfile* GetCurrentProfile();
