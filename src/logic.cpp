@@ -743,7 +743,7 @@ static void RenderEditor() {
     const bool launcherHovered = ImGui::IsItemHovered();
     const bool launcherActive = ImGui::IsItemActive();
     if (launcherPressed)
-        g_editorOpen = true;
+        g_editorOpen = !g_editorOpen;
 
     if (launcherPressed)
         LogVLSUiDiagnostic("launcher-pressed", diagModelId);
