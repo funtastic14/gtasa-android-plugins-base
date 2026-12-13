@@ -6,6 +6,7 @@ on:
     branches:
       - diagnostic/mali-build1099
       - diagnostic/polled-touch-mali
+      - fix/restore-vls-ui-lifecycle-190
   workflow_dispatch:
 
 permissions:
