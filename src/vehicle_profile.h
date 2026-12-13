@@ -231,7 +231,7 @@ enum class LedMotionPattern : uint8_t {
     DragonOrbitFlutter,
     // Append-only IDs for the six newly selected procedural patterns.
     PinballRicochet, KineticFan, MechanicalIris,
-    HolographicDimension, MorphingGeometry, MeteorGalaxy
+    HolographicDimension, HolographicKaleidoscope, MeteorGalaxy
 };
 
 
