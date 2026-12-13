@@ -2495,6 +2495,15 @@ bool MatrixAnimationEngine::EvaluatePixel(
                     preserveEyeDetailColor = true;
                     intensity = 1.0f;
                 } else if (!hasCustomEyeTexture) {
+                    // Solid Color is the master color for the complete
+                    // procedural eyeball, including iris and pupil. Keep the
+                    // separate iris/pupil tints for the other color styles.
+                    if (effect.colorMode == LedColorMode::Solid) {
+                        red = effect.red;
+                        green = effect.green;
+                        blue = effect.blue;
+                        preserveEyeDetailColor = true;
+                    } else {
                     // The same adjustment values used by custom PNGs also
                     // control the procedural/default iris and pupil. Defaults
                     // (0.25/0.30 and 0.10/0.14) preserve the original geometry.
@@ -2553,6 +2562,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
                         red = effect.red;
                         green = effect.green;
                         blue = effect.blue;
+                    }
                     }
                     intensity = 1.0f;
                 } else {
