@@ -745,8 +745,18 @@ static void RenderEditor() {
     if (launcherPressed)
         g_editorOpen = !g_editorOpen;
 
+    ImGui::SameLine();
+    const bool launcherClosePressed = ImGui::Button("X", ImVec2(38.0f, 42.0f));
+    if (launcherClosePressed) {
+        g_editorOpen = false;
+        g_vlsWindowXSliderActive = false;
+        g_vlsWindowXAppliedValid = false;
+    }
+
     if (launcherPressed)
         LogVLSUiDiagnostic("launcher-pressed", diagModelId);
+    if (launcherClosePressed)
+        LogVLSUiDiagnostic("launcher-close-pressed", diagModelId);
     if (!launcherBeginVisible)
         logger->Info("[VLS-UI-DIAG] launcher Begin returned false.");
     ImGui::End();
@@ -804,16 +814,21 @@ static void RenderEditor() {
         ImGuiWindowFlags_NoResize |
         ImGuiWindowFlags_NoCollapse;
 
-    // The editor may be hidden/shown only through the LED launcher. Do not
-    // expose ImGui's title-bar close control, which could silently clear the
-    // editor-open state while leaving the launcher visible.
+    // The editor can be closed either from its title-bar X or from the
+    // launcher's explicit X button. The launcher remains available to reopen it.
     const bool editorBeginVisible = ImGui::Begin(
         "Vehicle LED System",
-        nullptr,
+        &g_editorOpen,
         editorFlags
     );
-    if (!editorBeginVisible) {
-        LogVLSUiDiagnostic("editor-window-not-visible", diagModelId);
+    if (!g_editorOpen || !editorBeginVisible) {
+        if (!g_editorOpen) {
+            g_vlsWindowXSliderActive = false;
+            g_vlsWindowXAppliedValid = false;
+            LogVLSUiDiagnostic("editor-close-pressed", diagModelId);
+        } else {
+            LogVLSUiDiagnostic("editor-window-not-visible", diagModelId);
+        }
         ImGui::End();
         return;
     }
