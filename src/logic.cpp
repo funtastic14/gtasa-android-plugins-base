@@ -3410,17 +3410,29 @@ void Init() {
 void OnRenderWareInit() {
     ++g_uiDiagRwInitCount;
     LogVLSUiDiagnostic("rw-init-enter");
-    // RenderWare can be torn down and initialized again during a game session.
-    // Recreate only the ImGui client; gameplay callbacks remain registered once.
+
+    // The ImGui context and shared-client registration survive ClientReset().
+    // Re-resolve RenderWare renderer entry points after the game recreates RW;
+    // do not skip this just because the logical ImGui client still exists.
     if (g_imguiInitialized) {
-        LogVLSUiDiagnostic("rw-init-skipped-already-initialized");
+        if (!ImGui_ImplRenderWare_InitRenderer()) {
+            logger->Error("VLS ImGui renderer recovery failed; client/context preserved for retry.");
+            LogVLSUiDiagnostic("rw-init-renderer-recovery-failed");
+            return;
+        }
+        ImGui_ImplRenderWare_SetShutdownProtection(true);
+        logger->Info("VLS ImGui renderer recovered; existing launcher/editor client preserved.");
+        LogVLSUiDiagnostic("rw-init-renderer-recovered");
         return;
     }
+
     if (!ImGui_ImplRenderWare_Init(RenderEditor)) {
         logger->Error("VLS ImGui reinitialization failed.");
         return;
     }
     g_imguiInitialized = true;
+    ImGui_ImplRenderWare_SetShutdownProtection(true);
+    LogVLSUiDiagnostic("rw-init-client-restored");
 }
 
 
@@ -3428,50 +3440,31 @@ void OnRenderWareInit() {
 // Shutdown
 // ---------------------------------------------------------
 
-void Shutdown() {
+void OnRenderWareShutdown() {
     ++g_uiDiagShutdownCount;
-    LogVLSUiDiagnostic("shutdown-enter");
+    LogVLSUiDiagnostic("rw-shutdown-enter");
 
-    logger->Info(
-        "Saving Vehicle LED System profiles..."
-    );
-
-    ResetAnimationRuntime();
-    VLS::NativeRgbTextureManager::Shutdown();
-    ResetVehicleGeometryScan();
+    // This event is a RenderWare resource reset, NOT a VLS/plugin shutdown.
+    // Preserve the live profile, animation/sequence controllers, pending
+    // profile state, gameplay callbacks, ImGui context and shared-client handle.
+    // Only release objects whose pointers belong to the old RenderWare scene.
+    logger->Info("VLS RenderWare reset: preserving gameplay and UI runtime.");
 
     if (g_profileManager.SaveAll()) {
-        logger->Info(
-            "VLS profiles saved successfully."
-        );
+        logger->Info("VLS profiles saved successfully.");
     } else {
-        logger->Info(
-            "Some VLS profiles could not be saved."
-        );
+        logger->Info("Some VLS profiles could not be saved.");
     }
 
-    // Do NOT shut down the ImGui client here. This function is registered on
-    // shutdownRwEvent, which runs during RenderWare resets as well as teardown.
-    // The shared ImGui coordinator has already called ClientReset() while
-    // RenderWare was alive; ClientReset releases GPU rasters but intentionally
-    // preserves this client's ImGui context and registration. Removing the
-    // client here makes the launcher/editor disappear and there is no reliable
-    // second registration point after every reset.
-    LogVLSUiDiagnostic("shutdown-imgui-client-preserved");
-
-    g_currentProfile = nullptr;
-
+    // Native VehicleLights textures and DFF geometry are RW-owned resources.
+    // Release those safely before RW teardown; OnGameProcess reloads/rebuilds
+    // them against the newly initialized scene without resetting LED effects.
+    VLS::NativeRgbTextureManager::Shutdown();
+    ResetVehicleGeometryScan();
     g_frameVehicles.clear();
     g_frameVehicleSet.clear();
 
-    g_pendingProfileLoads.clear();
-    g_profileLoadAttempted.clear();
-
-    g_lastLoggedModelId = -2;
-
-    logger->Info(
-        "Vehicle LED System shutdown completed."
-    );
+    LogVLSUiDiagnostic("rw-shutdown-runtime-preserved");
 }
 
 const VLS::VehicleProfile* GetCurrentProfile() {
