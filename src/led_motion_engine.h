@@ -2530,6 +2530,98 @@ inline float EvaluateMotionIntensity(
     }
 
 
+    case LedMotionPattern::KaleidoMirrorFolding: {
+        // Six mirrored origami panels. Each panel has a moving hinge and
+        // independently changing fold angle; vertices and crease boundaries
+        // are evaluated as geometry, not as a rotating color texture.
+        const float tau = PI2;
+        const float t = phase;
+        const float angle = std::atan2(dy, dx);
+        const float r = std::min(1.0f, radius);
+        const float sectorAngle = tau / 6.0f;
+        const float sectorCoord = (angle + tau) / sectorAngle;
+        const float sectorIndex = std::floor(sectorCoord);
+        const float local = fract(sectorCoord);
+        const float mirrored = local < 0.5f
+            ? local * 2.0f : (1.0f - local) * 2.0f;
+        const float sectorDelay = fract(sectorIndex * 0.173f);
+        const float foldPhase = fract(t * 1.1f - sectorDelay * 0.36f);
+
+        // The hinge travels through each panel. The changing fold angle
+        // displaces the panel's radial profile and bends its polygon edges.
+        const float hingePosition = 0.18f + 0.64f *
+            (0.5f + 0.5f * std::sin(tau * foldPhase));
+        const float foldAngle = 0.5f + 0.5f *
+            std::cos(tau * (foldPhase + mirrored * 0.24f));
+        const float foldDepth = 0.20f + 0.80f * foldAngle;
+        const float hingeDistance = std::fabs(mirrored - hingePosition);
+        const float hingeLine = 1.0f - smooth01(hingeDistance / 0.055f);
+        const float foldedX = mirrored +
+            (mirrored - hingePosition) * (0.22f + 0.28f * foldAngle);
+        const float foldedRadius = r * (1.0f +
+            (foldedX - mirrored) * 0.72f +
+            0.075f * std::sin(tau * (foldPhase + mirrored * 0.5f)));
+
+        // Triangular facet planes meet at the moving crease. Their edges
+        // shift continuously as the panel folds and unfolds.
+        const float facetCoord = fract(
+            foldedRadius * 2.65f + foldedX * 2.2f -
+            foldPhase * 1.45f);
+        const float facetEdge = std::min(
+            std::fabs(facetCoord),
+            std::min(std::fabs(facetCoord - 0.5f),
+                     std::fabs(facetCoord - 1.0f)));
+        const float facets = 1.0f - smooth01(facetEdge / 0.072f);
+        const float diagonalCrease = 1.0f - smooth01(
+            std::fabs(fract(foldedX * 2.0f + foldedRadius * 1.3f) - 0.5f) /
+            0.055f);
+        const float panelBoundary = 1.0f - smooth01(
+            std::min(mirrored, 1.0f - mirrored) / 0.045f);
+
+        // Directional: the fold front moves panel-to-panel with a phase lag.
+        const float directionalPhase = fract(
+            sectorIndex / 6.0f - t * 1.1f + sectorDelay * 0.2f);
+        const float directional = 1.0f - smooth01(
+            std::fabs(directionalPhase - 0.5f) / 0.16f);
+
+        // Flow: crease highlights glide along the moving folded plane.
+        const float flow = 0.5f + 0.5f * std::sin(
+            tau * (foldedRadius * 1.8f - t * 1.1f +
+                foldedX * 0.65f + foldAngle * 0.18f));
+
+        // Burst: the fold opens into paired triangular wings, then closes
+        // smoothly before the next panel takes over.
+        const float opening = smooth01(
+            (std::sin(tau * foldPhase) - 0.05f) / 0.72f);
+        const float wingPosition = 0.10f + 0.72f * opening;
+        const float wingA = 1.0f - smooth01(
+            std::fabs(mirrored - wingPosition) / 0.075f);
+        const float wingB = 1.0f - smooth01(
+            std::fabs(mirrored - (1.0f - wingPosition)) / 0.075f);
+        const float burst = std::max(wingA, wingB) *
+            opening * (0.42f + 0.58f * foldDepth);
+
+        // Spread unfolds the facets from the hinge toward the panel edges,
+        // distributing the pattern across all six mirrored sectors.
+        const float spreadFront = fract(t * 1.1f + sectorDelay * 0.29f);
+        const float spreadPosition = spreadFront;
+        const float spreadBand = 1.0f - smooth01(
+            std::fabs(mirrored - spreadPosition) / 0.11f);
+        const float radialSpread = 1.0f - smooth01(
+            std::fabs(r - (0.16f + 0.78f * spreadFront)) / 0.12f);
+        const float spread = std::max(
+            spreadBand * (0.38f + 0.62f * foldDepth),
+            radialSpread * (0.32f + 0.68f * std::fabs(
+                std::cos(sectorCoord * 0.5f * tau))));
+
+        const float geometry = std::max(
+            facets * (0.48f + 0.28f * flow),
+            std::max(directional * 0.46f,
+            std::max(burst * 0.84f, spread * 0.58f)));
+        return clamp01(0.025f + geometry * 0.77f +
+            hingeLine * 0.16f + diagonalCrease * 0.10f +
+            panelBoundary * 0.06f);
+    }
     case LedMotionPattern::InfiniteMirrorRecursion: {
         // Three nested geometric mirror chambers. Each depth layer changes
         // its own polygon boundaries and radial spacing; no global zoom or
