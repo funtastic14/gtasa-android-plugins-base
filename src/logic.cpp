@@ -2535,7 +2535,7 @@ static void RenderEditor() {
         changed = true;
     }
 
-        } else {
+    if (effect.type != VLS::LedEffectType::StroboEyes) {
         float effectColor[3] = {
             effect.red / 255.0f,
             effect.green / 255.0f,
