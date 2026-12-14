@@ -2530,6 +2530,102 @@ inline float EvaluateMotionIntensity(
     }
 
 
+    case LedMotionPattern::HolographicTessellation: {
+        // A deforming triangular/hexagonal cell network. Cell size, vertex
+        // offsets and shared boundaries evolve continuously, so the mesh
+        // visibly splits, merges and reconnects rather than scrolling as a
+        // static mosaic.
+        const float tau = PI2;
+        const float t = phase;
+        const float angle = std::atan2(dy, dx);
+        const float r = std::min(1.0f, radius);
+
+        // Slow topology morph: alternate between broad hex cells and
+        // subdivided triangular facets without a hard phase reset.
+        const float topology = 0.5f + 0.5f *
+            std::sin(tau * (t * 0.73f));
+        const float cellScale = 3.2f + 1.35f * topology;
+        const float warpA = 0.115f * std::sin(
+            tau * (t * 0.73f + dy * 0.62f));
+        const float warpB = 0.105f * std::cos(
+            tau * (t * 0.73f + dx * 0.58f));
+        const float gx = (dx + warpA) * cellScale;
+        const float gy = (dy + warpB) * cellScale;
+        const float row = std::floor(gy * 1.7320508f);
+        const float stagger = fract(row * 0.5f) * 0.5f;
+        const float cx = gx + stagger;
+        const float cy = gy * 1.7320508f;
+        const float fx = fract(cx);
+        const float fy = fract(cy);
+        const float localX = std::min(fx, 1.0f - fx);
+        const float localY = std::min(fy, 1.0f - fy);
+
+        // Moving vertices shear the cells; the diagonal term changes
+        // connectivity from hexagonal faces into paired triangular faces.
+        const float vertexWave = std::sin(
+            tau * (t * 0.73f + row * 0.19f + cx * 0.11f));
+        const float shear = (0.12f + 0.18f * topology) * vertexWave;
+        const float edgeVertical = 1.0f - smooth01(
+            std::fabs(localX - shear * (fy - 0.5f)) / 0.042f);
+        const float edgeHorizontal = 1.0f - smooth01(
+            std::fabs(localY + shear * (fx - 0.5f)) / 0.042f);
+        const float diagonalCoord = fract(fx + fy * (0.72f + 0.22f * topology) +
+            0.18f * vertexWave);
+        const float diagonalEdge = 1.0f - smooth01(
+            std::min(std::fabs(diagonalCoord),
+                std::fabs(diagonalCoord - 0.5f)) / 0.038f);
+        const float cellEdges = std::max(edgeVertical,
+            std::max(edgeHorizontal, diagonalEdge * (0.48f + 0.42f * topology)));
+
+        // Directional: a continuous diagonal wave traverses the cell field.
+        const float directionalPhase = fract(
+            (dx * 0.43f + dy * 0.57f) * 0.42f - t * 0.73f);
+        const float directional = 1.0f - smooth01(
+            std::fabs(directionalPhase - 0.5f) / 0.17f);
+
+        // Flow: vertex displacement and boundary energy travel through
+        // neighboring cells with no frame-sized discontinuity.
+        const float flow = 0.5f + 0.5f * std::sin(
+            tau * (gx * 0.31f + gy * 0.27f - t * 0.73f));
+        const float vertexPulse = 1.0f - smooth01(
+            std::fabs(fract(t * 0.73f + row * 0.13f) - 0.5f) / 0.22f);
+
+        // Burst: individual cells subdivide into three moving triangular
+        // facets, then reconnect as the pulse travels across the mesh.
+        const float burstPhase = fract(t * 0.73f +
+            std::floor(gx + gy) * 0.137f);
+        const float burstPulse = 0.5f + 0.5f *
+            std::cos(tau * burstPhase);
+        const float splitLine = 1.0f - smooth01(
+            std::fabs(fract(fx * 1.5f + fy * 1.5f +
+                burstPulse * 0.22f) - 0.5f) / 0.055f);
+        const float burst = splitLine * burstPulse;
+
+        // Spread: each cell's facets fan outward from a moving center and
+        // redistribute into six angular neighborhoods.
+        const float spreadPhase = fract(t * 0.73f + angle / tau);
+        const float spreadRadius = 0.14f + 0.78f * spreadPhase;
+        const float radialFront = 1.0f - smooth01(
+            std::fabs(r - spreadRadius) / 0.13f);
+        const float sector = angle * 6.0f / tau;
+        const float sectorLocal = std::fabs(fract(sector) - 0.5f);
+        const float sectorSpread = 1.0f - smooth01(
+            std::fabs(sectorLocal - (0.12f + 0.22f * spreadPhase)) / 0.08f);
+        const float spread = std::max(radialFront * (0.42f + 0.58f * topology),
+                                      sectorSpread * 0.62f);
+
+        // Cell junctions brighten as vertices split/merge; the cell interior
+        // remains present so the pattern never drops to a blank interval.
+        const float junction = 1.0f - smooth01(
+            std::sqrt(localX * localX + localY * localY) / 0.13f);
+        const float geometry = std::max(
+            cellEdges * (0.48f + 0.30f * flow),
+            std::max(directional * 0.40f,
+            std::max(burst * 0.76f, spread * 0.60f)));
+        return clamp01(0.035f + geometry * 0.70f +
+            vertexPulse * junction * 0.12f + flow * 0.08f);
+    }
+
     case LedMotionPattern::KaleidoMirrorFolding: {
         // Six mirrored origami panels. Each panel has a moving hinge and
         // independently changing fold angle; vertices and crease boundaries
