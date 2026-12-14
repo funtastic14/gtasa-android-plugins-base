@@ -459,6 +459,12 @@ static bool DrawMotionPatternSelector(
         case VLS::LedMotionPattern::MultiAxisCenterBurst:
         case VLS::LedMotionPattern::MirrorDiagonalDiverge:
         case VLS::LedMotionPattern::RetiredAdvancedMotionSlot:
+        // Keep patterns hidden until their individual geometry evaluators land.
+        case VLS::LedMotionPattern::MirrorFacetCascade:
+        case VLS::LedMotionPattern::InfiniteMirrorRecursion:
+        case VLS::LedMotionPattern::KaleidoMirrorFolding:
+        case VLS::LedMotionPattern::HolographicTessellation:
+        case VLS::LedMotionPattern::GeometricFractalBloom:
             return true;
         default:
             return false;
