@@ -476,7 +476,7 @@ static bool DrawMotionPatternSelector(
         1,1,1,4,4,5,5,5,3,2,1,7,7,7,7,7,7,7,7,7,7,7,7,7,5,5,5,5,5,
         5,5,5,2,2,2,2,2,2,2,4,4,3,2,2,2,2,2,2,2,2,2,9,3,3,6,6,6,6,
         6,6,6,4,4,4,4,2,2,2,2,4,6
-        ,3,4,9,9,7,4,5
+        ,3,4,9,9,7,4,5,9,9,9,9,9,9
     };
     static std::vector<const char*> variantNames;
     static std::vector<VLS::LedMotionPattern> variantPatterns;
@@ -1784,7 +1784,10 @@ static void RenderEditor() {
             "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Black Hole", "Dragon Orbit Flutter",
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
             "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
-            "Pair Flutter Wave (Per Panel)"
+            "Pair Flutter Wave (Per Panel)",
+            "Prism Kaleido Matrix", "Mirror Facet Cascade",
+            "Infinite Mirror Recursion", "Kaleido Mirror Folding",
+            "Holographic Tessellation", "Geometric Fractal Bloom"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
