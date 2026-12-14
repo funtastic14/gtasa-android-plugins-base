@@ -101,7 +101,7 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::Heartbeat, LedMotionPattern::AuroraFlow,
         LedMotionPattern::PrismPulse, LedMotionPattern::FlameFlicker,
         LedMotionPattern::Waterfall, LedMotionPattern::Vortex,
-        LedMotionPattern::PoliceFlash, LedMotionPattern::OrbitingBeacons,
+        LedMotionPattern::SinglePanelFlutterWave, LedMotionPattern::OrbitingBeacons,
         LedMotionPattern::CurvedSweep, LedMotionPattern::SquareExpand,
         LedMotionPattern::SquareCollapse, LedMotionPattern::CircleExpand,
         LedMotionPattern::CircleCollapse, LedMotionPattern::TriangleConverge,
@@ -141,7 +141,8 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::BlackHole, LedMotionPattern::PinballRicochet,
         LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
         LedMotionPattern::HolographicDimension, LedMotionPattern::HolographicKaleidoscope,
-        LedMotionPattern::MeteorGalaxy
+        LedMotionPattern::MeteorGalaxy,
+        LedMotionPattern::PairPanelFlutterWave
     };
     const uint32_t count = static_cast<uint32_t>(
         sizeof(sequentialOrder) / sizeof(sequentialOrder[0]));
@@ -177,7 +178,7 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::KnightScanner, LedMotionPattern::Heartbeat,
             LedMotionPattern::AuroraFlow, LedMotionPattern::PrismPulse,
             LedMotionPattern::FlameFlicker, LedMotionPattern::Waterfall,
-            LedMotionPattern::Vortex, LedMotionPattern::PoliceFlash,
+            LedMotionPattern::Vortex, LedMotionPattern::SinglePanelFlutterWave,
             LedMotionPattern::OrbitingBeacons, LedMotionPattern::CurvedSweep,
             LedMotionPattern::SquareExpand, LedMotionPattern::SquareCollapse,
             LedMotionPattern::CircleExpand, LedMotionPattern::CircleCollapse,
@@ -224,7 +225,8 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::BlackHole, LedMotionPattern::PinballRicochet,
             LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
             LedMotionPattern::HolographicDimension, LedMotionPattern::HolographicKaleidoscope,
-            LedMotionPattern::MeteorGalaxy
+            LedMotionPattern::MeteorGalaxy,
+            LedMotionPattern::PairPanelFlutterWave
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         for (uint32_t offset = 0; offset < size; ++offset) {
@@ -2003,14 +2005,37 @@ inline float EvaluateMotionIntensity(
         }
         return result;
     }
-    case LedMotionPattern::PoliceFlash: {
-        // Alternating left/right warning blocks with a brief center blackout.
-        const bool left = x < 0.5f;
-        const float local = phase < 0.46f ? phase / 0.46f : (phase < 0.54f ? 0.0f : (phase - 0.54f) / 0.46f);
-        const bool activeSide = phase < 0.46f ? left : !left;
-        const float pulse = local < 0.18f ? 1.0f : (local < 0.34f ? 0.12f : 0.82f);
-        const float block = (static_cast<int>(std::floor(x * 8.0f)) % 2 == 0) ? 1.0f : 0.58f;
-        return activeSide ? pulse * block : 0.025f;
+    case LedMotionPattern::SinglePanelFlutterWave:
+    case LedMotionPattern::PairPanelFlutterWave: {
+        // Per-panel replacement patterns. The legacy Shared Canvas flutter
+        // family below is intentionally left unchanged.
+        const bool paired = pattern == LedMotionPattern::PairPanelFlutterWave;
+        const float halfX = paired
+            ? (x < 0.5f ? x * 2.0f : (1.0f - x) * 2.0f)
+            : x;
+        const float wavePosition = 0.5f + 0.43f *
+            std::sin(wavePhase + halfX * PI2);
+        const float thickness = rows <= 4u ? 0.24f : (rows <= 7u ? 0.19f : 0.15f);
+        const float distance = std::fabs(y - wavePosition);
+        if (distance > thickness)
+            return 0.0f;
+        const uint16_t halfColumns = paired
+            ? std::max<uint16_t>(1u, columns / 2u)
+            : std::max<uint16_t>(1u, columns);
+        const uint16_t groupWidth = halfColumns >= 15u ? 3u :
+            static_cast<uint16_t>(std::max<float>(1.0f,
+                std::ceil(static_cast<float>(halfColumns) / 5.0f)));
+        const uint16_t localColumn = paired
+            ? static_cast<uint16_t>(x < 0.5f
+                ? std::min<float>(halfColumns - 1u, x * 2.0f * halfColumns)
+                : std::min<float>(halfColumns - 1u, (1.0f - x) * 2.0f * halfColumns))
+            : column;
+        const float within = (static_cast<float>(localColumn % groupWidth) + 0.5f) /
+            static_cast<float>(groupWidth);
+        const float blockEdge = 0.88f + 0.12f *
+            std::sin(within * 3.14159265f);
+        return clamp01(blockEdge * (0.45f + 0.55f *
+            (1.0f - distance / std::max(0.001f, thickness))));
     }
     case LedMotionPattern::OrbitingBeacons: {
         // Three independent beacon heads orbit the center on a shared ring.
