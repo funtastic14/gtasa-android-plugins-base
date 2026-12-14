@@ -942,7 +942,9 @@ static bool DrawProceduralEyelids(
         indices.reserve(GRID_X * GRID_Y * 6u);
 
     const float y = transform.y + 0.007f;
-    const uint8_t lidAlpha = ClampColor(255.0f * close);
+    // Eyelid pixels must be fully opaque; partial alpha lets the iris texture
+    // bleed through and tints even a configured black closed-eye color.
+    constexpr uint8_t lidAlpha = 255u;
     const auto appendCell = [&](float x0, float z0, float x1, float z1) {
         const uint32_t base = static_cast<uint32_t>(vertices.size());
         const float px[4] = {x0, x1, x1, x0};
