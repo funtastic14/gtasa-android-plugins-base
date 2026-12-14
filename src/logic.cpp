@@ -460,7 +460,6 @@ static bool DrawMotionPatternSelector(
         case VLS::LedMotionPattern::MirrorDiagonalDiverge:
         case VLS::LedMotionPattern::RetiredAdvancedMotionSlot:
         // Keep patterns hidden until their individual geometry evaluators land.
-        case VLS::LedMotionPattern::GeometricFractalBloom:
             return true;
         default:
             return false;
