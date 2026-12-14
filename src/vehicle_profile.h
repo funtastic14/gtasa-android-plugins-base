@@ -233,7 +233,10 @@ enum class LedMotionPattern : uint8_t {
     PinballRicochet, KineticFan, MechanicalIris,
     HolographicDimension, HolographicKaleidoscope, MeteorGalaxy,
     // Appended per-panel flutter variant; do not renumber existing saved patterns.
-    PairPanelFlutterWave
+    PairPanelFlutterWave,
+    // Six holographic geometry patterns; append-only for saved-profile compatibility.
+    PrismKaleidoMatrix, MirrorFacetCascade, InfiniteMirrorRecursion,
+    KaleidoMirrorFolding, HolographicTessellation, GeometricFractalBloom
 };
 
 
