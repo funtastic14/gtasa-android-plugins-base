@@ -2519,17 +2519,30 @@ static void RenderEditor() {
         changed = true;
     }
 
-    if (effect.type != VLS::LedEffectType::StroboEyes ||
-        (effect.textureName.empty() && effect.eyeTextures.empty())) {
+    if (effect.type == VLS::LedEffectType::StroboEyes) {
+        // Solid Eye Color must remain available even when the profile contains
+        // default/legacy eye texture entries. Those entries do not mean the
+        // user has supplied custom iris or pupil artwork.
+        if (effect.colorMode == VLS::LedColorMode::Solid) {
+            float solidEyeColor[3] = {
+                effect.red / 255.0f,
+                effect.green / 255.0f,
+                effect.blue / 255.0f
+            };
+            if (ImGui::ColorEdit3("Solid Eye Color", solidEyeColor)) {
+                effect.red = static_cast<uint8_t>(solidEyeColor[0] * 255.0f);
+                effect.green = static_cast<uint8_t>(solidEyeColor[1] * 255.0f);
+                effect.blue = static_cast<uint8_t>(solidEyeColor[2] * 255.0f);
+                changed = true;
+            }
+        }
+    } else {
         float effectColor[3] = {
             effect.red / 255.0f,
             effect.green / 255.0f,
             effect.blue / 255.0f
         };
-        const char* effectColorLabel =
-            effect.type == VLS::LedEffectType::StroboEyes
-                ? "Eyeball Color" : "Effect Color";
-        if (ImGui::ColorEdit3(effectColorLabel, effectColor)) {
+        if (ImGui::ColorEdit3("Effect Color", effectColor)) {
             effect.red = static_cast<uint8_t>(effectColor[0] * 255.0f);
             effect.green = static_cast<uint8_t>(effectColor[1] * 255.0f);
             effect.blue = static_cast<uint8_t>(effectColor[2] * 255.0f);
