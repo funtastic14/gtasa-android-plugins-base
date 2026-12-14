@@ -951,8 +951,9 @@ static bool DrawProceduralEyelids(
             const float dx = (px[k] - centerX) / halfWidth;
             const float dy = (centerZ - pz[k]) / halfHeight;
             const float margin = ProceduralEyeShapeMargin(eyeShape, dx, dy);
-            const uint8_t a = ClampColor(lidAlpha *
-                std::max(0.0f, std::min(1.0f, 0.70f + margin * 12.0f)));
+            // Fully closed eyelids must be opaque. Partial edge alpha
+            // lets the underlying pale-blue iris bleed through the lid.
+            const uint8_t a = lidAlpha;
             SetVertex(vertices.emplace_back(),
                 TransformPlacementPoint(CVector(px[k], y, pz[k]), transform, vehicleMatrix),
                 red, green, blue, a);
