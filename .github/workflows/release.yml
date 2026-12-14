@@ -1,4 +1,5 @@
 
+# Enables automatic test builds for the Strobo Eyes fix branch.
 name: Build and Release
 
 on:
