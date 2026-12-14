@@ -328,6 +328,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
+    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.105f; break;
+    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.115f; break;
+    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.095f; break;
+    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.110f; break;
+    case LedMotionPattern::HolographicTessellation: patternRate = 0.120f; break;
+    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.100f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -2524,6 +2530,55 @@ inline float EvaluateMotionIntensity(
     }
 
 
+    case LedMotionPattern::PrismKaleidoMatrix: {
+        // Six-fold holographic facet field. Geometry is evaluated analytically
+        // per LED cell: moving sector boundaries, nested polygon facets,
+        // directional sweep, structural splitting and multi-sector spread.
+        const float tau = PI2;
+        const float t = phase;
+        const float angle = std::atan2(dy, dx);
+        const float r = std::min(1.0f, radius);
+        const float sectorAngle = tau / 6.0f;
+        const float drift = 0.105f * std::sin(tau * t);
+        float localAngle = angle + drift;
+        localAngle -= std::floor((localAngle + sectorAngle * 0.5f) / sectorAngle) * sectorAngle;
+        const float sectorU = localAngle / sectorAngle;
+        const float radialFold = r * (2.0f + 0.34f * std::sin(tau * (t * 2.0f + sectorU)));
+        const float facetPhase = fract(radialFold + sectorU * 1.35f - t * 2.0f);
+        const float facetEdge = std::min(
+            std::fabs(facetPhase - 0.0f),
+            std::min(std::fabs(facetPhase - 0.5f), std::fabs(facetPhase - 1.0f)));
+        const float facetLines = 1.0f - smooth01(facetEdge / 0.075f);
+
+        // Directional sweep travels diagonally across the six mirrored sectors.
+        const float sweepCoord = x * 0.72f + y * 0.58f +
+            0.11f * std::sin(angle * 3.0f + tau * t);
+        const float sweepPhase = fract(sweepCoord * 2.15f - t * 2.0f);
+        const float directional = 1.0f - smooth01(
+            std::fabs(sweepPhase - 0.5f) / 0.19f);
+
+        // Flow continuously shifts facet boundaries without rotating a static texture.
+        const float flow = 0.5f + 0.5f * std::sin(
+            tau * (radialFold * 0.72f - t * 2.0f + sectorU * 0.7f));
+
+        // Burst is a geometric split front, staggered across alternate sectors.
+        const float burstPhase = fract(t * 2.0f + std::floor(
+            (angle + PI2) / sectorAngle) * 0.165f);
+        const float burstFront = 0.5f + 0.5f * std::sin(tau * burstPhase);
+        const float split = smooth01((burstFront - 0.70f) / 0.18f) *
+            (1.0f - smooth01(std::fabs(r - (0.30f + 0.48f * burstPhase)) / 0.10f));
+
+        // Spread redistributes the bright facet network across inner and outer rings.
+        const float spreadRadius = fract(r * 1.65f - t * 1.5f);
+        const float spread = 1.0f - smooth01(
+            std::fabs(spreadRadius - 0.5f) / 0.18f);
+
+        const float centerFacet = 1.0f - smooth01(std::fabs(r - 0.18f) / 0.10f);
+        const float geometry = std::max(facetLines * (0.48f + 0.28f * flow),
+            std::max(directional * 0.52f,
+            std::max(split * 0.82f, spread * 0.48f)));
+        return clamp01(0.035f + geometry * 0.78f + centerFacet * 0.16f);
+    }
     case LedMotionPattern::BoxCrossfire:
     case LedMotionPattern::BoxSplitBurst: {
         // One continuous horizontal field fills the panel. Crossfire sends
