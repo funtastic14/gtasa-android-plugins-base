@@ -2626,6 +2626,127 @@ inline float EvaluateMotionIntensity(
             vertexPulse * junction * 0.12f + flow * 0.08f);
     }
 
+    case LedMotionPattern::GeometricFractalBloom: {
+        // A bounded three-generation branching lattice. Branch directions,
+        // lengths and junctions deform continuously; no recursive allocation
+        // or unbounded particle growth is used.
+        const float tau = PI2;
+        const float t = phase;
+        const float angle = std::atan2(dy, dx);
+        const float r = std::min(1.0f, radius);
+
+        // Continuous bloom envelope: the branch network expands and contracts
+        // over a long cycle while its root remains visibly connected.
+        const float bloom = 0.5f + 0.5f *
+            std::sin(tau * (t * 0.62f - 0.12f));
+        const float branchReach = 0.48f + 0.46f * bloom;
+        const float rootPulse = 0.5f + 0.5f *
+            std::cos(tau * (t * 0.62f + 0.18f));
+
+        // Three generations are evaluated analytically. Each generation
+        // doubles branch density and changes its branching angle slightly.
+        float branchGeometry = 0.0f;
+        float junctionGeometry = 0.0f;
+        float directionalGeometry = 0.0f;
+        for (int generation = 0; generation < 3; ++generation) {
+            const float gen = static_cast<float>(generation);
+            const float count = 3.0f * (1.0f + gen);
+            const float generationPhase = t * 0.62f - gen * 0.117f;
+            const float bend = 0.16f * std::sin(
+                tau * (generationPhase + r * (0.42f + gen * 0.13f)));
+            const float branchAngle = angle + bend +
+                0.10f * std::sin(tau * (t * 0.62f + gen * 0.21f));
+            const float branchCoord = fract(
+                branchAngle / tau * count + 0.5f);
+            const float branchDistance = std::min(
+                branchCoord, 1.0f - branchCoord);
+            const float branchWidth = 0.026f / (1.0f + gen * 0.48f);
+            const float branchLine = 1.0f - smooth01(
+                branchDistance / branchWidth);
+
+            // Each generation occupies a different radial interval. The
+            // moving endpoint makes branches grow from parent junctions.
+            const float startRadius = 0.08f + gen * 0.205f;
+            const float endRadius = std::min(
+                branchReach, startRadius + 0.30f + 0.08f * bloom);
+            const float radialWindow = smooth01(
+                (r - startRadius + 0.035f) / 0.075f) *
+                (1.0f - smooth01(
+                    (r - endRadius + 0.025f) / 0.075f));
+            const float growthFront = 1.0f - smooth01(
+                (r - (startRadius + (endRadius - startRadius) *
+                    (0.52f + 0.48f * bloom))) / 0.12f);
+            const float generationWeight = 1.0f - gen * 0.19f;
+            branchGeometry = std::max(branchGeometry,
+                branchLine * radialWindow * generationWeight);
+            directionalGeometry = std::max(directionalGeometry,
+                branchLine * growthFront * generationWeight);
+
+            // Junctions are placed where daughter branches emerge, not as
+            // detached dots; their radii shrink with each generation.
+            const float junctionRadius = startRadius + 0.035f;
+            const float junction = 1.0f - smooth01(
+                std::fabs(r - junctionRadius) /
+                    (0.055f / (1.0f + gen * 0.25f)));
+            junctionGeometry = std::max(junctionGeometry,
+                junction * (0.58f + 0.42f * rootPulse));
+        }
+
+        // Directional: a growth front advances from root to outer branches.
+        const float growthPhase = fract(t * 0.62f);
+        const float growthFront = 0.08f + 0.84f * growthPhase;
+        const float directional = 1.0f - smooth01(
+            std::fabs(r - growthFront) / 0.105f);
+
+        // Flow: branch curvature travels along the network; the geometry
+        // bends smoothly rather than rotating as one rigid object.
+        const float flow = 0.5f + 0.5f * std::sin(
+            tau * (r * 1.7f - t * 0.62f +
+                std::sin(angle * 3.0f) * 0.12f));
+        const float flowingBranches = branchGeometry *
+            (0.58f + 0.42f * flow);
+
+        // Burst: parent branches split into paired daughter directions.
+        // The opening angle changes continuously and the parent remains
+        // connected at the branching junction.
+        const float splitPulse = 0.5f + 0.5f *
+            std::sin(tau * (t * 0.62f + 0.23f));
+        const float splitAngle = 0.12f + 0.30f * splitPulse;
+        const float daughterA = 1.0f - smooth01(
+            std::fabs(fract(angle / tau * 6.0f +
+                splitAngle / tau) - 0.5f) / 0.10f);
+        const float daughterB = 1.0f - smooth01(
+            std::fabs(fract(angle / tau * 6.0f -
+                splitAngle / tau) - 0.5f) / 0.10f);
+        const float burst = std::max(daughterA, daughterB) *
+            (0.22f + 0.78f * splitPulse) *
+            (1.0f - smooth01(std::fabs(r - (0.34f + 0.38f *
+                splitPulse)) / 0.16f));
+
+        // Spread: branch families fan into alternating angular sectors,
+        // while their tips travel outward on a continuous radial front.
+        const float sectorPhase = fract(t * 0.62f + angle / tau);
+        const float fanCoord = fract(angle / tau * 6.0f +
+            0.16f * std::sin(tau * (t * 0.62f + r)));
+        const float fanEdge = 1.0f - smooth01(
+            std::min(fanCoord, 1.0f - fanCoord) / 0.075f);
+        const float spreadFront = 0.12f + 0.80f * sectorPhase;
+        const float spreadRadial = 1.0f - smooth01(
+            std::fabs(r - spreadFront) / 0.12f);
+        const float spread = std::max(
+            fanEdge * (0.38f + 0.62f * bloom),
+            spreadRadial * (0.34f + 0.66f * fanEdge));
+
+        const float root = 1.0f - smooth01(r / 0.14f);
+        const float geometry = std::max(
+            flowingBranches,
+            std::max(directional * 0.52f,
+            std::max(burst * 0.72f, spread * 0.58f)));
+        return clamp01(0.035f + geometry * 0.70f +
+            junctionGeometry * 0.12f + root * 0.22f +
+            directionalGeometry * 0.10f);
+    }
+
     case LedMotionPattern::KaleidoMirrorFolding: {
         // Six mirrored origami panels. Each panel has a moving hinge and
         // independently changing fold angle; vertices and crease boundaries
