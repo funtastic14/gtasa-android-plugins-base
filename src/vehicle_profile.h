@@ -153,7 +153,7 @@ enum class LedMotionPattern : uint8_t {
     FlameFlicker,
     Waterfall,
     Vortex,
-    PoliceFlash,
+    SinglePanelFlutterWave,
     OrbitingBeacons,
     CurvedSweep,
     SquareExpand,
@@ -231,7 +231,9 @@ enum class LedMotionPattern : uint8_t {
     DragonOrbitFlutter,
     // Append-only IDs for the six newly selected procedural patterns.
     PinballRicochet, KineticFan, MechanicalIris,
-    HolographicDimension, HolographicKaleidoscope, MeteorGalaxy
+    HolographicDimension, HolographicKaleidoscope, MeteorGalaxy,
+    // Appended per-panel flutter variant; do not renumber existing saved patterns.
+    PairPanelFlutterWave
 };
 
 
