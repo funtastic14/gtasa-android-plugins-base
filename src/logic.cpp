@@ -476,7 +476,7 @@ static bool DrawMotionPatternSelector(
         1,1,1,4,4,5,5,5,3,2,1,7,7,7,7,7,7,7,7,7,7,7,7,7,5,5,5,5,5,
         5,5,5,2,2,2,2,2,2,2,4,4,3,2,2,2,2,2,2,2,2,2,9,3,3,6,6,6,6,
         6,6,6,4,4,4,4,2,2,2,2,4,6
-        ,3,4,9,9,7,4
+        ,3,4,9,9,7,4,5
     };
     static std::vector<const char*> variantNames;
     static std::vector<VLS::LedMotionPattern> variantPatterns;
@@ -1749,7 +1749,7 @@ static void RenderEditor() {
             "Twin Spiral", "Orbit Ring",
             "Meteor Shower", "Comet Chase", "Knight Scanner", "Heartbeat",
             "Aurora Flow", "Prism Pulse", "Flame Flicker", "Waterfall",
-            "Vortex", "Police Flash",
+            "Vortex", "Single Flutter Wave (Per Panel)",
             "Orbiting Beacons", "Curved Sweep", "Square Expand", "Square Collapse",
             "Circle Expand", "Circle Collapse", "Triangle Converge", "Comet Orbit",
             "Ladder Sweep - Pulse Rungs", "Chevron Cascade", "Ladder Sweep",
@@ -1783,7 +1783,8 @@ static void RenderEditor() {
             "Twin-Stream Serpentine", "Quad-Stream Serpentine",
             "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Black Hole", "Dragon Orbit Flutter",
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
-            "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy"
+            "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
+            "Pair Flutter Wave (Per Panel)"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
@@ -1906,7 +1907,7 @@ static void RenderEditor() {
                 "Vertical Sweep", "Side Collision", "Corner Burst", "Twin Spiral",
                 "Orbit Ring", "Meteor Shower", "Comet Chase", "Knight Scanner",
                 "Heartbeat", "Aurora Flow", "Prism Pulse", "Flame Flicker", "Waterfall",
-                "Vortex", "Police Flash", "Orbiting Beacons", "Curved Sweep",
+                "Vortex", "Single Flutter Wave (Per Panel)", "Orbiting Beacons", "Curved Sweep",
                 "Square Expand", "Square Collapse", "Circle Expand", "Circle Collapse",
                 "Triangle Converge", "Comet Orbit", "Ladder Sweep - Pulse Rungs",
                 "Chevron Cascade", "Ladder Sweep", "Multi-Axis Center Burst",
