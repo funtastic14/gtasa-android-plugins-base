@@ -2530,6 +2530,113 @@ inline float EvaluateMotionIntensity(
     }
 
 
+    case LedMotionPattern::InfiniteMirrorRecursion: {
+        // Three nested geometric mirror chambers. Each depth layer changes
+        // its own polygon boundaries and radial spacing; no global zoom or
+        // static texture rotation is used.
+        const float tau = PI2;
+        const float t = phase;
+        const float angle = std::atan2(dy, dx);
+        const float r = std::min(1.0f, radius);
+        float nestedGeometry = 0.0f;
+        float directionalGeometry = 0.0f;
+        float burstGeometry = 0.0f;
+        float spreadGeometry = 0.0f;
+        float mirrorSeams = 0.0f;
+
+        for (int layer = 0; layer < 3; ++layer) {
+            const float depth = static_cast<float>(layer);
+            const float layerScale = 1.0f + depth * 0.72f;
+            const float layerPhase = fract(t * 1.20f - depth * 0.115f);
+            const float layerAngle = angle * (1.0f + depth * 0.18f) +
+                0.075f * std::sin(tau * (layerPhase + depth * 0.09f));
+            const float polygonCount = 5.0f + depth * 2.0f;
+            const float polygonSector = tau / polygonCount;
+            float foldedAngle = layerAngle -
+                std::floor((layerAngle + polygonSector * 0.5f) /
+                    polygonSector) * polygonSector;
+            const float mirrorCoord = std::fabs(foldedAngle) /
+                (polygonSector * 0.5f);
+
+            // Recursive boundaries deform independently at each apparent depth.
+            const float boundaryWarp = 0.10f * std::sin(
+                tau * (layerPhase * 1.4f + mirrorCoord * 0.5f + depth * 0.13f));
+            const float localRadius = r * layerScale +
+                boundaryWarp * (0.35f + r);
+            const float radialCell = fract(
+                localRadius * (2.1f + depth * 0.72f) -
+                layerPhase * (1.35f + depth * 0.12f));
+            const float radialEdge = std::min(
+                std::fabs(radialCell),
+                std::fabs(radialCell - 0.5f));
+            const float radialFacet = 1.0f - smooth01(radialEdge / 0.075f);
+
+            const float angularCell = fract(
+                mirrorCoord * (1.0f + depth * 0.35f) +
+                boundaryWarp * 1.8f - layerPhase * 0.72f);
+            const float angularEdge = std::min(
+                std::fabs(angularCell),
+                std::fabs(angularCell - 0.5f));
+            const float angularFacet = 1.0f - smooth01(angularEdge / 0.065f);
+            const float layerShape = std::max(
+                radialFacet * (0.48f + 0.24f * angularFacet),
+                angularFacet * (0.42f + 0.28f * radialFacet));
+            nestedGeometry = std::max(nestedGeometry,
+                layerShape * (1.0f - depth * 0.13f));
+
+            // Directional traversal moves from the outer chamber inward,
+            // with a controlled phase offset between recursive layers.
+            const float sweepCoord = r * (1.55f + depth * 0.38f) +
+                mirrorCoord * 0.24f;
+            const float sweepPhase = fract(
+                sweepCoord - t * 1.20f + depth * 0.115f);
+            const float sweep = 1.0f - smooth01(
+                std::fabs(sweepPhase - 0.48f) / 0.16f);
+            directionalGeometry = std::max(directionalGeometry,
+                sweep * (1.0f - depth * 0.17f));
+
+            // Structural burst separates a nested chamber into mirrored
+            // polygon wedges, then reconnects before the next recursion pass.
+            const float burstPulse = smooth01(
+                (std::sin(tau * layerPhase) - 0.20f) / 0.62f);
+            const float wedgeSplit = 1.0f - smooth01(
+                std::fabs(mirrorCoord -
+                    (0.20f + 0.62f * burstPulse)) / 0.085f);
+            const float radialSplit = 1.0f - smooth01(
+                std::fabs(radialCell -
+                    (0.18f + 0.30f * burstPulse)) / 0.095f);
+            burstGeometry = std::max(burstGeometry,
+                wedgeSplit * radialSplit * burstPulse *
+                (1.0f - depth * 0.12f));
+
+            // Spread redistributes each recursive layer to a different
+            // radial band and angular sector, rather than merely scaling it.
+            const float spreadPhase = fract(
+                t * 1.20f + depth * 0.21f + mirrorCoord * 0.16f);
+            const float spreadRadius = 0.12f + 0.80f * spreadPhase;
+            const float spreadBand = 1.0f - smooth01(
+                std::fabs(r - spreadRadius) / 0.105f);
+            const float sectorDistribution = 0.35f + 0.65f *
+                std::fabs(std::cos(
+                    (mirrorCoord + depth * 0.17f) * polygonCount * 0.5f));
+            spreadGeometry = std::max(spreadGeometry,
+                spreadBand * sectorDistribution * (1.0f - depth * 0.14f));
+
+            const float seam = 1.0f - smooth01(
+                std::fabs(foldedAngle) / 0.035f);
+            mirrorSeams = std::max(mirrorSeams,
+                seam * (1.0f - depth * 0.18f));
+        }
+
+        const float flow = 0.5f + 0.5f * std::sin(
+            tau * (r * 2.6f - t * 1.2f +
+                std::sin(angle * 5.0f + tau * t) * 0.08f));
+        const float combined = std::max(
+            nestedGeometry * (0.52f + 0.26f * flow),
+            std::max(directionalGeometry * 0.46f,
+            std::max(burstGeometry * 0.86f, spreadGeometry * 0.56f)));
+        return clamp01(0.025f + combined * 0.78f + mirrorSeams * 0.12f);
+    }
     case LedMotionPattern::MirrorFacetCascade: {
         // Eight mirrored sectors carry a geometric transformation cascade.
         // Each sector has its own delayed facet state, while all boundaries
