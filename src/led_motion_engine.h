@@ -843,35 +843,28 @@ inline float EvaluateMotionIntensity(
         return d < width ? 0.025f + 0.975f * (1.0f - d / width) : 0.025f;
     }
     case LedMotionPattern::DualCounterRotatingWindmills: {
-        // Reuse the original Windmill's four-blade geometry twice. The only
-        // change is the two side-by-side pivot points and opposite rotation.
-        // The shared-canvas aspect transform keeps both rotors proportional
-        // on wide panels and on tall multi-panel stacks.
+        // Two matching four-blade rotors occupy the left and right halves.
+        // Each full revolution alternates direction; the two rotors remain
+        // counter-rotating at every moment. Run this pattern faster than v1.
         constexpr float TWO_PI = 6.28318530717958647692f;
-        // Halve the acceleration cycle to make both counter-rotating
-        // windmills visibly faster while retaining the same smooth ramp.
-        constexpr float ACCEL_CYCLE = 1.5f;
-        const float cyclePosition = longClock / ACCEL_CYCLE;
-        const float cycleIndex = std::floor(cyclePosition);
-        const float t = cyclePosition - cycleIndex;
-        // Angular velocity eases from 15% to 100%, then back to 15%.
-        const float integratedSpeed = 0.15f * t + 0.85f *
-            (0.5f * t - std::sin(TWO_PI * t) /
-                (4.0f * 3.14159265358979323846f));
-        const float turns = cycleIndex * 0.575f + integratedSpeed;
-        const float rotationPhase = turns * TWO_PI;
+        constexpr float DUAL_SPEED = 1.8f;
+        const float rotationClock = longClock * DUAL_SPEED;
+        const float cycleIndex = std::floor(rotationClock);
+        const float cycleProgress = rotationClock - cycleIndex;
+        const float reversal = (static_cast<int>(cycleIndex) & 1) == 0
+            ? 1.0f : -1.0f;
+        const float rotationPhase = cycleProgress * TWO_PI * reversal;
 
         // Each rotor owns one half of the canvas. Stretch local X by two
-        // so each four-blade windmill retains the proportions of Windmill v1.
+        // so both four-blade windmills retain the proportions of Windmill v1.
         const bool leftHalf = x < 0.5f;
         const float centerX = leftHalf ? 0.25f : 0.75f;
         const float localDx = (x - centerX) * 2.0f * aspectScaleX;
         const float localDy = dy;
         const float angle = std::atan2(localDy, localDx);
-        const float direction = leftHalf ? 1.0f : -1.0f;
-        // Exact angular profile of the original four-blade Windmill pattern.
+        const float counterRotation = leftHalf ? 1.0f : -1.0f;
         const float blade = std::cos(
-            angle * 4.0f - rotationPhase * direction);
+            angle * 4.0f - rotationPhase * counterRotation);
         return blade > 0.15f ? 1.0f : 0.08f;
     }
     case LedMotionPattern::CenterClashDispersion: {
@@ -1000,8 +993,16 @@ inline float EvaluateMotionIntensity(
         return ((blockColumn + blockRow + phaseStep) % 2u) ? 1.0f : 0.0f;
     }
     case LedMotionPattern::Windmill: {
+        // One full clockwise revolution, then one full counter-clockwise
+        // revolution; repeat continuously without a visible phase jump.
+        constexpr float TWO_PI = 6.28318530717958647692f;
+        const float cycleIndex = std::floor(longClock);
+        const float cycleProgress = longClock - cycleIndex;
+        const float direction = (static_cast<int>(cycleIndex) & 1) == 0
+            ? 1.0f : -1.0f;
+        const float rotationPhase = cycleProgress * TWO_PI * direction;
         const float angle = std::atan2(dy, dx);
-        const float blade = std::cos(angle * 4.0f - wavePhase);
+        const float blade = std::cos(angle * 4.0f - rotationPhase);
         return blade > 0.15f ? 1.0f : 0.08f;
     }
     case LedMotionPattern::Spiral: {
