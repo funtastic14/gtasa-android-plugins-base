@@ -2530,6 +2530,75 @@ inline float EvaluateMotionIntensity(
     }
 
 
+    case LedMotionPattern::MirrorFacetCascade: {
+        // Eight mirrored sectors carry a geometric transformation cascade.
+        // Each sector has its own delayed facet state, while all boundaries
+        // remain phase-continuous across the loop.
+        const float tau = PI2;
+        const float t = phase;
+        const float angle = std::atan2(dy, dx);
+        const float r = std::min(1.0f, radius);
+        const float sectorAngle = tau / 8.0f;
+        const float sectorPosition = (angle + tau) / sectorAngle;
+        const float sectorIndex = std::floor(sectorPosition);
+        const float sectorLocal = fract(sectorPosition);
+        const float mirrorLocal = sectorLocal < 0.5f
+            ? sectorLocal * 2.0f : (1.0f - sectorLocal) * 2.0f;
+        const float sectorDelay = fract(sectorIndex * 0.1375f);
+        const float cascade = fract(t * 1.35f - sectorDelay * 0.42f);
+        const float hinge = 0.5f + 0.5f * std::cos(
+            tau * (cascade + mirrorLocal * 0.42f));
+        const float foldAngle = 0.16f * std::sin(tau * cascade);
+        const float foldedRadius = r * (1.0f +
+            foldAngle * (0.35f + mirrorLocal));
+        const float facetCoord = foldedRadius * 3.15f +
+            mirrorLocal * 1.65f + 0.18f * std::sin(tau * (t + sectorDelay));
+        const float facet = fract(facetCoord - cascade * 1.75f);
+        const float facetEdge = std::min(
+            std::fabs(facet - 0.0f),
+            std::min(std::fabs(facet - 0.5f), std::fabs(facet - 1.0f)));
+        const float mirroredFacets = 1.0f - smooth01(facetEdge / 0.065f);
+
+        // Directional component: the cascade crosses the mirror sectors
+        // in sequence, rather than rotating the complete image.
+        const float sweep = fract(
+            sectorPosition / 8.0f + t * 1.35f);
+        const float directional = 1.0f - smooth01(
+            std::fabs(sweep - 0.52f) / 0.17f);
+
+        // Flow bends the facet edges continuously around each moving hinge.
+        const float flow = 0.5f + 0.5f * std::sin(
+            tau * (facetCoord * 0.72f - t * 1.75f + hinge * 0.24f));
+
+        // Burst opens paired mirrored facets in a staggered sector sequence.
+        const float burstEnvelope = smooth01(
+            (std::sin(tau * cascade) - 0.28f) / 0.55f);
+        const float splitCoordinate = std::fabs(mirrorLocal - 0.5f);
+        const float splitFront = 1.0f - smooth01(
+            std::fabs(splitCoordinate -
+                (0.08f + 0.34f * burstEnvelope)) / 0.075f);
+        const float burst = splitFront * burstEnvelope *
+            (0.45f + 0.55f * hinge);
+
+        // Spread transfers the reflected geometry from the central facets
+        // into alternating outer sectors and back into the next cascade.
+        const float spreadPhase = fract(
+            t * 1.35f + sectorDelay * 0.31f);
+        const float spreadRadius = 0.14f + 0.82f * spreadPhase;
+        const float spreadBand = 1.0f - smooth01(
+            std::fabs(r - spreadRadius) / 0.13f);
+        const float spread = spreadBand *
+            (0.35f + 0.65f * std::fabs(std::cos(
+                sectorPosition * 0.5f * tau)));
+
+        const float hingeLine = 1.0f - smooth01(
+            std::fabs(mirrorLocal - (0.5f + foldAngle * 0.45f)) / 0.045f);
+        const float geometry = std::max(
+            mirroredFacets * (0.48f + 0.30f * flow),
+            std::max(directional * 0.48f,
+            std::max(burst * 0.82f, spread * 0.58f)));
+        return clamp01(0.025f + geometry * 0.79f + hingeLine * 0.14f);
+    }
     case LedMotionPattern::PrismKaleidoMatrix: {
         // Six-fold holographic facet field. Geometry is evaluated analytically
         // per LED cell: moving sector boundaries, nested polygon facets,
