@@ -487,9 +487,9 @@ inline float EvaluateMotionIntensity(
         const float t = smoothMotion(chapterValue - static_cast<float>(chapter));
         float result = 0.0f;
         if (chapter == 0) {
-            result = chevronBand(x, y, 1.14f - 1.28f * t, 0.060f);
+            result = chevronBand(x, y, 1.40f - 1.80f * t, 0.060f);
         } else if (chapter == 1) {
-            result = chevronBand(x, y, -0.14f + 1.28f * t, 0.060f);
+            result = chevronBand(x, y, -0.40f + 1.80f * t, 0.060f);
         } else if (chapter == 2 || chapter == 3) {
             // Three separate launches with explicit temporal spacing.
             for (int i = 0; i < 3; ++i) {
@@ -497,13 +497,13 @@ inline float EvaluateMotionIntensity(
                 if (launch < 0.0f || launch > 1.0f) continue;
                 const float travel = smoothMotion(launch);
                 const float centerY = chapter == 2
-                    ? 1.14f - 1.28f * travel
-                    : -0.14f + 1.28f * travel;
+                    ? 1.40f - 1.80f * travel
+                    : -0.40f + 1.80f * travel;
                 result = std::max(result, chevronBand(x, y, centerY, 0.058f));
             }
         } else {
-            const float leftCenter = -0.14f + 1.28f * t;
-            const float rightCenter = 1.14f - 1.28f * t;
+            const float leftCenter = -0.40f + 1.80f * t;
+            const float rightCenter = 1.40f - 1.80f * t;
             result = std::max(
                 horizontalChevronBand(x, y, leftCenter, 0.060f),
                 horizontalChevronBand(x, y, rightCenter, 0.060f));
