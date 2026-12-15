@@ -1802,9 +1802,9 @@ static void RenderEditor() {
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
             "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
             "Pair Panel Flutter Wave",
-            "Prism Kaleido Matrix", "Mirror Facet Cascade",
-            "Infinite Mirror Recursion", "Kaleido Mirror Folding",
-            "Holographic Tessellation", "Geometric Fractal Bloom"
+            "Mirror Sweep", "Facet Cascade",
+            "Mirror Corridor", "Folding Panels",
+            "Grid Flow", "Chevron Burst"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
