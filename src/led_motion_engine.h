@@ -376,8 +376,16 @@ inline float EvaluateMotionIntensity(
     };
     const float mirrorX = std::fabs(x - 0.5f) * 2.0f;
     const float mirrorY = std::fabs(y - 0.5f) * 2.0f;
-    const float ping = smoothMotion(phase < 0.5f ? phase * 2.0f : (1.0f - phase) * 2.0f);
-    const float sweep = smoothMotion(phase);
+    // Every replacement motion now begins and ends on a truly empty canvas.
+    // Geometry is progressively revealed, evolves during the active interval,
+    // then dissolves before the phase wraps back to zero.
+    const float formation = smoothMotion(phase / 0.16f);
+    const float dissolution = 1.0f - smoothMotion((phase - 0.82f) / 0.18f);
+    const float reveal = formation * dissolution;
+    const float activePhase = localClamp((phase - 0.10f) / 0.80f);
+    const float ping = smoothMotion(activePhase < 0.5f
+        ? activePhase * 2.0f : (1.0f - activePhase) * 2.0f);
+    const float sweep = smoothMotion(activePhase);
     switch (pattern) {
     case LedMotionPattern::PrismKaleidoMatrix: {
         // Mirror Sweep: a broad mirrored diagonal plane travels center-edge-center.
@@ -385,7 +393,7 @@ inline float EvaluateMotionIntensity(
         const float primary = motionBand(mirrorX - front, 0.13f);
         const float crossFlow = motionBand(mirrorY - (1.0f - front), 0.17f);
         const float returnSweep = motionBand(mirrorX - (0.16f + 0.68f * (1.0f - front)), 0.085f);
-        return localClamp(0.015f + std::max(primary,
+        return reveal * localClamp(std::max(primary,
             std::max(crossFlow * 0.62f, returnSweep * 0.48f)));
     }
     case LedMotionPattern::MirrorFacetCascade: {
@@ -396,7 +404,7 @@ inline float EvaluateMotionIntensity(
         const float mirroredGate = 0.58f + 0.42f * (1.0f - mirrorX);
         const float cascade = std::max(laneA, laneB) * mirroredGate;
         const float burst = motionBand(mirrorX - (0.18f + 0.72f * ping), 0.12f);
-        return localClamp(0.015f + std::max(cascade, burst * 0.58f));
+        return reveal * localClamp(std::max(cascade, burst * 0.58f));
     }
     case LedMotionPattern::InfiniteMirrorRecursion: {
         // Mirror Corridor: nested rectangular planes slide inward and outward.
@@ -404,7 +412,7 @@ inline float EvaluateMotionIntensity(
         const float outer = motionBand(frame - (0.12f + 0.76f * ping), 0.105f);
         const float inner = motionBand(frame - (0.18f + 0.52f * (1.0f - ping)), 0.075f);
         const float directional = motionBand(mirrorX - (0.10f + 0.80f * sweep), 0.12f);
-        return localClamp(0.015f + std::max(outer,
+        return reveal * localClamp(std::max(outer,
             std::max(inner * 0.68f, directional * 0.52f)));
     }
     case LedMotionPattern::KaleidoMirrorFolding: {
@@ -413,7 +421,7 @@ inline float EvaluateMotionIntensity(
         const float hinge = motionBand(mirrorX - fold, 0.12f);
         const float panelSweep = motionBand(y - (0.10f + 0.80f * sweep), 0.17f);
         const float opposingPanel = motionBand(mirrorX - (0.88f - 0.70f * ping), 0.10f);
-        return localClamp(0.015f + std::max(hinge,
+        return reveal * localClamp(std::max(hinge,
             std::max(panelSweep * 0.70f, opposingPanel * 0.55f)));
     }
     case LedMotionPattern::HolographicTessellation: {
@@ -422,7 +430,7 @@ inline float EvaluateMotionIntensity(
         const float mainFlow = motionBand(diagonal - sweep, 0.18f);
         const float mirrorFlow = motionBand((1.0f - diagonal) - ping, 0.16f);
         const float verticalSweep = motionBand(mirrorX - (0.10f + 0.80f * ping), 0.11f);
-        return localClamp(0.015f + std::max(mainFlow,
+        return reveal * localClamp(std::max(mainFlow,
             std::max(mirrorFlow * 0.72f, verticalSweep * 0.42f)));
     }
     case LedMotionPattern::GeometricFractalBloom: {
@@ -432,7 +440,7 @@ inline float EvaluateMotionIntensity(
         const float chevron = motionBand(chevronDistance, 0.14f);
         const float burstFront = motionBand(mirrorY - spread, 0.16f);
         const float directional = motionBand(mirrorX - (0.08f + 0.84f * sweep), 0.13f);
-        return localClamp(0.015f + std::max(chevron,
+        return reveal * localClamp(std::max(chevron,
             std::max(burstFront * 0.72f, directional * 0.48f)));
     }
     default:
@@ -944,12 +952,19 @@ inline float EvaluateMotionIntensity(
         // counter-rotating at every moment. Run this pattern faster than v1.
         constexpr float TWO_PI = 6.28318530717958647692f;
         constexpr float DUAL_SPEED = 1.8f;
+        constexpr float REVOLUTIONS_PER_DIRECTION = 3.0f;
         const float rotationClock = longClock * DUAL_SPEED;
-        const float cycleIndex = std::floor(rotationClock);
-        const float cycleProgress = rotationClock - cycleIndex;
-        const float reversal = (static_cast<int>(cycleIndex) & 1) == 0
+        const float directionBlock = std::floor(
+            rotationClock / REVOLUTIONS_PER_DIRECTION);
+        const float revolutionsInBlock =
+            rotationClock - directionBlock * REVOLUTIONS_PER_DIRECTION;
+        const float reversal = (static_cast<int>(directionBlock) & 1) == 0
             ? 1.0f : -1.0f;
-        const float rotationPhase = cycleProgress * TWO_PI * reversal;
+        // Complete three full revolutions in each direction before reversing.
+        // The endpoint is an integer multiple of 360 degrees, so the blade
+        // orientation remains continuous at every direction change.
+        const float rotationPhase =
+            revolutionsInBlock * TWO_PI * reversal;
 
         // Each rotor owns one half of the canvas. Stretch local X by two
         // so both four-blade windmills retain the proportions of Windmill v1.
@@ -1092,11 +1107,17 @@ inline float EvaluateMotionIntensity(
         // One full clockwise revolution, then one full counter-clockwise
         // revolution; repeat continuously without a visible phase jump.
         constexpr float TWO_PI = 6.28318530717958647692f;
-        const float cycleIndex = std::floor(longClock);
-        const float cycleProgress = longClock - cycleIndex;
-        const float direction = (static_cast<int>(cycleIndex) & 1) == 0
+        constexpr float REVOLUTIONS_PER_DIRECTION = 3.0f;
+        const float directionBlock = std::floor(
+            longClock / REVOLUTIONS_PER_DIRECTION);
+        const float revolutionsInBlock =
+            longClock - directionBlock * REVOLUTIONS_PER_DIRECTION;
+        const float direction = (static_cast<int>(directionBlock) & 1) == 0
             ? 1.0f : -1.0f;
-        const float rotationPhase = cycleProgress * TWO_PI * direction;
+        // Three complete clockwise revolutions, then three counter-clockwise.
+        // Each reversal occurs at the same blade orientation (0/1080 degrees).
+        const float rotationPhase =
+            revolutionsInBlock * TWO_PI * direction;
         const float angle = std::atan2(dy, dx);
         const float blade = std::cos(angle * 4.0f - rotationPhase);
         return blade > 0.15f ? 1.0f : 0.08f;
