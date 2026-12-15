@@ -1238,6 +1238,22 @@ static bool ReadEffect(
     if (!ReadInt(value, "motionPlayback", motionPlayback) || motionPlayback < 0 || motionPlayback > static_cast<int>(MotionPlaybackMode::Random)) return false;
     effect.motionPlayback = static_cast<MotionPlaybackMode>(motionPlayback);
     if (!ReadUInt32(value, "motionIntervalMs", effect.motionIntervalMs) || effect.motionIntervalMs < 500 || effect.motionIntervalMs > 30000) return false;
+    if (Find(value, "spermatozoaLaneCount")) {
+        if (!ReadUInt8(value, "spermatozoaLaneCount", effect.spermatozoaLaneCount) ||
+            (effect.spermatozoaLaneCount != 3u &&
+             effect.spermatozoaLaneCount != 5u &&
+             effect.spermatozoaLaneCount != 7u))
+            return false;
+    }
+    int spermatozoaMode = static_cast<int>(effect.spermatozoaMode);
+    if (Find(value, "spermatozoaMode")) {
+        if (!ReadInt(value, "spermatozoaMode", spermatozoaMode) ||
+            spermatozoaMode < 0 ||
+            spermatozoaMode > static_cast<int>(SpermatozoaMotionMode::ExitFlow))
+            return false;
+        effect.spermatozoaMode =
+            static_cast<SpermatozoaMotionMode>(spermatozoaMode);
+    }
     int textMotion = static_cast<int>(effect.textMotion);
     if (!ReadInt(value, "textMotion", textMotion) || textMotion < 0 || textMotion > static_cast<int>(RunningTextMotion::Static)) return false;
     effect.textMotion = static_cast<RunningTextMotion>(textMotion);
@@ -1809,6 +1825,10 @@ static bool AppendEffect(
     AppendInt(output, static_cast<int>(effect.motionPlayback));
     output += ",\"motionIntervalMs\":";
     AppendUInt(output, effect.motionIntervalMs);
+    output += ",\"spermatozoaLaneCount\":";
+    AppendUInt(output, effect.spermatozoaLaneCount);
+    output += ",\"spermatozoaMode\":";
+    AppendInt(output, static_cast<int>(effect.spermatozoaMode));
     output += ",\"stroboPanelStackEnabled\":";
     output += effect.stroboPanelStackEnabled ? "true" : "false";
     output += ",\"stroboPanelCount\":";
