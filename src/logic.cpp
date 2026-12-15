@@ -1809,6 +1809,34 @@ static void RenderEditor() {
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
+        if (effect.motionPattern == VLS::LedMotionPattern::GeometricFractalBloom) {
+            static const char* spermatozoaModeNames[] = {
+                "Sequential Bounce", "Exit Flow"
+            };
+            int spermMode = static_cast<int>(effect.spermatozoaMode);
+            if (ImGui::Combo("Spermatozoa Motion", &spermMode,
+                             spermatozoaModeNames,
+                             IM_ARRAYSIZE(spermatozoaModeNames))) {
+                spermMode = std::max(0, std::min(1, spermMode));
+                effect.spermatozoaMode =
+                    static_cast<VLS::SpermatozoaMotionMode>(spermMode);
+                changed = true;
+            }
+            static const char* spermatozoaLaneNames[] = {
+                "3 Lanes", "5 Lanes", "7 Lanes"
+            };
+            int spermLane = effect.spermatozoaLaneCount == 3u ? 0 :
+                (effect.spermatozoaLaneCount == 7u ? 2 : 1);
+            if (ImGui::Combo("Spermatozoa Lane Count", &spermLane,
+                             spermatozoaLaneNames,
+                             IM_ARRAYSIZE(spermatozoaLaneNames))) {
+                spermLane = std::max(0, std::min(2, spermLane));
+                effect.spermatozoaLaneCount =
+                    spermLane == 0 ? 3u : (spermLane == 2 ? 7u : 5u);
+                changed = true;
+            }
+            ImGui::TextWrapped("Outer lanes preserve the 17-cell °°°°••••°°°°••••■ motif in opposite directions. Inner lanes use the complementary 9-cell motif.");
+        }
         ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
