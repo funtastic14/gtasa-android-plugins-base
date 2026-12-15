@@ -256,6 +256,11 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::KaleidoMirrorFolding:
     case LedMotionPattern::HolographicTessellation:
     case LedMotionPattern::GeometricFractalBloom:
+    case LedMotionPattern::PrismKaleidoMatrix:
+    case LedMotionPattern::MirrorFacetCascade:
+    case LedMotionPattern::InfiniteMirrorRecursion:
+    case LedMotionPattern::KaleidoMirrorFolding:
+    case LedMotionPattern::HolographicTessellation:
         return true;
     default:
         return false;
