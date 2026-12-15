@@ -433,16 +433,35 @@ inline float EvaluateMotionIntensity(
 
     switch (pattern) {
     case LedMotionPattern::PrismKaleidoMatrix: { // Horizontal Queue Bounce
-        float result = 0.0f;
-        for (int i = 0; i < 3; ++i) {
-            bool forward = true;
-            const float p = smoothBounce(phase + static_cast<float>(i) * 0.215f,
-                                         forward);
-            const float center = 0.20f + 0.60f * p;
-            result = std::max(result, queueUnit(
-                x, y - 0.5f, center, forward ? 1.0f : -1.0f));
-        }
-        return result;
+        // Three fixed horizontal panels travel as ONE rigid queue.
+        // Their source layout is 18 cells wide:
+        // panel 1: cells [0,2), panel 2: [4,9), panel 3: [10,15).
+        // A single shared bounce phase preserves direction, spacing and order.
+        bool movingRight = true;
+        const float travel = smoothBounce(phase, movingRight);
+        const float designScale = static_cast<float>(columns) / 18.0f;
+        const float panelOffsets[3] = {0.0f, 4.0f, 10.0f};
+        const float panelLengths[3] = {2.0f, 5.0f, 5.0f};
+        const float queueWidth = 15.0f * designScale;
+        const float maxTravel = std::max(0.0f,
+            static_cast<float>(columns) - queueWidth);
+        const float sharedOffset = travel * maxTravel;
+        const float cellX = x * static_cast<float>(columns);
+
+        // Each panel occupies its own horizontal lane; keep it one LED row
+        // thick so the three source silhouettes remain visually distinct.
+        const float lanePosition = y * 3.0f;
+        const int lane = std::min(2, std::max(0,
+            static_cast<int>(std::floor(lanePosition))));
+        const float laneCenter = (static_cast<float>(lane) + 0.5f) / 3.0f;
+        const float laneWidth = std::max(0.0001f,
+            0.5f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+        if (std::fabs(y - laneCenter) > laneWidth) return 0.0f;
+
+        const float localX = cellX - sharedOffset;
+        const float start = panelOffsets[lane] * designScale;
+        const float end = start + panelLengths[lane] * designScale;
+        return (localX >= start && localX < end) ? 1.0f : 0.0f;
     }
     case LedMotionPattern::MirrorFacetCascade: { // Vertical Queue Bounce
         float result = 0.0f;
