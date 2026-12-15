@@ -404,9 +404,6 @@ struct LedMatrixPixel {
     float brightness = 1.0f;
     float speed = 1.0f;
 
-    // Dedicated options for Spermatozoa Formation.
-    uint8_t spermatozoaLaneCount = 5; // Valid values: 3, 5, 7.
-    SpermatozoaMotionMode spermatozoaMode = SpermatozoaMotionMode::Bounce;
 };
 
 // Konfigurasi sistem LED Matrix.
@@ -459,6 +456,9 @@ struct LedEffectConfig {
     float brightness = 1.0f;
     float opacity = 1.0f;
     float speed = 1.0f;
+    // Dedicated options for Spermatozoa Formation.
+    uint8_t spermatozoaLaneCount = 5; // Valid values: 3, 5, 7.
+    SpermatozoaMotionMode spermatozoaMode = SpermatozoaMotionMode::Bounce;
 
     // Dedicated vertical panel stack for Strobo Wave. Panel cells are
     // addressed within one logical canvas; no heap-backed panel list.
