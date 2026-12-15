@@ -171,12 +171,6 @@ bool UsesGlobalRadialGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::BlackHole:
     case LedMotionPattern::MultiAxisCenterBurst:
     case LedMotionPattern::SegmentedCenterExpand:
-    case LedMotionPattern::PrismKaleidoMatrix:
-    case LedMotionPattern::MirrorFacetCascade:
-    case LedMotionPattern::InfiniteMirrorRecursion:
-    case LedMotionPattern::KaleidoMirrorFolding:
-    case LedMotionPattern::HolographicTessellation:
-    case LedMotionPattern::GeometricFractalBloom:
         return true;
     default:
         return false;
