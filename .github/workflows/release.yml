@@ -7,6 +7,7 @@ on:
     branches:
       - master
       - feature/vls-recovery-button
+      - feature/vls-six-motion-rework
     tags:
       - "v*"
   workflow_dispatch:
