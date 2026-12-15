@@ -379,6 +379,7 @@ inline float EvaluateMotionIntensity(
     const float mirrorX = std::fabs(x - 0.5f) * 2.0f;
     const float mirrorY = std::fabs(y - 0.5f) * 2.0f;
 
+    {
     // Six replacement patterns use a full-cycle clock. There is no inactive
     // phase gate: every pattern returns to its exact starting geometry at
     // phase 1 -> 0, avoiding frozen tails and visible loop jumps.
@@ -577,6 +578,7 @@ inline float EvaluateMotionIntensity(
     }
     default:
         break;
+    }
     }
     // Optional physical-aspect correction keeps radial geometry circular on
     // non-square shared canvases (including tall multi-panel stacks).
