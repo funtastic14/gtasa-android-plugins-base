@@ -433,35 +433,83 @@ inline float EvaluateMotionIntensity(
 
     switch (pattern) {
     case LedMotionPattern::PrismKaleidoMatrix: { // Horizontal Queue Bounce
-        // Three fixed horizontal panels travel as ONE rigid queue.
-        // Their source layout is 18 cells wide:
-        // panel 1: cells [0,2), panel 2: [4,9), panel 3: [10,15).
-        // A single shared bounce phase preserves direction, spacing and order.
-        bool movingRight = true;
-        const float travel = smoothBounce(phase, movingRight);
-        const float designScale = static_cast<float>(columns) / 18.0f;
-        const float panelOffsets[3] = {0.0f, 4.0f, 10.0f};
-        const float panelLengths[3] = {2.0f, 5.0f, 5.0f};
-        const float queueWidth = 15.0f * designScale;
-        const float maxTravel = std::max(0.0f,
-            static_cast<float>(columns) - queueWidth);
-        const float sharedOffset = travel * maxTravel;
-        const float cellX = x * static_cast<float>(columns);
+        // Each physical panel owns one identical 10-cell motif. The bottom
+        // panel starts first; each panel above it starts when the panel below
+        // has completed its formation and travelled 25% of its horizontal path.
+        // A panel-local clock preserves independent bounce motion while the
+        // stagger is derived from travelled distance, not a wall-clock timer.
+        const int panelCount =
+            (stroboPanelCount == 3u || stroboPanelCount == 5u ||
+             stroboPanelCount == 7u)
+            ? static_cast<int>(stroboPanelCount) : 1;
+        const int panelRows = std::max<int>(1,
+            stroboPanelCount > 0u ? static_cast<int>(stroboPanelRows)
+                                  : static_cast<int>(rows));
+        const int panelGap = stroboPanelCount > 0u
+            ? static_cast<int>(stroboPanelGapRows) : 0;
+        const int panelStride = panelRows + panelGap;
+        const int totalRows = panelCount * panelRows +
+            (panelCount - 1) * panelGap;
+        const int globalRow = std::min(totalRows - 1, std::max(0,
+            static_cast<int>(std::floor(y * static_cast<float>(totalRows)))));
+        const int panelIndex = globalRow / panelStride;
+        const int localRow = globalRow % panelStride;
+        if (panelIndex >= panelCount || localRow >= panelRows)
+            return 0.0f;
 
-        // Each panel occupies its own horizontal lane; keep it one LED row
-        // thick so the three source silhouettes remain visually distinct.
-        const float lanePosition = y * 3.0f;
-        const int lane = std::min(2, std::max(0,
-            static_cast<int>(std::floor(lanePosition))));
-        const float laneCenter = (static_cast<float>(lane) + 0.5f) / 3.0f;
-        const float laneWidth = std::max(0.0001f,
-            0.5f / static_cast<float>(std::max<uint16_t>(1u, rows)));
-        if (std::fabs(y - laneCenter) > laneWidth) return 0.0f;
+        // One horizontal row exactly at the vertical midpoint of each panel.
+        const int centerRow = (panelRows - 1) / 2;
+        if (localRow != centerRow)
+            return 0.0f;
 
-        const float localX = cellX - sharedOffset;
-        const float start = panelOffsets[lane] * designScale;
-        const float end = start + panelLengths[lane] * designScale;
-        return (localX >= start && localX < end) ? 1.0f : 0.0f;
+        // Panel indices are top-to-bottom; launch rank is bottom-to-top.
+        const int launchRank = panelCount - 1 - panelIndex;
+        constexpr float kFormationPart = 0.12f;
+        constexpr float kStaggerPerPanel = 0.17f;
+        constexpr float kTravelAfterFormation = 0.25f;
+        // During the first 12% of a one-way leg, the motif is assembled
+        // LED-by-LED at the departure edge. The next panel launches after
+        // 12% formation + 25% of the remaining travel.
+        const float launchDelay = kStaggerPerPanel;
+        const float sequenceLength = 1.0f +
+            static_cast<float>(panelCount - 1) * launchDelay;
+        const float sequenceTime = phase * sequenceLength -
+            static_cast<float>(launchRank) * launchDelay;
+        if (sequenceTime < 0.0f || sequenceTime > 1.0f)
+            return 0.0f;
+
+        const bool movingRight = sequenceTime < 0.5f;
+        const float legProgress = movingRight
+            ? sequenceTime * 2.0f
+            : (sequenceTime - 0.5f) * 2.0f;
+        const int visibleCells = std::min(10, std::max(0,
+            static_cast<int>(std::floor(
+                (legProgress / kFormationPart) * 10.0f))));
+        if (visibleCells <= 0)
+            return 0.0f;
+
+        const float moveProgress = localClamp(
+            (legProgress - kFormationPart) /
+            (1.0f - kFormationPart));
+        const float easedTravel = smoothMotion(moveProgress);
+        const float motifWidth = 10.0f /
+            static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float maxOrigin = std::max(0.0f, 1.0f - motifWidth);
+        const float origin = movingRight
+            ? easedTravel * maxOrigin
+            : (1.0f - easedTravel) * maxOrigin;
+        const int cell = static_cast<int>(std::floor(
+            (x - origin) * static_cast<float>(
+                std::max<uint16_t>(1u, columns))));
+        if (cell < 0 || cell >= 10)
+            return 0.0f;
+
+        // The motif's orientation never flips on the return journey:
+        // five dim tail LEDs followed by five bright head LEDs.
+        const int buildIndex = movingRight ? cell : (9 - cell);
+        if (buildIndex >= visibleCells)
+            return 0.0f;
+        return cell < 5 ? 0.58f : 1.0f;
     }
     case LedMotionPattern::MirrorFacetCascade: { // Vertical Queue Bounce
         float result = 0.0f;
