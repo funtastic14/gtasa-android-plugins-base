@@ -142,7 +142,13 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
         LedMotionPattern::HolographicDimension, LedMotionPattern::HolographicKaleidoscope,
         LedMotionPattern::MeteorGalaxy,
-        LedMotionPattern::PairPanelFlutterWave
+        LedMotionPattern::PairPanelFlutterWave,
+        LedMotionPattern::PrismKaleidoMatrix,
+        LedMotionPattern::MirrorFacetCascade,
+        LedMotionPattern::InfiniteMirrorRecursion,
+        LedMotionPattern::KaleidoMirrorFolding,
+        LedMotionPattern::HolographicTessellation,
+        LedMotionPattern::GeometricFractalBloom
     };
     const uint32_t count = static_cast<uint32_t>(
         sizeof(sequentialOrder) / sizeof(sequentialOrder[0]));
@@ -226,7 +232,13 @@ inline LedMotionPattern ResolveMotionPattern(
             LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
             LedMotionPattern::HolographicDimension, LedMotionPattern::HolographicKaleidoscope,
             LedMotionPattern::MeteorGalaxy,
-            LedMotionPattern::PairPanelFlutterWave
+            LedMotionPattern::PairPanelFlutterWave,
+            LedMotionPattern::PrismKaleidoMatrix,
+            LedMotionPattern::MirrorFacetCascade,
+            LedMotionPattern::InfiniteMirrorRecursion,
+            LedMotionPattern::KaleidoMirrorFolding,
+            LedMotionPattern::HolographicTessellation,
+            LedMotionPattern::GeometricFractalBloom
         };
         const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
         for (uint32_t offset = 0; offset < size; ++offset) {
