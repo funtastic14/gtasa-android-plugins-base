@@ -385,8 +385,6 @@ inline float EvaluateMotionIntensity(
         const uint16_t safeRows = std::max<uint16_t>(1u, rows);
         const uint32_t cellCount =
             static_cast<uint32_t>(safeColumns) * safeRows;
-        const uint32_t cellIndex =
-            static_cast<uint32_t>(row) * safeColumns + column;
         float order = 0.0f;
         float orderWidth = 1.5f / static_cast<float>(
             std::max<uint32_t>(1u, cellCount));
