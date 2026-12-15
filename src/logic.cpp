@@ -433,7 +433,7 @@ static bool DrawMotionPatternSelector(
     static const char* familyNames[] = {
         "Directional", "Zoom / Fade", "Wave / Flow", "Collision / Burst",
         "Radial / Orbit", "Ladder / Segmented", "Chevron / Serpentine",
-        "Progressive / Pixel", "Laser / Scanner", "Special Effects"
+        "Progressive / Pixel", "Laser / Scanner", "Special Effects", "New Motion Patterns"
     };
     const auto isUnavailablePattern = [](VLS::LedMotionPattern pattern) {
         switch (pattern) {
@@ -479,6 +479,22 @@ static bool DrawMotionPatternSelector(
         6,6,6,4,4,4,4,2,2,2,2,4,6
         ,3,4,9,9,7,4,2,9,9,9,9,9,9
     };
+    const auto patternFamily = [&](int index) -> int {
+        switch (index) {
+        case static_cast<int>(VLS::LedMotionPattern::SinglePanelFlutterWave):
+        case static_cast<int>(VLS::LedMotionPattern::PairPanelFlutterWave):
+        case static_cast<int>(VLS::LedMotionPattern::PrismKaleidoMatrix):
+        case static_cast<int>(VLS::LedMotionPattern::MirrorFacetCascade):
+        case static_cast<int>(VLS::LedMotionPattern::InfiniteMirrorRecursion):
+        case static_cast<int>(VLS::LedMotionPattern::KaleidoMirrorFolding):
+        case static_cast<int>(VLS::LedMotionPattern::HolographicTessellation):
+        case static_cast<int>(VLS::LedMotionPattern::GeometricFractalBloom):
+            return 10;
+        default:
+            return index >= 0 && index < IM_ARRAYSIZE(familyForPattern)
+                ? familyForPattern[index] : 9;
+        }
+    };
     static std::vector<const char*> variantNames;
     static std::vector<VLS::LedMotionPattern> variantPatterns;
     if (variantNames.capacity() < 140) variantNames.reserve(140);
@@ -487,14 +503,14 @@ static bool DrawMotionPatternSelector(
     const int rawPattern = static_cast<int>(selectedPattern);
     int family = rawPattern >= 0 && rawPattern < patternCount &&
         rawPattern < IM_ARRAYSIZE(familyForPattern)
-        ? familyForPattern[rawPattern] : 9;
+        ? patternFamily(rawPattern) : 9;
     const bool familyChanged =
         ImGui::Combo(familyLabel, &family, familyNames, IM_ARRAYSIZE(familyNames));
     if (familyChanged) {
         for (int i = 0; i < patternCount && i < IM_ARRAYSIZE(familyForPattern); ++i) {
             const VLS::LedMotionPattern candidate =
                 static_cast<VLS::LedMotionPattern>(i);
-            if (familyForPattern[i] == family && !isUnavailablePattern(candidate)) {
+            if (patternFamily(i) == family && !isUnavailablePattern(candidate)) {
                 selectedPattern = candidate;
                 break;
             }
@@ -507,7 +523,7 @@ static bool DrawMotionPatternSelector(
     for (int i = 0; i < patternCount && i < IM_ARRAYSIZE(familyForPattern); ++i) {
         const VLS::LedMotionPattern candidate =
             static_cast<VLS::LedMotionPattern>(i);
-        if (familyForPattern[i] != family || isUnavailablePattern(candidate))
+        if (patternFamily(i) != family || isUnavailablePattern(candidate))
             continue;
         if (i >= 0 && i < patternCount)
             variantNames.push_back(patternNames[i]);
