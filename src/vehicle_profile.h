@@ -278,6 +278,12 @@ enum class MotionPlaybackMode : uint8_t {
     Random
 };
 
+// Spermatozoa Formation has two continuous travel behaviors.
+enum class SpermatozoaMotionMode : uint8_t {
+    Bounce,
+    ExitFlow
+};
+
 // Texture-set playback is independent from gaze/blink motion playback.
 enum class EyeTexturePlaybackMode : uint8_t {
     Manual,
@@ -397,6 +403,10 @@ struct LedMatrixPixel {
 
     float brightness = 1.0f;
     float speed = 1.0f;
+
+    // Dedicated options for Spermatozoa Formation.
+    uint8_t spermatozoaLaneCount = 5; // Valid values: 3, 5, 7.
+    SpermatozoaMotionMode spermatozoaMode = SpermatozoaMotionMode::Bounce;
 };
 
 // Konfigurasi sistem LED Matrix.
