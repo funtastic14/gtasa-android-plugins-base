@@ -390,7 +390,9 @@ float EvaluatePanelMotion(
         selectedPattern, x, y, phase, sampleColumn, sampleRow,
         sampleColumns, sampleRows, aspectX, aspectY, elapsedCycles,
         effect.stroboPanelStackEnabled ? effect.stroboPanelCount : 0u,
-        effect.stroboPanelRows, effect.stroboPanelGapRows
+        effect.stroboPanelRows, effect.stroboPanelGapRows,
+        static_cast<uint8_t>(effect.spermatozoaMode),
+        effect.spermatozoaLaneCount
     );
 
     if (inheritMainPattern && frame.transitionProgress < 0.9999f) {
@@ -407,7 +409,9 @@ float EvaluatePanelMotion(
                 : 1.0f,
             elapsedCycles,
             effect.stroboPanelStackEnabled ? effect.stroboPanelCount : 0u,
-            effect.stroboPanelRows, effect.stroboPanelGapRows
+            effect.stroboPanelRows, effect.stroboPanelGapRows,
+            static_cast<uint8_t>(effect.spermatozoaMode),
+            effect.spermatozoaLaneCount
         );
         const float transitionCoverage = TransitionEngine::EvaluateIncoming(
             EffectTransitionMode::Wipe,
@@ -2809,14 +2813,18 @@ bool MatrixAnimationEngine::EvaluatePixel(
         const float nextIntensity = EvaluateMotionIntensity(
             activePattern, motionX, motionY, phase,
             sampleColumn, sampleRow, canvasColumns, canvasRows,
-            1.0f, 1.0f, elapsedCycles
+            1.0f, 1.0f, elapsedCycles, 0u, 0u, 0u,
+            static_cast<uint8_t>(effect.spermatozoaMode),
+            effect.spermatozoaLaneCount
         );
         if (effect.type != LedEffectType::RunningText &&
             localMotionFrame.transitionProgress < 0.9999f) {
             const float previousIntensity = EvaluateMotionIntensity(
                 localMotionFrame.previousPattern, motionX, motionY, phase,
                 sampleColumn, sampleRow, canvasColumns, canvasRows,
-                1.0f, 1.0f, elapsedCycles
+                1.0f, 1.0f, elapsedCycles, 0u, 0u, 0u,
+                static_cast<uint8_t>(effect.spermatozoaMode),
+                effect.spermatozoaLaneCount
             );
             // Apply the shared spatial transition engine to every automatic,
             // sequential and random motion-pattern change. The transition is
