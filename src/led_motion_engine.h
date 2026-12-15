@@ -419,14 +419,15 @@ inline float EvaluateMotionIntensity(
         return localClamp(std::max(body, nose));
     };
     const auto chevronBand = [&](float px, float py,
-                                 float centerY, float width) {
+                                 float centerY, float width, float facing) {
         const float arm = std::fabs(px - 0.5f) * 0.66f;
-        return motionBand(std::fabs(py - centerY) - arm, width);
+        return motionBand((py - centerY) - facing * arm, width);
     };
     const auto horizontalChevronBand = [&](float px, float py,
-                                           float centerX, float width) {
+                                           float centerX, float width,
+                                           float facing) {
         const float arm = std::fabs(py - 0.5f) * 0.66f;
-        return motionBand(std::fabs(px - centerX) - arm, width);
+        return motionBand((px - centerX) - facing * arm, width);
     };
 
     switch (pattern) {
@@ -487,9 +488,9 @@ inline float EvaluateMotionIntensity(
         const float t = smoothMotion(chapterValue - static_cast<float>(chapter));
         float result = 0.0f;
         if (chapter == 0) {
-            result = chevronBand(x, y, 1.40f - 1.80f * t, 0.060f);
+            result = chevronBand(x, y, 1.40f - 1.80f * t, 0.060f, 1.0f);
         } else if (chapter == 1) {
-            result = chevronBand(x, y, -0.40f + 1.80f * t, 0.060f);
+            result = chevronBand(x, y, -0.40f + 1.80f * t, 0.060f, -1.0f);
         } else if (chapter == 2 || chapter == 3) {
             // Three separate launches with explicit temporal spacing.
             for (int i = 0; i < 3; ++i) {
@@ -499,14 +500,14 @@ inline float EvaluateMotionIntensity(
                 const float centerY = chapter == 2
                     ? 1.40f - 1.80f * travel
                     : -0.40f + 1.80f * travel;
-                result = std::max(result, chevronBand(x, y, centerY, 0.058f));
+                result = std::max(result, chevronBand(x, y, centerY, 0.058f, chapter == 2 ? 1.0f : -1.0f));
             }
         } else {
             const float leftCenter = -0.40f + 1.80f * t;
             const float rightCenter = 1.40f - 1.80f * t;
             result = std::max(
-                horizontalChevronBand(x, y, leftCenter, 0.060f),
-                horizontalChevronBand(x, y, rightCenter, 0.060f));
+                horizontalChevronBand(x, y, leftCenter, 0.060f, 1.0f),
+                horizontalChevronBand(x, y, rightCenter, 0.060f, -1.0f));
         }
         return result;
     }
