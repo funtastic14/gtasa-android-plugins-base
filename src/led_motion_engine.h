@@ -330,9 +330,8 @@ inline float EvaluateMotionIntensity(
     const float patternNoise =
         static_cast<float>((patternHash >> 8u) & 0xFFFFu) / 65535.0f;
     float patternRate = 0.44f + 0.16f * patternNoise;
-    // The six selected showcase patterns deliberately run on longer clocks.
-    // This gives each one enough time to complete its full multi-phase motion
-    // before the seamless loop returns to its opening composition.
+    // Keep a substantial cycle, but avoid the excessively slow 0.085-0.12
+    // rates that made the replacement patterns appear almost stationary.
     switch (pattern) {
     case LedMotionPattern::PinballRicochet: patternRate = 0.17f; break;
     case LedMotionPattern::KineticFan: patternRate = 0.15f; break;
@@ -340,12 +339,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
-    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.105f; break;
-    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.115f; break;
-    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.095f; break;
-    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.110f; break;
-    case LedMotionPattern::HolographicTessellation: patternRate = 0.120f; break;
-    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.100f; break;
+    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.34f; break;
+    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.32f; break;
+    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.30f; break;
+    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.33f; break;
+    case LedMotionPattern::HolographicTessellation: patternRate = 0.36f; break;
+    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.32f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -362,63 +361,79 @@ inline float EvaluateMotionIntensity(
         panelPhaseOffset += 1.0f;
     phase = motionFract(longClock + panelPhaseOffset);
     const float wavePhase = PI2 * phase;
-    // Lightweight non-radial showcase patterns. Evaluated before polar math:
-    // broad mirrored planes replace per-cell trigonometry and radial geometry.
+    // Lightweight non-radial motion patterns. Each uses broad connected
+    // geometry, smooth ping-pong travel and mirrored rectangular coordinates.
+    // No polar coordinates, radial distance, per-cell trigonometry or sparkles.
     const auto localClamp = [](float value) {
         return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+    };
+    const auto smoothMotion = [&](float value) {
+        value = localClamp(value);
+        return value * value * (3.0f - 2.0f * value);
     };
     const auto motionBand = [&](float distance, float width) {
         return localClamp(1.0f - std::fabs(distance) / std::max(0.001f, width));
     };
     const float mirrorX = std::fabs(x - 0.5f) * 2.0f;
     const float mirrorY = std::fabs(y - 0.5f) * 2.0f;
-    const float sweepPhase = motionFract(phase);
+    const float ping = smoothMotion(phase < 0.5f ? phase * 2.0f : (1.0f - phase) * 2.0f);
+    const float sweep = smoothMotion(phase);
     switch (pattern) {
     case LedMotionPattern::PrismKaleidoMatrix: {
-        const float front = motionFract(sweepPhase * 0.72f + y * 0.58f);
-        const float main = motionBand(mirrorX - front, 0.105f);
-        const float returnPlane = motionBand(mirrorX - (1.0f - front), 0.075f);
-        const float flow = motionBand(mirrorY - motionFract(front + 0.18f), 0.19f);
-        return localClamp(0.02f + std::max(main, std::max(returnPlane * 0.82f, flow * 0.48f)));
+        // Mirror Sweep: a broad mirrored diagonal plane travels center-edge-center.
+        const float front = ping;
+        const float primary = motionBand(mirrorX - front, 0.13f);
+        const float crossFlow = motionBand(mirrorY - (1.0f - front), 0.17f);
+        const float returnSweep = motionBand(mirrorX - (0.16f + 0.68f * (1.0f - front)), 0.085f);
+        return localClamp(0.015f + std::max(primary,
+            std::max(crossFlow * 0.62f, returnSweep * 0.48f)));
     }
     case LedMotionPattern::MirrorFacetCascade: {
-        const float lane = std::floor(mirrorX * 3.0f);
-        const float local = motionFract(sweepPhase * 0.78f + y * 0.72f - lane * 0.115f);
-        const float front = motionBand(local - 0.48f, 0.16f);
-        const float burst = motionBand(local - 0.78f, 0.12f);
-        return localClamp(0.025f + std::max(front * 0.88f, burst * 0.62f));
+        // Facet Cascade: three broad mirrored horizontal lanes pass in sequence.
+        const float laneA = motionBand(y - (0.12f + 0.76f * sweep), 0.16f);
+        const float laneB = motionBand((1.0f - y) - (0.12f + 0.76f * smoothMotion(
+            phase < 0.5f ? (phase + 0.18f) * 2.0f : (1.18f - phase) * 2.0f)), 0.16f);
+        const float mirroredGate = 0.58f + 0.42f * (1.0f - mirrorX);
+        const float cascade = std::max(laneA, laneB) * mirroredGate;
+        const float burst = motionBand(mirrorX - (0.18f + 0.72f * ping), 0.12f);
+        return localClamp(0.015f + std::max(cascade, burst * 0.58f));
     }
     case LedMotionPattern::InfiniteMirrorRecursion: {
+        // Mirror Corridor: nested rectangular planes slide inward and outward.
         const float frame = std::max(mirrorX, mirrorY);
-        const float depth = motionFract(sweepPhase * 0.68f);
-        const float movingFrame = motionBand(frame - depth, 0.095f);
-        const float innerFrame = motionBand(frame - motionFract(depth + 0.34f), 0.065f);
-        const float directional = motionBand(mirrorX - motionFract(depth + y * 0.32f), 0.12f);
-        return localClamp(0.02f + std::max(movingFrame, std::max(innerFrame * 0.66f, directional * 0.42f)));
+        const float outer = motionBand(frame - (0.12f + 0.76f * ping), 0.105f);
+        const float inner = motionBand(frame - (0.18f + 0.52f * (1.0f - ping)), 0.075f);
+        const float directional = motionBand(mirrorX - (0.10f + 0.80f * sweep), 0.12f);
+        return localClamp(0.015f + std::max(outer,
+            std::max(inner * 0.68f, directional * 0.52f)));
     }
     case LedMotionPattern::KaleidoMirrorFolding: {
-        const float fold = 0.18f + 0.64f * (sweepPhase < 0.5f
-            ? sweepPhase * 2.0f : (1.0f - sweepPhase) * 2.0f);
-        const float hinge = motionBand(mirrorX - fold, 0.085f);
-        const float panelFlow = motionBand(mirrorY - motionFract(sweepPhase * 0.8f + mirrorX * 0.42f), 0.15f);
-        const float opening = motionBand(mirrorX - (1.0f - fold), 0.11f);
-        return localClamp(0.025f + std::max(hinge, std::max(panelFlow * 0.72f, opening * 0.54f)));
+        // Folding Panels: two broad mirrored panels open and close around a hinge.
+        const float fold = 0.12f + 0.76f * ping;
+        const float hinge = motionBand(mirrorX - fold, 0.12f);
+        const float panelSweep = motionBand(y - (0.10f + 0.80f * sweep), 0.17f);
+        const float opposingPanel = motionBand(mirrorX - (0.88f - 0.70f * ping), 0.10f);
+        return localClamp(0.015f + std::max(hinge,
+            std::max(panelSweep * 0.70f, opposingPanel * 0.55f)));
     }
     case LedMotionPattern::HolographicTessellation: {
-        const float gx = motionFract(x * 3.0f - sweepPhase * 0.72f);
-        const float gy = motionFract(y * 2.0f - sweepPhase * 0.54f);
-        const float vertical = motionBand(std::min(gx, 1.0f - gx) - 0.035f, 0.075f);
-        const float horizontal = motionBand(std::min(gy, 1.0f - gy) - 0.035f, 0.075f);
-        const float diagonalFlow = motionBand(motionFract(x * 0.48f + y * 0.52f - sweepPhase) - 0.5f, 0.19f);
-        return localClamp(0.02f + std::max(vertical, std::max(horizontal * 0.84f, diagonalFlow * 0.38f)));
+        // Grid Flow: broad connected bands sweep diagonally; no stationary grid texture.
+        const float diagonal = (x * 0.62f + y * 0.38f);
+        const float mainFlow = motionBand(diagonal - sweep, 0.18f);
+        const float mirrorFlow = motionBand((1.0f - diagonal) - ping, 0.16f);
+        const float verticalSweep = motionBand(mirrorX - (0.10f + 0.80f * ping), 0.11f);
+        return localClamp(0.015f + std::max(mainFlow,
+            std::max(mirrorFlow * 0.72f, verticalSweep * 0.42f)));
     }
     case LedMotionPattern::GeometricFractalBloom: {
-        const float spread = 0.12f + 0.78f * (sweepPhase < 0.5f
-            ? sweepPhase * 2.0f : (1.0f - sweepPhase) * 2.0f);
-        const float chevron = motionBand(mirrorX - (mirrorY * 0.72f + spread * 0.28f), 0.105f);
-        const float burstFront = motionBand(mirrorY - spread, 0.14f);
-        const float directional = motionBand(mirrorX - motionFract(sweepPhase * 0.8f + mirrorY * 0.52f), 0.12f);
-        return localClamp(0.025f + std::max(chevron, std::max(burstFront * 0.76f, directional * 0.42f)));
+        // Chevron Burst: a thick mirrored V opens outward and folds back inward.
+        const float spread = 0.10f + 0.82f * ping;
+        const float chevronDistance = std::fabs(mirrorX - (mirrorY * 0.72f + spread * 0.28f));
+        const float chevron = motionBand(chevronDistance, 0.14f);
+        const float burstFront = motionBand(mirrorY - spread, 0.16f);
+        const float directional = motionBand(mirrorX - (0.08f + 0.84f * sweep), 0.13f);
+        return localClamp(0.015f + std::max(chevron,
+            std::max(burstFront * 0.72f, directional * 0.48f)));
     }
     default:
         break;
