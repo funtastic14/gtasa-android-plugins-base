@@ -412,7 +412,7 @@ inline float EvaluateMotionIntensity(
         // Two broad flowing fronts travel in opposite directions. Their
         // crossing point drifts continuously instead of resetting at cycle end.
         const float shift = wavePhase;
-        const float bend = 0.20f * std::sin(shift * 0.5f);
+        const float bend = 0.20f * std::sin(shift);
         const float curveA = 0.5f + bend +
             0.23f * std::sin(shift + (x - 0.5f) * 3.4f);
         const float curveB = 0.5f - bend +
@@ -513,7 +513,7 @@ inline float EvaluateMotionIntensity(
         const float slope = 0.48f * std::cos(phaseA);
         const float u = x - 0.5f - shift;
         const float mainFold = 0.5f + slope * u +
-            0.20f * std::sin(phaseA * 0.5f) * (1.0f - 3.0f * u * u);
+            0.20f * std::sin(phaseA) * (1.0f - 3.0f * u * u);
         const float secondaryShift = 0.12f * std::sin(phaseB);
         const float secondary = 0.5f - 0.34f * std::cos(phaseB) *
             (x - 0.5f - secondaryShift);
