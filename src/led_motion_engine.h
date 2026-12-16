@@ -394,57 +394,75 @@ inline float EvaluateMotionIntensity(
     const float mirrorY = std::fabs(y - 0.5f) * 2.0f;
 
     switch (pattern) {
-    case LedMotionPattern::PrismKaleidoMatrix: { // Twin Sails
-        const float travel = 0.5f + 0.34f * std::sin(wavePhase * 0.82f);
-        const float spread = 0.10f + 0.22f * (0.5f + 0.5f * std::cos(wavePhase * 0.58f));
-        const float taper = std::max(0.0f, 1.0f - std::fabs(x - travel) / 0.68f);
-        const float tip = 0.5f + 0.035f * std::sin(wavePhase * 0.82f + 1.1f);
-        const float upperEdge = tip - spread * taper;
-        const float lowerEdge = tip + spread * taper;
-        const float upper = motionBand(y - upperEdge, rows <= 1u ? 0.30f : 0.085f);
-        const float lower = motionBand(y - lowerEdge, rows <= 1u ? 0.30f : 0.085f);
-        const float sailBody = motionBand(y - tip, rows <= 1u ? 0.40f : spread * taper) * taper * 0.22f;
-        return std::max(sailBody, std::max(upper, lower));
+    case LedMotionPattern::PrismKaleidoMatrix: { // Crescent Relay
+        // A broad curved front glides side-to-side; its paired return arc
+        // follows with a phase offset and exchanges upper/lower positions.
+        const float travel = 0.5f + 0.23f * std::sin(wavePhase);
+        const float centerY = 0.5f + 0.075f * std::cos(wavePhase * 2.0f);
+        const float u = (x - travel) / 0.49f;
+        const float profile = std::sqrt(std::max(0.0f, 1.0f - u * u));
+        const float bow = 0.29f * profile;
+        const float arcA = motionBand(y - (centerY - bow), rows <= 1u ? 0.30f : 0.095f);
+        const float arcB = motionBand(y - (centerY + bow), rows <= 1u ? 0.30f : 0.095f);
+        const float tip = motionBand(x - travel, 0.055f) *
+            motionBand(y - centerY, rows <= 1u ? 0.34f : 0.18f);
+        return std::max(tip, std::max(arcA, arcB) * (0.55f + 0.45f * profile));
     }
-    case LedMotionPattern::MirrorFacetCascade: { // Ribbon Braid
-        const float u = x * 2.0f - 1.0f;
-        const float braid = std::sin(wavePhase * 0.92f + u * 2.35f);
-        const float envelope = 0.78f + 0.22f * std::cos(u * 1.5707963f);
-        const float offset = 0.255f * braid * envelope;
-        const float width = rows <= 1u ? 0.30f : 0.105f;
-        const float first = motionBand(y - (0.5f + offset), width);
-        const float second = motionBand(y - (0.5f - offset), width);
-        const float crossing = motionBand(y - 0.5f, rows <= 1u ? 0.28f : 0.055f) *
-            (0.18f + 0.22f * (1.0f - std::fabs(braid)));
-        return std::max(crossing, std::max(first, second));
+    case LedMotionPattern::MirrorFacetCascade: { // Crossing Currents
+        // Two broad flowing fronts travel in opposite directions. Their
+        // crossing point drifts continuously instead of resetting at cycle end.
+        const float shift = wavePhase;
+        const float bend = 0.20f * std::sin(shift * 0.5f);
+        const float curveA = 0.5f + bend +
+            0.23f * std::sin(shift + (x - 0.5f) * 3.4f);
+        const float curveB = 0.5f - bend +
+            0.23f * std::sin(-shift + (x - 0.5f) * 3.4f + 3.14159265f);
+        const float width = rows <= 1u ? 0.28f : 0.095f;
+        const float a = motionBand(y - curveA, width);
+        const float b = motionBand(y - curveB, width);
+        const float crossing = motionBand(y - 0.5f, rows <= 1u ? 0.32f : 0.055f) *
+            motionBand(x - (0.5f + 0.28f * std::sin(shift)), 0.12f) * 0.24f;
+        return std::max(crossing, std::max(a, b));
     }
-    case LedMotionPattern::InfiniteMirrorRecursion: { // Wavefront Relay
-        const float local = wrap01(phase * 2.0f);
-        if (local > 0.76f) return 0.0f;
-        const float progress = smoothMotion(local / 0.76f);
-        const float centerX = -0.24f + 1.48f * progress;
-        const float width = 0.035f + 0.11f * std::sin(3.14159265f * progress);
-        const float u = (x - centerX) / 0.42f;
-        const float arch = 0.5f + 0.24f * (1.0f - u * u);
-        const float front = motionBand(x - centerX, width) *
-            motionBand(y - arch, rows <= 1u ? 0.36f : 0.19f);
-        const float wakeX = centerX - 0.13f;
-        const float wakeU = (x - wakeX) / 0.46f;
-        const float wakeArch = 0.5f + 0.20f * (1.0f - wakeU * wakeU);
-        const float wake = motionBand(x - wakeX, width * 1.65f) *
-            motionBand(y - wakeArch, rows <= 1u ? 0.34f : 0.14f) * 0.38f;
-        return std::max(front, wake);
+    case LedMotionPattern::InfiniteMirrorRecursion: { // Tilted Ribbon
+        // One wide ribbon translates diagonally while its tilt and gentle
+        // curvature change together on a closed, phase-continuous path.
+        const float angle = wavePhase;
+        const float slope = 0.62f * std::sin(angle);
+        const float curve = 0.13f * std::sin(angle + 1.5707963f);
+        const float drift = 0.18f * std::cos(angle);
+        const float u = x - 0.5f;
+        const float center = 0.5f + drift + slope * u + curve * (1.0f - 4.0f * u * u);
+        const float width = rows <= 1u ? 0.34f : 0.115f;
+        const float ribbon = motionBand(y - center, width);
+        const float highlight = motionBand(y - (center - 0.10f * std::cos(angle)), 
+            rows <= 1u ? 0.38f : 0.045f) * 0.26f;
+        return std::max(ribbon, highlight);
     }
-    case LedMotionPattern::KaleidoMirrorFolding: { // Sliding Gates
-        const float open = 0.5f - 0.5f * std::cos(wavePhase);
-        const float leftEdge = 0.5f - 0.43f * open;
-        const float rightEdge = 0.5f + 0.43f * open;
-        const float thickness = 0.055f + 0.018f * (0.5f + 0.5f * std::sin(wavePhase * 2.0f));
-        const float leftGate = motionBand(x - leftEdge, thickness);
-        const float rightGate = motionBand(x - rightEdge, thickness);
-        const float centerSeal = motionBand(x - 0.5f, 0.025f) * (1.0f - open) * 0.42f;
-        const float rail = rows <= 1u ? 0.0f : motionBand(y - 0.5f, 0.49f) * 0.10f;
-        return std::max(centerSeal, std::max(leftGate, std::max(rightGate, rail)));
+    case LedMotionPattern::KaleidoMirrorFolding: { // Rolling Panel
+        // A single broad frame rolls through a smooth elliptical path while
+        // its projected width and height trade proportions continuously.
+        const float angle = wavePhase;
+        const float centerX = 0.5f + 0.17f * std::sin(angle);
+        const float centerY = 0.5f + 0.13f * std::cos(angle);
+        const float c = std::cos(angle * 0.5f);
+        const float s = std::sin(angle * 0.5f);
+        const float dx = x - centerX;
+        const float dy = y - centerY;
+        const float rx = dx * c + dy * s;
+        const float ry = -dx * s + dy * c;
+        const float halfW = 0.20f + 0.075f * (0.5f + 0.5f * std::cos(angle));
+        const float halfH = rows <= 1u ? 0.0f : 0.25f +
+            0.085f * (0.5f - 0.5f * std::cos(angle));
+        const float nx = std::fabs(rx) / halfW;
+        if (rows <= 1u) {
+            return motionBand(nx - 1.0f, 0.12f);
+        }
+        const float ny = std::fabs(ry) / halfH;
+        const float edge = std::max(nx, ny);
+        const float outer = motionBand(edge - 1.0f, 0.11f);
+        const float inner = motionBand(edge - 0.76f, 0.07f) * 0.22f;
+        return std::max(outer, inner);
     }
     case LedMotionPattern::HolographicTessellation: { // Parallax Windows
         const float slot = phase * 4.0f;
@@ -486,18 +504,23 @@ inline float EvaluateMotionIntensity(
             motionBand(y - centerY, halfHeight * 1.15f) * 0.08f;
         return std::max(cornerGlow, std::max(outerFrame, innerFrame)) * layer;
     }
-    case LedMotionPattern::GeometricFractalBloom: { // Folded Horizon
-        const float travel = wavePhase * 0.72f;
-        const float crease = 0.5f + 0.28f * std::sin(travel);
-        const float fold = 0.06f + 0.22f * (0.5f + 0.5f * std::cos(wavePhase * 0.58f));
-        const float profile = 0.45f + 0.55f *
-            (0.5f + 0.5f * std::cos((x - 0.5f) * 3.14159265f));
-        const float upper = crease - fold * profile;
-        const float lower = crease + fold * profile;
-        const float upperSheet = motionBand(y - upper, rows <= 1u ? 0.30f : 0.10f);
-        const float lowerSheet = motionBand(y - lower, rows <= 1u ? 0.30f : 0.10f);
-        const float creaseLine = motionBand(y - crease, rows <= 1u ? 0.35f : 0.035f) * 0.32f;
-        return std::max(creaseLine, std::max(upperSheet, lowerSheet));
+    case LedMotionPattern::GeometricFractalBloom: { // Folded Sweep
+        // A wide travelling fold moves diagonally across the canvas. Its
+        // crest and trough exchange smoothly, while a soft secondary fold lags.
+        const float phaseA = wavePhase;
+        const float phaseB = wavePhase + 1.35f;
+        const float shift = 0.20f * std::sin(phaseA);
+        const float slope = 0.48f * std::cos(phaseA);
+        const float u = x - 0.5f - shift;
+        const float mainFold = 0.5f + slope * u +
+            0.20f * std::sin(phaseA * 0.5f) * (1.0f - 3.0f * u * u);
+        const float secondaryShift = 0.12f * std::sin(phaseB);
+        const float secondary = 0.5f - 0.34f * std::cos(phaseB) *
+            (x - 0.5f - secondaryShift);
+        const float width = rows <= 1u ? 0.32f : 0.105f;
+        const float front = motionBand(y - mainFold, width);
+        const float echo = motionBand(y - secondary, rows <= 1u ? 0.36f : 0.065f) * 0.48f;
+        return std::max(front, echo);
     }
     default:
         break;
