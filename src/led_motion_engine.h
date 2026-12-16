@@ -373,6 +373,15 @@ inline float EvaluateMotionIntensity(
         value = localClamp(value);
         return value * value * (3.0f - 2.0f * value);
     };
+    // Quintic easing gives continuous position, velocity and acceleration
+    // at both ends of a travel leg. This avoids the subtle "hinge" feel of
+    // a cosine turn when several panels or mirrored lanes move together.
+    const auto smoothEase = [&](float value) {
+        value = localClamp(value);
+        const float value2 = value * value;
+        const float value3 = value2 * value;
+        return value3 * (10.0f + value * (-15.0f + 6.0f * value));
+    };
     const auto motionBand = [&](float distance, float width) {
         return localClamp(1.0f - std::fabs(distance) / std::max(0.001f, width));
     };
@@ -404,8 +413,7 @@ inline float EvaluateMotionIntensity(
         const float q = wrap01(p);
         const float half = q < 0.5f ? q * 2.0f : (q - 0.5f) * 2.0f;
         forward = q < 0.5f;
-        const float eased = 0.5f -
-            0.5f * std::cos(3.14159265358979323846f * half);
+        const float eased = smoothEase(half);
         return forward ? eased : 1.0f - eased;
     };
     // Tapered directional unit: a broad body and a pointed leading nose.
@@ -496,8 +504,7 @@ inline float EvaluateMotionIntensity(
         // Cosine travel keeps the motif moving continuously through the
         // middle of the panel while easing cleanly into each end reflection.
         // Unlike smoothstep, it avoids the visibly rigid acceleration profile.
-        const float easedTravel = 0.5f -
-            0.5f * std::cos(3.14159265358979323846f * moveProgress);
+        const float easedTravel = smoothEase(moveProgress);
         const float motifWidth = 10.0f /
             static_cast<float>(std::max<uint16_t>(1u, columns));
         const float maxOrigin = std::max(0.0f, 1.0f - motifWidth);
@@ -563,8 +570,7 @@ inline float EvaluateMotionIntensity(
         const int chapter = std::min(4, static_cast<int>(chapterValue));
         const float chapterProgress =
             chapterValue - static_cast<float>(chapter);
-        const float t = 0.5f -
-            0.5f * std::cos(3.14159265358979323846f * chapterProgress);
+        const float t = smoothEase(chapterProgress);
         float result = 0.0f;
         if (chapter == 0) {
             result = chevronBand(x, y, 1.40f - 1.80f * t, 0.060f, 1.0f);
