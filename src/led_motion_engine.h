@@ -397,11 +397,11 @@ inline float EvaluateMotionIntensity(
     switch (pattern) {
     case LedMotionPattern::PrismKaleidoMatrix: { // Pendulum Arch
         // Broad suspended arc swings smoothly through a flat line into inversion.
-        const float swing = std::sin(wavePhase * 1.35f);
+        const float swing = std::sin(wavePhase * 2.10f);
         const float u = x * 2.0f - 1.0f;
         const float arch = 0.5f + 0.43f * swing * (1.0f - u * u);
         const float beam = motionBand(y - arch, rows <= 1u ? 0.24f : 0.095f);
-        const float bobX = 0.5f + 0.46f * std::sin(wavePhase * 1.35f + 1.5707963f);
+        const float bobX = 0.5f + 0.46f * std::sin(wavePhase * 2.10f + 1.5707963f);
         const float bobY = 0.5f + 0.43f * swing *
             (1.0f - (bobX * 2.0f - 1.0f) * (bobX * 2.0f - 1.0f));
         const float bob = motionBand(x - bobX, 0.075f) *
@@ -414,7 +414,7 @@ inline float EvaluateMotionIntensity(
         const float panelPosition = x * static_cast<float>(panelCount);
         const int panel = std::min(panelCount - 1, static_cast<int>(panelPosition));
         const float localX = panelPosition - static_cast<float>(panel);
-        const float angle = wavePhase * 1.15f + static_cast<float>(panel) * 2.0943951f;
+        const float angle = wavePhase * 2.05f + static_cast<float>(panel) * 2.0943951f;
         const float projectedWidth = std::fabs(std::cos(angle));
         const float face = motionBand(localX - 0.5f,
             std::max(0.035f, 0.47f * projectedWidth));
@@ -427,11 +427,11 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::InfiniteMirrorRecursion: { // Liquid Lens
         // One large optical lens glides across the panel and gently deforms.
-        const float drift = std::sin(wavePhase * 0.82f);
+        const float drift = std::sin(wavePhase * 1.85f);
         const float centerX = 0.5f + 0.25f * drift;
-        const float centerY = 0.5f + 0.10f * std::sin(wavePhase * 0.61f + 1.1f);
-        const float halfWidth = 0.20f + 0.045f * (0.5f + 0.5f * std::sin(wavePhase * 0.72f));
-        const float halfHeight = rows <= 1u ? 0.40f : 0.25f + 0.055f * std::cos(wavePhase * 0.72f);
+        const float centerY = 0.5f + 0.10f * std::sin(wavePhase * 1.35f + 1.1f);
+        const float halfWidth = 0.20f + 0.045f * (0.5f + 0.5f * std::sin(wavePhase * 1.60f));
+        const float halfHeight = rows <= 1u ? 0.40f : 0.25f + 0.055f * std::cos(wavePhase * 1.60f);
         const float nx = (x - centerX) / halfWidth;
         const float ny = rows <= 1u ? 0.0f : (y - centerY) / halfHeight;
         const float radius = std::sqrt(nx * nx + ny * ny);
@@ -444,12 +444,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::KaleidoMirrorFolding: { // Elastic S-Bend
         // A thick S-shaped ribbon continuously changes handedness through a
         // smooth inflection, trading its upper and lower bends.
-        const float bend = std::sin(wavePhase * 0.92f);
+        const float bend = std::sin(wavePhase * 1.85f);
         const float u = x * 2.0f - 1.0f;
         const float cubic = u * u * u - 0.72f * u;
         const float curveY = 0.5f + bend * 0.39f * cubic;
         const float ribbon = motionBand(y - curveY, rows <= 1u ? 0.34f : 0.105f);
-        const float echoY = curveY + 0.13f * std::cos(wavePhase * 0.92f) * (1.0f - u * u);
+        const float echoY = curveY + 0.13f * std::cos(wavePhase * 1.85f) * (1.0f - u * u);
         const float echo = motionBand(y - echoY, rows <= 1u ? 0.40f : 0.045f) * 0.28f;
         return std::max(ribbon, echo);
     }
@@ -481,8 +481,8 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::GeometricFractalBloom: { // Tidal Aperture
         // Two opposing soft-edged surfaces form one broad lens-shaped opening.
         // It swells to full spread and contracts with a smooth turnaround.
-        const float openPhase = 0.5f - 0.5f * std::cos(wavePhase * 0.72f);
-        const float centerY = 0.5f + 0.10f * std::sin(wavePhase * 0.36f);
+        const float openPhase = 0.5f - 0.5f * std::cos(wavePhase * 1.45f);
+        const float centerY = 0.5f + 0.10f * std::sin(wavePhase * 0.72f);
         const float profile = std::sqrt(std::max(0.0f,
             1.0f - (x - 0.5f) * (x - 0.5f) * 3.2f));
         const float halfGap = 0.025f + 0.34f * openPhase * profile;
