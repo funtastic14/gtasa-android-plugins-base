@@ -1802,19 +1802,19 @@ static void RenderEditor() {
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
             "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
             "Pair Panel Flutter Wave",
-            "Twin Directional Flow", "Sequential Burst Expansion",
-            "Diagonal Mirror Flow", "Multi Knight Relay",
-            "Crossflow Convergence", "Layered Formation Wave"
+            "Mosaic Conveyor", "Venetian Shutter Cascade",
+            "Moire Lattice", "Accordion Pleats",
+            "Parallax Windows", "Prism Refraction"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
-        ImGui::TextWrapped("Twin Directional Flow: two opposing directional streams cross the full field with broad heads and short fading tails.");
-        ImGui::TextWrapped("Sequential Burst Expansion: a rectangular field expands from the center and contracts in one continuous cycle.");
-        ImGui::TextWrapped("Diagonal Mirror Flow: uses the existing mirrored diagonal fronts and their established shared-canvas coordinates.");
-        ImGui::TextWrapped("Multi Knight Relay: three staggered Knight Scanner heads travel and bounce using the original scanner motion.");
-        ImGui::TextWrapped("Crossflow Convergence: two diagonal fronts meet at the center, cross, and return toward the edges.");
-        ImGui::TextWrapped("Layered Formation Wave: three broad wave crests travel together as a connected formation.");
+        ImGui::TextWrapped("Mosaic Conveyor: rectangular LED tiles travel row by row in alternating directions, with one moving lead tile in each row.");
+        ImGui::TextWrapped("Venetian Shutter Cascade: broad slats open in sequence, with alternating travel directions and a continuous cycle.");
+        ImGui::TextWrapped("Moire Lattice: two diagonal grids drift at different rates and form moving interference intersections.");
+        ImGui::TextWrapped("Accordion Pleats: a continuous folded sheet compresses, relaxes and shears as it travels sideways.");
+        ImGui::TextWrapped("Parallax Windows: three rectangular frames slide at different rates, creating layered depth through relative movement.");
+        ImGui::TextWrapped("Prism Refraction: a continuous light ray bends at a moving refraction point and reverses smoothly.");
         ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
