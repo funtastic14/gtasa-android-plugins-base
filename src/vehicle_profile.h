@@ -235,8 +235,8 @@ enum class LedMotionPattern : uint8_t {
     // Appended per-panel flutter variant; do not renumber existing saved patterns.
     PairPanelFlutterWave,
     // Six replacement motion patterns reuse these stable saved-profile IDs.
-    // Display names: Pendulum Arch, Split-Flap Cascade, Liquid Lens,
-    // Elastic S-Bend, Parallax Windows, Tidal Aperture.
+    // Display names: Twin Sails, Ribbon Braid, Wavefront Relay,
+    // Sliding Gates, Parallax Windows, Folded Horizon.
     PrismKaleidoMatrix, MirrorFacetCascade, InfiniteMirrorRecursion,
     KaleidoMirrorFolding, HolographicTessellation, GeometricFractalBloom
 };
