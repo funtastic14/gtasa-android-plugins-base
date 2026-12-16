@@ -1802,19 +1802,19 @@ static void RenderEditor() {
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
             "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
             "Pair Panel Flutter Wave",
-            "Twin Sails", "Ribbon Braid",
-            "Wavefront Relay", "Sliding Gates",
-            "Parallax Windows", "Folded Horizon"
+            "Crescent Relay", "Crossing Currents",
+            "Tilted Ribbon", "Rolling Panel",
+            "Parallax Windows", "Folded Sweep"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
-        ImGui::TextWrapped("Twin Sails: two broad tapered surfaces glide across the panel, approaching and separating while their tips lag behind.");
-        ImGui::TextWrapped("Ribbon Braid: two thick continuous ribbons exchange vertical lanes and cross smoothly along the panel.");
-        ImGui::TextWrapped("Wavefront Relay: broad curved fronts cross the panel one after another, separated by a deliberate visual pause.");
-        ImGui::TextWrapped("Sliding Gates: opposing full-height shutters glide inward, meet, and separate with eased turnarounds.");
+        ImGui::TextWrapped("Crescent Relay: a broad curved front glides side-to-side while its paired return arc follows and exchanges upper/lower positions.");
+        ImGui::TextWrapped("Crossing Currents: two broad flowing fronts travel in opposite directions, with a continuously drifting crossing point.");
+        ImGui::TextWrapped("Tilted Ribbon: one wide ribbon translates diagonally while its tilt and curvature change together in a closed loop.");
+        ImGui::TextWrapped("Rolling Panel: one broad frame rolls along an elliptical path while its width and height trade proportions.");
         ImGui::TextWrapped("Parallax Windows: one rectangular window appears at a time, travels in a different direction, then clears before the next window.");
-        ImGui::TextWrapped("Folded Horizon: two broad sheets fold around a travelling crease, opening and relaxing as the crease sweeps across.");
+        ImGui::TextWrapped("Folded Sweep: a wide travelling fold moves diagonally, exchanging crest and trough with a softer lagging fold.");
         ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
