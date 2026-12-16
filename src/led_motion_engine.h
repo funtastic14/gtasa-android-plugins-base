@@ -343,12 +343,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
-    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.12f; break; // Mosaic Conveyor
-    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.105f; break; // Venetian Shutter Cascade
-    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.095f; break; // Moire Lattice
-    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.11f; break; // Accordion Pleats
-    case LedMotionPattern::HolographicTessellation: patternRate = 0.085f; break; // Parallax Windows
-    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.13f; break; // Prism Refraction
+    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.075f; break; // Mosaic Conveyor
+    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.080f; break; // Venetian Shutter Cascade
+    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.072f; break; // Moire Lattice
+    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.078f; break; // Accordion Pleats
+    case LedMotionPattern::HolographicTessellation: patternRate = 0.068f; break; // Parallax Windows
+    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.082f; break; // Prism Refraction
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -406,7 +406,7 @@ inline float EvaluateMotionIntensity(
         const float localY = rowPosition - std::floor(rowPosition);
         const float direction = (row & 1) == 0 ? 1.0f : -1.0f;
         const float tilePosition = x * static_cast<float>(tileColumns) +
-            direction * phase * static_cast<float>(tileColumns) +
+            direction * phase * 2.15f * static_cast<float>(tileColumns) +
             static_cast<float>(row) * 0.31f;
         const float tileFloor = std::floor(tilePosition);
         const float localX = tilePosition - tileFloor;
@@ -414,7 +414,7 @@ inline float EvaluateMotionIntensity(
             static_cast<int>(std::floor(tileFloor / static_cast<float>(tileColumns))) *
                 tileColumns;
         const int leadTile = static_cast<int>(
-            wrap01(phase * 0.72f + static_cast<float>(row) * 0.23f) *
+            wrap01(phase * 1.35f + static_cast<float>(row) * 0.23f) *
             static_cast<float>(tileColumns));
         const float verticalSeam = motionBand(
             std::min(localX, 1.0f - localX) - 0.045f, 0.045f);
@@ -436,9 +436,9 @@ inline float EvaluateMotionIntensity(
             const int slat = std::min(slats - 1, static_cast<int>(position));
             const float local = position - std::floor(position);
             const float opening = 0.5f + 0.5f * std::sin(
-                wavePhase * 1.35f + static_cast<float>(slat) * 1.10f);
+                wavePhase * 2.25f + static_cast<float>(slat) * 1.10f);
             const float center = 0.5f + 0.36f * std::sin(
-                wavePhase + static_cast<float>(slat) * 0.92f);
+                wavePhase * 1.85f + static_cast<float>(slat) * 0.92f);
             const float aperture = 0.045f + 0.075f * opening;
             const float beam = motionBand(y - center, aperture);
             const float seam = motionBand(std::min(local, 1.0f - local) - 0.035f, 0.035f);
@@ -449,10 +449,10 @@ inline float EvaluateMotionIntensity(
         const int slat = std::min(slats - 1, static_cast<int>(position));
         const float local = position - std::floor(position);
         const float opening = 0.5f + 0.5f * std::sin(
-            wavePhase * 1.35f + static_cast<float>(slat) * 1.10f);
+            wavePhase * 2.25f + static_cast<float>(slat) * 1.10f);
         const float direction = (slat & 1) == 0 ? 1.0f : -1.0f;
         const float center = 0.5f + direction * 0.36f * std::sin(
-            wavePhase + static_cast<float>(slat) * 0.92f);
+            wavePhase * 1.85f + static_cast<float>(slat) * 0.92f);
         const float aperture = 0.045f + 0.075f * opening;
         const float beam = motionBand(x - center, aperture);
         const float seam = motionBand(std::min(local, 1.0f - local) - 0.035f, 0.035f);
@@ -462,8 +462,8 @@ inline float EvaluateMotionIntensity(
         // Two fine diagonal lattices drift at different rates. Their crossing
         // points create a moving moire interference pattern rather than a
         // static checkerboard or a radial/spiral sweep.
-        const float diagonalA = (x + y * 0.62f) * 5.0f - phase * 1.35f;
-        const float diagonalB = (x - y * 0.62f) * 5.0f + phase * 1.05f;
+        const float diagonalA = (x + y * 0.62f) * 5.0f - phase * 2.65f;
+        const float diagonalB = (x - y * 0.62f) * 5.0f + phase * 2.10f;
         const float lineA = motionBand(
             std::fabs(wrap01(diagonalA + 0.5f) - 0.5f) - 0.075f, 0.075f);
         const float lineB = motionBand(
@@ -476,9 +476,9 @@ inline float EvaluateMotionIntensity(
         // Vertical position shears each fold, making the whole surface appear
         // to flex like an accordion instead of rotating as a fan or windmill.
         const float compression = 0.58f + 0.30f *
-            (0.5f + 0.5f * std::sin(wavePhase));
+            (0.5f + 0.5f * std::sin(wavePhase * 1.65f));
         const float pleatCoordinate =
-            x * 6.0f * compression + (y - 0.5f) * 0.72f + phase * 2.0f;
+            x * 6.0f * compression + (y - 0.5f) * 0.72f + phase * 4.25f;
         const float foldPosition = std::fabs(
             wrap01(pleatCoordinate + 0.5f) - 0.5f);
         const float ridge = motionBand(foldPosition - 0.095f, 0.095f);
@@ -492,9 +492,9 @@ inline float EvaluateMotionIntensity(
         float result = 0.0f;
         for (int frame = 0; frame < 3; ++frame) {
             const float f = static_cast<float>(frame);
-            const float angle = wavePhase * (0.72f + f * 0.16f) + f * 2.05f;
+            const float angle = wavePhase * (1.45f + f * 0.24f) + f * 2.05f;
             const float centerX = 0.5f + (0.18f - f * 0.025f) * std::sin(angle);
-            const float centerY = 0.5f + (0.10f + f * 0.018f) * std::cos(angle * 0.83f);
+            const float centerY = 0.5f + (0.10f + f * 0.018f) * std::cos(angle * 0.91f);
             const float halfWidth = 0.17f + f * 0.105f;
             const float halfHeight = rows <= 1u ? 0.0f : 0.24f + f * 0.115f;
             const float nx = std::fabs(x - centerX) / halfWidth;
@@ -514,9 +514,11 @@ inline float EvaluateMotionIntensity(
         // One continuous ray crosses a moving refraction point. The incoming
         // and outgoing segments have different slopes; the bend travels across
         // the matrix and reverses smoothly, producing a visible optical kink.
-        const float travel = phase < 0.5f ? phase * 2.0f : 2.0f - phase * 2.0f;
+        const float travelPhase = wrap01(phase * 2.0f);
+        const float travel = travelPhase < 0.5f
+            ? travelPhase * 2.0f : 2.0f - travelPhase * 2.0f;
         const float bendX = 0.12f + 0.76f * smoothEase(travel);
-        const float bendY = 0.50f + 0.17f * std::sin(wavePhase * 0.5f);
+        const float bendY = 0.50f + 0.17f * std::sin(wavePhase * 1.0f);
         const float incomingSlope = 0.16f;
         const float outgoingSlope = -0.52f;
         const float rayY = x < bendX
