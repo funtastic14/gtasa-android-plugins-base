@@ -1802,19 +1802,19 @@ static void RenderEditor() {
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
             "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
             "Pair Panel Flutter Wave",
-            "Mosaic Conveyor", "Venetian Shutter Cascade",
-            "Moire Lattice", "Accordion Pleats",
-            "Parallax Windows", "Prism Refraction"
+            "Pendulum Arch", "Split-Flap Cascade",
+            "Liquid Lens", "Elastic S-Bend",
+            "Parallax Windows", "Tidal Aperture"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
-        ImGui::TextWrapped("Mosaic Conveyor: rectangular LED tiles travel row by row in alternating directions, with one moving lead tile in each row.");
-        ImGui::TextWrapped("Venetian Shutter Cascade: broad slats open in sequence, with alternating travel directions and a continuous cycle.");
-        ImGui::TextWrapped("Moire Lattice: two diagonal grids drift at different rates and form moving interference intersections.");
-        ImGui::TextWrapped("Accordion Pleats: a continuous folded sheet compresses, relaxes and shears as it travels sideways.");
+        ImGui::TextWrapped("Pendulum Arch: a broad suspended arc swings continuously through a flat line into an inverted arch, with a moving weighted tip.");
+        ImGui::TextWrapped("Split-Flap Cascade: broad display panels perform smooth half-turn flips in a staggered mechanical relay.");
+        ImGui::TextWrapped("Liquid Lens: one large optical lens glides across the panel while its outline gently changes shape.");
+        ImGui::TextWrapped("Elastic S-Bend: a thick S-shaped ribbon changes handedness through a smooth inflection, trading its upper and lower bends.");
         ImGui::TextWrapped("Parallax Windows: three rectangular frames slide at different rates, creating layered depth through relative movement.");
-        ImGui::TextWrapped("Prism Refraction: a continuous light ray bends at a moving refraction point and reverses smoothly.");
+        ImGui::TextWrapped("Tidal Aperture: two opposing surfaces form a broad lens-shaped opening that swells and contracts smoothly.");
         ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
