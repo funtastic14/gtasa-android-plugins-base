@@ -343,12 +343,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
-    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.075f; break; // Mosaic Conveyor
-    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.080f; break; // Venetian Shutter Cascade
-    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.072f; break; // Moire Lattice
-    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.078f; break; // Accordion Pleats
+    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.078f; break; // Pendulum Arch
+    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.074f; break; // Split-Flap Cascade
+    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.070f; break; // Liquid Lens
+    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.072f; break; // Elastic S-Bend
     case LedMotionPattern::HolographicTessellation: patternRate = 0.068f; break; // Parallax Windows
-    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.082f; break; // Prism Refraction
+    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.076f; break; // Tidal Aperture
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -395,95 +395,63 @@ inline float EvaluateMotionIntensity(
     const float mirrorY = std::fabs(y - 0.5f) * 2.0f;
 
     switch (pattern) {
-    case LedMotionPattern::PrismKaleidoMatrix: { // Mosaic Conveyor
-        // A deterministic conveyor of rectangular tiles. Each row moves in
-        // the opposite direction to its neighbor; one tile per row is the
-        // moving lead tile while the remaining tile seams stay subdued.
-        const int tileColumns = columns >= 8u ? 4 : (columns >= 4u ? 2 : 1);
-        const int tileRows = rows >= 3u ? 3 : 1;
-        const float rowPosition = y * static_cast<float>(tileRows);
-        const int row = std::min(tileRows - 1, static_cast<int>(rowPosition));
-        const float localY = rowPosition - std::floor(rowPosition);
-        const float direction = (row & 1) == 0 ? 1.0f : -1.0f;
-        const float tilePosition = x * static_cast<float>(tileColumns) +
-            direction * phase * 2.15f * static_cast<float>(tileColumns) +
-            static_cast<float>(row) * 0.31f;
-        const float tileFloor = std::floor(tilePosition);
-        const float localX = tilePosition - tileFloor;
-        const int tileIndex = static_cast<int>(tileFloor) -
-            static_cast<int>(std::floor(tileFloor / static_cast<float>(tileColumns))) *
-                tileColumns;
-        const int leadTile = static_cast<int>(
-            wrap01(phase * 1.35f + static_cast<float>(row) * 0.23f) *
-            static_cast<float>(tileColumns));
-        const float verticalSeam = motionBand(
-            std::min(localX, 1.0f - localX) - 0.045f, 0.045f);
-        const float horizontalSeam = tileRows > 1
-            ? motionBand(std::min(localY, 1.0f - localY) - 0.045f, 0.045f)
-            : 0.0f;
-        const float movingTile = tileIndex == leadTile
-            ? 0.28f + 0.72f * motionBand(localX - 0.5f, 0.52f)
-            : 0.0f;
-        return std::max(movingTile,
-            std::max(verticalSeam * 0.24f, horizontalSeam * 0.20f));
+    case LedMotionPattern::PrismKaleidoMatrix: { // Pendulum Arch
+        // Broad suspended arc swings smoothly through a flat line into inversion.
+        const float swing = std::sin(wavePhase * 1.35f);
+        const float u = x * 2.0f - 1.0f;
+        const float arch = 0.5f + 0.43f * swing * (1.0f - u * u);
+        const float beam = motionBand(y - arch, rows <= 1u ? 0.24f : 0.095f);
+        const float bobX = 0.5f + 0.46f * std::sin(wavePhase * 1.35f + 1.5707963f);
+        const float bobY = 0.5f + 0.43f * swing *
+            (1.0f - (bobX * 2.0f - 1.0f) * (bobX * 2.0f - 1.0f));
+        const float bob = motionBand(x - bobX, 0.075f) *
+            motionBand(y - bobY, rows <= 1u ? 0.30f : 0.20f);
+        return std::max(beam * 0.86f, bob);
     }
-    case LedMotionPattern::MirrorFacetCascade: { // Venetian Shutter Cascade
-        // Repeated horizontal shutter slats open in a traveling sequence.
-        // On one-row strips, the same geometry becomes vertical shutters.
-        if (rows <= 1u) {
-            const int slats = columns >= 8u ? 5 : 3;
-            const float position = x * static_cast<float>(slats);
-            const int slat = std::min(slats - 1, static_cast<int>(position));
-            const float local = position - std::floor(position);
-            const float opening = 0.5f + 0.5f * std::sin(
-                wavePhase * 2.25f + static_cast<float>(slat) * 1.10f);
-            const float center = 0.5f + 0.36f * std::sin(
-                wavePhase * 1.85f + static_cast<float>(slat) * 0.92f);
-            const float aperture = 0.045f + 0.075f * opening;
-            const float beam = motionBand(y - center, aperture);
-            const float seam = motionBand(std::min(local, 1.0f - local) - 0.035f, 0.035f);
-            return std::max(beam, seam * 0.18f);
-        }
-        const int slats = rows >= 7u ? 5 : (rows >= 4u ? 3 : 2);
-        const float position = y * static_cast<float>(slats);
-        const int slat = std::min(slats - 1, static_cast<int>(position));
-        const float local = position - std::floor(position);
-        const float opening = 0.5f + 0.5f * std::sin(
-            wavePhase * 2.25f + static_cast<float>(slat) * 1.10f);
-        const float direction = (slat & 1) == 0 ? 1.0f : -1.0f;
-        const float center = 0.5f + direction * 0.36f * std::sin(
-            wavePhase * 1.85f + static_cast<float>(slat) * 0.92f);
-        const float aperture = 0.045f + 0.075f * opening;
-        const float beam = motionBand(x - center, aperture);
-        const float seam = motionBand(std::min(local, 1.0f - local) - 0.035f, 0.035f);
-        return std::max(beam, seam * 0.18f);
+    case LedMotionPattern::MirrorFacetCascade: { // Split-Flap Cascade
+        // Three broad display panels perform continuous half-turn flips.
+        const int panelCount = columns >= 9u ? 3 : (columns >= 3u ? 2 : 1);
+        const float panelPosition = x * static_cast<float>(panelCount);
+        const int panel = std::min(panelCount - 1, static_cast<int>(panelPosition));
+        const float localX = panelPosition - static_cast<float>(panel);
+        const float angle = wavePhase * 1.15f + static_cast<float>(panel) * 2.0943951f;
+        const float projectedWidth = std::fabs(std::cos(angle));
+        const float face = motionBand(localX - 0.5f,
+            std::max(0.035f, 0.47f * projectedWidth));
+        const float edge = motionBand(localX - 0.5f, 0.035f);
+        const float faceLight = 0.58f + 0.42f * (0.5f + 0.5f * std::sin(angle));
+        const float panelSeam = motionBand(std::min(localX, 1.0f - localX) - 0.035f, 0.035f);
+        const float verticalFace = rows <= 1u ? 1.0f : motionBand(y - 0.5f, 0.49f);
+        return std::max(face * faceLight * verticalFace,
+            std::max(edge * 0.62f, panelSeam * 0.16f));
     }
-    case LedMotionPattern::InfiniteMirrorRecursion: { // Moire Lattice
-        // Two fine diagonal lattices drift at different rates. Their crossing
-        // points create a moving moire interference pattern rather than a
-        // static checkerboard or a radial/spiral sweep.
-        const float diagonalA = (x + y * 0.62f) * 5.0f - phase * 2.65f;
-        const float diagonalB = (x - y * 0.62f) * 5.0f + phase * 2.10f;
-        const float lineA = motionBand(
-            std::fabs(wrap01(diagonalA + 0.5f) - 0.5f) - 0.075f, 0.075f);
-        const float lineB = motionBand(
-            std::fabs(wrap01(diagonalB + 0.5f) - 0.5f) - 0.075f, 0.075f);
-        const float crossing = lineA * lineB;
-        return std::max(lineA, lineB) * 0.52f + crossing * 0.48f;
+    case LedMotionPattern::InfiniteMirrorRecursion: { // Liquid Lens
+        // One large optical lens glides across the panel and gently deforms.
+        const float drift = std::sin(wavePhase * 0.82f);
+        const float centerX = 0.5f + 0.25f * drift;
+        const float centerY = 0.5f + 0.10f * std::sin(wavePhase * 0.61f + 1.1f);
+        const float halfWidth = 0.20f + 0.045f * (0.5f + 0.5f * std::sin(wavePhase * 0.72f));
+        const float halfHeight = rows <= 1u ? 0.40f : 0.25f + 0.055f * std::cos(wavePhase * 0.72f);
+        const float nx = (x - centerX) / halfWidth;
+        const float ny = rows <= 1u ? 0.0f : (y - centerY) / halfHeight;
+        const float radius = std::sqrt(nx * nx + ny * ny);
+        const float outline = motionBand(radius - 1.0f, 0.14f);
+        const float inner = motionBand(radius - 0.72f, 0.075f) * 0.30f;
+        const float highlight = motionBand(x - (centerX - halfWidth * 0.28f), 0.035f) *
+            motionBand(y - centerY, rows <= 1u ? 0.35f : 0.16f) * 0.34f;
+        return std::max(outline, std::max(inner, highlight));
     }
-    case LedMotionPattern::KaleidoMirrorFolding: { // Accordion Pleats
-        // A continuous pleated sheet compresses, relaxes and travels sideways.
-        // Vertical position shears each fold, making the whole surface appear
-        // to flex like an accordion instead of rotating as a fan or windmill.
-        const float compression = 0.58f + 0.30f *
-            (0.5f + 0.5f * std::sin(wavePhase * 1.65f));
-        const float pleatCoordinate =
-            x * 6.0f * compression + (y - 0.5f) * 0.72f + phase * 4.25f;
-        const float foldPosition = std::fabs(
-            wrap01(pleatCoordinate + 0.5f) - 0.5f);
-        const float ridge = motionBand(foldPosition - 0.095f, 0.095f);
-        const float valley = motionBand(foldPosition - 0.31f, 0.10f) * 0.20f;
-        return std::max(ridge, valley);
+    case LedMotionPattern::KaleidoMirrorFolding: { // Elastic S-Bend
+        // A thick S-shaped ribbon continuously changes handedness through a
+        // smooth inflection, trading its upper and lower bends.
+        const float bend = std::sin(wavePhase * 0.92f);
+        const float u = x * 2.0f - 1.0f;
+        const float cubic = u * u * u - 0.72f * u;
+        const float curveY = 0.5f + bend * 0.39f * cubic;
+        const float ribbon = motionBand(y - curveY, rows <= 1u ? 0.34f : 0.105f);
+        const float echoY = curveY + 0.13f * std::cos(wavePhase * 0.92f) * (1.0f - u * u);
+        const float echo = motionBand(y - echoY, rows <= 1u ? 0.40f : 0.045f) * 0.28f;
+        return std::max(ribbon, echo);
     }
     case LedMotionPattern::HolographicTessellation: { // Parallax Windows
         // Three independent rectangular window frames slide at different
@@ -510,27 +478,19 @@ inline float EvaluateMotionIntensity(
         }
         return result;
     }
-    case LedMotionPattern::GeometricFractalBloom: { // Prism Refraction
-        // One continuous ray crosses a moving refraction point. The incoming
-        // and outgoing segments have different slopes; the bend travels across
-        // the matrix and reverses smoothly, producing a visible optical kink.
-        const float travelPhase = wrap01(phase * 2.0f);
-        const float travel = travelPhase < 0.5f
-            ? travelPhase * 2.0f : 2.0f - travelPhase * 2.0f;
-        const float bendX = 0.12f + 0.76f * smoothEase(travel);
-        const float bendY = 0.50f + 0.17f * std::sin(wavePhase * 1.0f);
-        const float incomingSlope = 0.16f;
-        const float outgoingSlope = -0.52f;
-        const float rayY = x < bendX
-            ? bendY + (x - bendX) * incomingSlope
-            : bendY + (x - bendX) * outgoingSlope;
-        const float mainRay = motionBand(y - rayY, rows <= 1u ? 0.22f : 0.075f);
-        const float refractedEcho = motionBand(
-            y - (rayY + (x >= bendX ? 0.105f : -0.055f)),
-            rows <= 1u ? 0.30f : 0.045f) * 0.34f;
-        const float bendHighlight = motionBand(x - bendX, 0.045f) *
-            motionBand(y - bendY, rows <= 1u ? 0.28f : 0.16f);
-        return std::max(mainRay, std::max(refractedEcho, bendHighlight));
+    case LedMotionPattern::GeometricFractalBloom: { // Tidal Aperture
+        // Two opposing soft-edged surfaces form one broad lens-shaped opening.
+        // It swells to full spread and contracts with a smooth turnaround.
+        const float openPhase = 0.5f - 0.5f * std::cos(wavePhase * 0.72f);
+        const float centerY = 0.5f + 0.10f * std::sin(wavePhase * 0.36f);
+        const float profile = std::sqrt(std::max(0.0f,
+            1.0f - (x - 0.5f) * (x - 0.5f) * 3.2f));
+        const float halfGap = 0.025f + 0.34f * openPhase * profile;
+        const float upper = motionBand(y - (centerY - halfGap), rows <= 1u ? 0.32f : 0.085f);
+        const float lower = motionBand(y - (centerY + halfGap), rows <= 1u ? 0.32f : 0.085f);
+        const float innerGlow = motionBand(y - centerY,
+            rows <= 1u ? 0.45f : halfGap * 0.72f) * (0.12f + 0.28f * openPhase);
+        return std::max(upper, std::max(lower, innerGlow));
     }
     default:
         break;
