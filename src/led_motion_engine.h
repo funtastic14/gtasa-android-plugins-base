@@ -485,6 +485,13 @@ inline float EvaluateMotionIntensity(
         // They meet at the center, cross, and then travel back toward the edges.
         const float progress = smoothBounce(phase);
         const float frontDistance = 0.5f * (1.0f - progress);
+        if (rows <= 1u) {
+            // A one-row strip cannot display crossing diagonals; retain a
+            // readable center-converge / outward-return front instead.
+            const float width = std::max(
+                0.035f, 1.15f / static_cast<float>(std::max<uint16_t>(1u, columns)));
+            return motionBand(std::fabs(x - 0.5f) - frontDistance, width);
+        }
         const float diagonalA = (x + y) * 0.5f;
         const float diagonalB = ((1.0f - x) + y) * 0.5f;
         const float distanceA = std::fabs(diagonalA - 0.5f);
@@ -499,10 +506,14 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::GeometricFractalBloom: { // Layered Formation Wave
         // Three broad, phase-shifted wave layers reuse the existing Wave
         // travel equation. Their crests remain connected across the matrix.
-        const float travel = x * 0.78f + y * 0.16f;
-        const float waveBase = travel * PI2 * 0.92f - wavePhase;
+        if (rows <= 1u) {
+            // Match the original Wave fallback when vertical geometry is absent.
+            return 0.08f + 0.92f * (0.5f + 0.5f *
+                std::sin(wavePhase - x * PI2 * 0.92f));
+        }
+        const float waveBase = x * PI2 * 0.78f - wavePhase;
         const float thickness = std::max(
-            0.045f, 1.25f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+            0.045f, 1.25f / static_cast<float>(rows));
         float result = 0.0f;
         for (int layer = 0; layer < 3; ++layer) {
             const float offset = static_cast<float>(layer) * (PI2 / 3.0f);
