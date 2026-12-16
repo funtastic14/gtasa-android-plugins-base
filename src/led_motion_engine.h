@@ -347,7 +347,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::MirrorFacetCascade: patternRate = 0.074f; break; // Split-Flap Cascade
     case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.070f; break; // Liquid Lens
     case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.072f; break; // Elastic S-Bend
-    case LedMotionPattern::HolographicTessellation: patternRate = 0.068f; break; // Parallax Windows
+    case LedMotionPattern::HolographicTessellation: patternRate = 0.105f; break; // Parallax Windows
     case LedMotionPattern::GeometricFractalBloom: patternRate = 0.076f; break; // Tidal Aperture
     default: break;
     }
@@ -454,26 +454,34 @@ inline float EvaluateMotionIntensity(
         return std::max(ribbon, echo);
     }
     case LedMotionPattern::HolographicTessellation: { // Parallax Windows
-        // Three independent rectangular window frames slide at different
-        // rates and offsets. The nested frames move relative to one another,
-        // creating a clear depth/parallax effect without 3D or radial math.
+        // Four nested windows glide on phase-related elliptical paths. A shared
+        // travelling phase keeps the motion coherent; small harmonic offsets
+        // make each depth layer drift differently without abrupt reversals.
         float result = 0.0f;
-        for (int frame = 0; frame < 3; ++frame) {
+        for (int frame = 0; frame < 4; ++frame) {
             const float f = static_cast<float>(frame);
-            const float angle = wavePhase * (1.45f + f * 0.24f) + f * 2.05f;
-            const float centerX = 0.5f + (0.18f - f * 0.025f) * std::sin(angle);
-            const float centerY = 0.5f + (0.10f + f * 0.018f) * std::cos(angle * 0.91f);
-            const float halfWidth = 0.17f + f * 0.105f;
-            const float halfHeight = rows <= 1u ? 0.0f : 0.24f + f * 0.115f;
+            const float angle = wavePhase + f * 1.43f;
+            const float driftX = std::sin(angle) +
+                0.20f * std::sin(angle * 2.0f - 0.65f);
+            const float driftY = std::cos(angle + 0.48f) +
+                0.14f * std::sin(angle * 2.0f + 0.35f);
+            const float centerX = 0.5f + (0.155f - f * 0.020f) * driftX;
+            const float centerY = 0.5f + (0.085f + f * 0.012f) * driftY;
+            const float breathe = 0.5f + 0.5f * std::sin(angle - 0.9f);
+            const float halfWidth = 0.145f + f * 0.082f +
+                (0.010f + f * 0.003f) * breathe;
+            const float halfHeight = rows <= 1u ? 0.0f :
+                0.205f + f * 0.092f + (0.012f + f * 0.003f) * breathe;
             const float nx = std::fabs(x - centerX) / halfWidth;
+            const float layer = 1.0f - f * 0.13f;
             if (rows <= 1u) {
-                const float frameLine = motionBand(nx - 1.0f, 0.10f);
-                result = std::max(result, frameLine * (1.0f - f * 0.16f));
+                const float frameLine = motionBand(nx - 1.0f, 0.12f);
+                result = std::max(result, frameLine * layer);
             } else {
                 const float ny = std::fabs(y - centerY) / halfHeight;
                 const float boxEdge = std::max(nx, ny);
-                const float frameLine = motionBand(boxEdge - 1.0f, 0.095f);
-                result = std::max(result, frameLine * (1.0f - f * 0.16f));
+                const float frameLine = motionBand(boxEdge - 1.0f, 0.11f);
+                result = std::max(result, frameLine * layer);
             }
         }
         return result;
