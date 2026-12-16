@@ -322,6 +322,8 @@ inline float EvaluateMotionIntensity(
     uint8_t spermatozoaLaneCount = 5u
 ) {
     constexpr float PI2 = 6.28318530717958647692f;
+    (void)spermatozoaMode;
+    (void)spermatozoaLaneCount;
 
     // Keep the longer, pattern-specific cycle without adding per-pixel
     // trigonometric modulation. The previous spatial drift evaluated several
@@ -341,12 +343,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
-    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.105f; break;
-    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.105f; break;
-    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.105f; break;
-    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.105f; break;
-    case LedMotionPattern::HolographicTessellation: patternRate = 0.105f; break;
-    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.105f; break;
+    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.18f; break; // Twin Directional Flow
+    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.14f; break; // Sequential Burst Expansion
+    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.19f; break; // Diagonal Mirror Flow
+    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.22f; break; // Multi Knight Relay
+    case LedMotionPattern::HolographicTessellation: patternRate = 0.16f; break; // Crossflow Convergence
+    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.15f; break; // Layered Formation Wave
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -389,15 +391,12 @@ inline float EvaluateMotionIntensity(
     const float mirrorY = std::fabs(y - 0.5f) * 2.0f;
 
     {
-    // Six replacement patterns use a full-cycle clock. There is no inactive
-    // phase gate: every pattern returns to its exact starting geometry at
-    // phase 1 -> 0, avoiding frozen tails and visible loop jumps.
+    // Six replacement patterns reuse established VLS movement primitives:
+    // Directional/Flow, Burst, Mirror Diagonal, Knight Scanner, Collision,
+    // and Wave. Their distinction is the geometry and choreography, not a
+    // second independent motion engine.
     const auto localClamp = [](float value) {
         return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
-    };
-    const auto smoothMotion = [&](float value) {
-        value = localClamp(value);
-        return value * value * (3.0f - 2.0f * value);
     };
     const auto motionBand = [&](float distance, float width) {
         return localClamp(1.0f - std::fabs(distance) /
@@ -406,260 +405,114 @@ inline float EvaluateMotionIntensity(
     const auto wrap01 = [](float value) {
         return value - std::floor(value);
     };
-    // Cosine ping-pong: zero velocity at each reflection and continuous
-    // acceleration through the turn, without the flat, stop-start feel of
-    // applying smoothstep independently to each half-cycle.
-    const auto smoothBounce = [&](float p, bool& forward) {
+    // Continuous ping-pong phase shared by existing bounce-style patterns.
+    const auto smoothBounce = [&](float p) {
         const float q = wrap01(p);
         const float half = q < 0.5f ? q * 2.0f : (q - 0.5f) * 2.0f;
-        forward = q < 0.5f;
         const float eased = smoothEase(half);
-        return forward ? eased : 1.0f - eased;
-    };
-    // Tapered directional unit: a broad body and a pointed leading nose.
-    const auto queueUnit = [&](float along, float across,
-                               float center, float direction) {
-        const float local = (along - center) * direction;
-        const float body = motionBand(local + 0.025f, 0.175f) *
-            motionBand(across, 0.082f);
-        const float noseProgress = localClamp((local - 0.075f) / 0.19f);
-        const float noseHalfWidth = 0.095f * (1.0f - noseProgress);
-        const float nose = (local >= 0.075f && local <= 0.265f)
-            ? localClamp(1.0f - std::fabs(across) /
-                std::max(0.012f, noseHalfWidth)) : 0.0f;
-        return localClamp(std::max(body, nose));
-    };
-    const auto chevronBand = [&](float px, float py,
-                                 float centerY, float width, float facing) {
-        const float arm = std::fabs(px - 0.5f) * 0.66f;
-        return motionBand((py - centerY) - facing * arm, width);
-    };
-    const auto horizontalChevronBand = [&](float px, float py,
-                                           float centerX, float width,
-                                           float facing) {
-        const float arm = std::fabs(py - 0.5f) * 0.66f;
-        return motionBand((px - centerX) - facing * arm, width);
+        return q < 0.5f ? eased : 1.0f - eased;
     };
 
     switch (pattern) {
-    case LedMotionPattern::PrismKaleidoMatrix: { // Horizontal Queue Bounce
-        // Each physical panel owns one identical 10-cell motif. The bottom
-        // panel starts first; each panel above it starts when the panel below
-        // has completed its formation and travelled 25% of its horizontal path.
-        // A panel-local clock preserves independent bounce motion while the
-        // stagger is derived from travelled distance, not a wall-clock timer.
-        const int panelCount =
-            (stroboPanelCount == 3u || stroboPanelCount == 5u ||
-             stroboPanelCount == 7u)
-            ? static_cast<int>(stroboPanelCount) : 1;
-        const int panelRows = std::max<int>(1,
-            stroboPanelCount > 0u ? static_cast<int>(stroboPanelRows)
-                                  : static_cast<int>(rows));
-        const int panelGap = stroboPanelCount > 0u
-            ? static_cast<int>(stroboPanelGapRows) : 0;
-        const int panelStride = panelRows + panelGap;
-        const int totalRows = panelCount * panelRows +
-            (panelCount - 1) * panelGap;
-        const int globalRow = std::min(totalRows - 1, std::max(0,
-            static_cast<int>(std::floor(y * static_cast<float>(totalRows)))));
-        const int panelIndex = globalRow / panelStride;
-        const int localRow = globalRow % panelStride;
-        if (panelIndex >= panelCount || localRow >= panelRows)
-            return 0.0f;
-
-        // One horizontal row exactly at the vertical midpoint of each panel.
-        const int centerRow = (panelRows - 1) / 2;
-        if (localRow != centerRow)
-            return 0.0f;
-
-        // Panel indices are top-to-bottom; launch rank is bottom-to-top.
-        const int launchRank = panelCount - 1 - panelIndex;
-        constexpr float kFormationPart = 0.12f;
-        constexpr float kStaggerPerPanel = 0.17f;
-        constexpr float kTravelAfterFormation = 0.25f;
-        // During the first 12% of a one-way leg, the motif is assembled
-        // LED-by-LED at the departure edge. The next panel launches after
-        // 12% formation + 25% of the remaining travel.
-        const float launchDelay = kStaggerPerPanel;
-        const float sequenceLength = 1.0f +
-            static_cast<float>(panelCount - 1) * launchDelay;
-        const float sequenceTime = phase * sequenceLength -
-            static_cast<float>(launchRank) * launchDelay;
-        if (sequenceTime < 0.0f || sequenceTime > 1.0f)
-            return 0.0f;
-
-        const bool movingRight = sequenceTime < 0.5f;
-        const float legProgress = movingRight
-            ? sequenceTime * 2.0f
-            : (sequenceTime - 0.5f) * 2.0f;
-        const int visibleCells = std::min(10, std::max(0,
-            static_cast<int>(std::floor(
-                (legProgress / kFormationPart) * 10.0f))));
-        if (visibleCells <= 0)
-            return 0.0f;
-
-        const float moveProgress = localClamp(
-            (legProgress - kFormationPart) /
-            (1.0f - kFormationPart));
-        // Cosine travel keeps the motif moving continuously through the
-        // middle of the panel while easing cleanly into each end reflection.
-        // Unlike smoothstep, it avoids the visibly rigid acceleration profile.
-        const float easedTravel = smoothEase(moveProgress);
-        const float motifWidth = 10.0f /
-            static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float maxOrigin = std::max(0.0f, 1.0f - motifWidth);
-        const float origin = movingRight
-            ? easedTravel * maxOrigin
-            : (1.0f - easedTravel) * maxOrigin;
-        const int cell = static_cast<int>(std::floor(
-            (x - origin) * static_cast<float>(
-                std::max<uint16_t>(1u, columns))));
-        if (cell < 0 || cell >= 10)
-            return 0.0f;
-
-        // The motif's orientation never flips on the return journey:
-        // five dim tail LEDs followed by five bright head LEDs.
-        const int buildIndex = movingRight ? cell : (9 - cell);
-        if (buildIndex >= visibleCells)
-            return 0.0f;
-        // Stronger separation between the rounded tail and bright head
-        // makes all ten cells read clearly without adding extra geometry.
-        return cell < 5 ? 0.72f : 1.0f;
-    }
-    case LedMotionPattern::MirrorFacetCascade: { // Vertical Queue Bounce
-        float result = 0.0f;
-        for (int i = 0; i < 3; ++i) {
-            bool forward = true;
-            const float p = smoothBounce(phase + static_cast<float>(i) * 0.215f,
-                                         forward);
-            const float center = 0.20f + 0.60f * p;
-            result = std::max(result, queueUnit(
-                y, x - 0.5f, center, forward ? 1.0f : -1.0f));
-        }
-        return result;
-    }
-    case LedMotionPattern::InfiniteMirrorRecursion: { // Mirror Queue Bounce
-        float result = 0.0f;
-        for (int i = 0; i < 3; ++i) {
-            bool forward = true;
-            const float p = smoothBounce(phase + static_cast<float>(i) * 0.215f,
-                                         forward);
-            const float center = 0.10f + 0.40f * p;
-            const float direction = forward ? 1.0f : -1.0f;
-            result = std::max(result, queueUnit(x, y - 0.5f, center, direction));
-            result = std::max(result, queueUnit(1.0f - x, y - 0.5f, center, direction));
-        }
-        return result;
-    }
-    case LedMotionPattern::KaleidoMirrorFolding: { // Diagonal Queue Bounce
-        float result = 0.0f;
-        const float along = (x + y) * 0.5f;
-        const float across = (x - y) * 0.5f;
-        for (int i = 0; i < 3; ++i) {
-            bool forward = true;
-            const float p = smoothBounce(phase + static_cast<float>(i) * 0.215f,
-                                         forward);
-            const float center = 0.20f + 0.60f * p;
-            result = std::max(result, queueUnit(
-                along, across, center, forward ? 1.0f : -1.0f));
-        }
-        return result;
-    }
-    case LedMotionPattern::HolographicTessellation: { // Diagonal Mirror Sequence
-        const float chapterValue = phase * 5.0f;
-        const int chapter = std::min(4, static_cast<int>(chapterValue));
-        const float chapterProgress =
-            chapterValue - static_cast<float>(chapter);
-        const float t = smoothEase(chapterProgress);
-        float result = 0.0f;
-        if (chapter == 0) {
-            result = chevronBand(x, y, 1.40f - 1.80f * t, 0.060f, 1.0f);
-        } else if (chapter == 1) {
-            result = chevronBand(x, y, -0.40f + 1.80f * t, 0.060f, -1.0f);
-        } else if (chapter == 2 || chapter == 3) {
-            // Three separate launches with explicit temporal spacing.
-            for (int i = 0; i < 3; ++i) {
-                const float launch = t * 1.58f - static_cast<float>(i) * 0.29f;
-                if (launch < 0.0f || launch > 1.0f) continue;
-                const float travel = 0.5f -
-                    0.5f * std::cos(3.14159265358979323846f * launch);
-                const float centerY = chapter == 2
-                    ? 1.40f - 1.80f * travel
-                    : -0.40f + 1.80f * travel;
-                result = std::max(result, chevronBand(x, y, centerY, 0.058f, chapter == 2 ? 1.0f : -1.0f));
-            }
-        } else {
-            const float leftCenter = -0.40f + 1.80f * t;
-            const float rightCenter = 1.40f - 1.80f * t;
-            result = std::max(
-                horizontalChevronBand(x, y, leftCenter, 0.060f, 1.0f),
-                horizontalChevronBand(x, y, rightCenter, 0.060f, -1.0f));
-        }
-        return result;
-    }
-    case LedMotionPattern::GeometricFractalBloom: { // Spermatozoa Formation
-        const int laneCount =
-            (spermatozoaLaneCount == 3u || spermatozoaLaneCount == 5u ||
-             spermatozoaLaneCount == 7u)
-            ? static_cast<int>(spermatozoaLaneCount)
-            : ((stroboPanelCount == 3u || stroboPanelCount == 5u ||
-                stroboPanelCount == 7u)
-                ? static_cast<int>(stroboPanelCount)
-                : (rows <= 3u ? 3 : (rows <= 5u ? 5 : 7)));
-        const int lane = std::max(0, std::min(laneCount - 1,
-            static_cast<int>(std::floor(
-                y * static_cast<float>(laneCount - 1) + 0.5f))));
-        const float laneY = static_cast<float>(lane) /
-            static_cast<float>(laneCount - 1);
-        const float laneHalfWidth = 0.46f /
-            static_cast<float>(laneCount - 1);
-        if (std::fabs(y - laneY) > laneHalfWidth) return 0.0f;
-
-        const bool bounceMode = spermatozoaMode ==
-            static_cast<uint8_t>(SpermatozoaMotionMode::Bounce);
-        const bool outerLane = lane == 0 || lane == laneCount - 1;
-        const int motifLength = outerLane ? 17 : 9;
-        const float motifWidth = static_cast<float>(motifLength) /
-            static_cast<float>(std::max<uint16_t>(1u, columns));
-        bool forward = lane == 0 || (!outerLane && (lane & 1) == 0);
-        float travel = 0.0f;
-        if (bounceMode) {
-            const float lanePhase = phase + (outerLane ? 0.0f :
-                static_cast<float>(lane - 1) * 0.17f);
-            bool phaseForward = true;
-            travel = smoothBounce(lanePhase, phaseForward);
-            if (outerLane) {
-                forward = lane == 0 ? phaseForward : !phaseForward;
-            } else {
-                forward = ((lane & 1) == 0) ? phaseForward : !phaseForward;
-            }
-        } else {
-            travel = wrap01(phase + (outerLane ? 0.0f :
-                static_cast<float>(lane - 1) * 0.13f));
-        }
-
-        const float origin = forward
-            ? -motifWidth + travel * (1.0f + motifWidth)
-            : 1.0f - travel * (1.0f + motifWidth);
-        int cell = static_cast<int>(std::floor(
-            (forward ? x - origin : origin - x) *
-            static_cast<float>(std::max<uint16_t>(1u, columns))));
-        if (cell < 0 || cell >= motifLength) return 0.0f;
-        if (!forward) cell = motifLength - 1 - cell;
-
-        // Outer motif: °°°°••••°°°°••••■ (17 cells).
-        // Inner motif: ••°°■°°•• (9 cells), a complementary counter-flow.
-        if (outerLane) {
-            static const float glyph[17] = {
-                0.58f,0.58f,0.58f,0.58f, 0.88f,0.88f,0.88f,0.88f,
-                0.58f,0.58f,0.58f,0.58f, 0.88f,0.88f,0.88f,0.88f,1.0f
-            };
-            return glyph[cell] * motionBand(y - laneY, laneHalfWidth);
-        }
-        static const float innerGlyph[9] = {
-            0.88f,0.88f,0.58f,0.58f,1.0f,0.58f,0.58f,0.88f,0.88f
+    case LedMotionPattern::PrismKaleidoMatrix: { // Twin Directional Flow
+        // Reuses the existing LeftToRight / RightToLeft directional fronts.
+        // The two streams cross the same field in opposite directions, with
+        // a broad head and short fading tail; no extra per-cell geometry.
+        const auto directionalRibbon = [&](float axis, float p) {
+            const float d = wrap01(p - axis);
+            const float head = motionBand(d - 0.105f, 0.105f);
+            const float tail = motionBand(d - 0.29f, 0.24f) * 0.42f;
+            return std::max(head, tail);
         };
-        return innerGlyph[cell] * motionBand(y - laneY, laneHalfWidth);
+        const float diagonalOffset = (y - 0.5f) * 0.14f;
+        const float streamA = directionalRibbon(x + diagonalOffset, phase);
+        const float streamB = directionalRibbon(
+            1.0f - x + diagonalOffset, wrap01(phase + 0.5f));
+        return 0.025f + 0.975f * std::max(streamA, streamB);
+    }
+    case LedMotionPattern::MirrorFacetCascade: { // Sequential Burst Expansion
+        // Reuses the established center-burst idea as an expanding rectangular
+        // field. The frame grows and contracts as one continuous ping-pong cycle.
+        const float progress = smoothBounce(phase);
+        const float halfWidth = 0.035f + 0.465f * progress;
+        const float halfHeight = rows <= 1u ? 0.0f : 0.035f + 0.415f * progress;
+        const float edgeX = motionBand(
+            std::fabs(x - 0.5f) - halfWidth,
+            std::max(0.018f, 1.15f / static_cast<float>(std::max<uint16_t>(1u, columns))));
+        float edgeY = 0.0f;
+        float fill = 0.0f;
+        if (rows > 1u) {
+            edgeY = motionBand(
+                std::fabs(y - 0.5f) - halfHeight,
+                std::max(0.025f, 1.15f / static_cast<float>(rows)));
+            const bool inside = std::fabs(x - 0.5f) <= halfWidth &&
+                std::fabs(y - 0.5f) <= halfHeight;
+            fill = inside ? 0.16f : 0.0f;
+        }
+        return std::max(fill, std::max(edgeX, edgeY));
+    }
+    case LedMotionPattern::InfiniteMirrorRecursion: { // Diagonal Mirror Flow
+        // Uses the same mirroredX / diagonalA / diagonalB coordinates as
+        // MirroredDiagonal and MirrorDiagonalCross in the existing engine.
+        const float mirroredX = std::fabs(x - 0.5f) * 2.0f;
+        const float diagonalA = (mirroredX + y) * 0.5f;
+        const float diagonalB = (mirroredX + (1.0f - y)) * 0.5f;
+        const float dA = wrap01(phase - diagonalA);
+        const float dB = wrap01(phase - diagonalB);
+        constexpr float width = 0.22f;
+        const float frontA = dA < width ? 1.0f - dA / width : 0.0f;
+        const float frontB = dB < width ? 1.0f - dB / width : 0.0f;
+        return 0.025f + 0.975f * std::max(frontA, frontB);
+    }
+    case LedMotionPattern::KaleidoMirrorFolding: { // Multi Knight Relay
+        // Three staggered scanners reuse the exact triangular travel and
+        // head/tail profile of KnightScanner. Only their launch offsets differ.
+        float result = 0.0f;
+        for (int i = 0; i < 3; ++i) {
+            const float q = wrap01(phase + static_cast<float>(i) / 3.0f);
+            const float travel = q < 0.5f ? q * 2.0f : 2.0f - q * 2.0f;
+            const float distance = std::fabs(x - travel);
+            const float head = localClamp(1.0f -
+                distance * std::max<float>(8.0f, columns * 0.76f));
+            const float tail = distance < 0.42f
+                ? (1.0f - distance / 0.42f) * 0.48f : 0.0f;
+            result = std::max(result, std::max(head, tail));
+        }
+        return 0.025f + 0.975f * result;
+    }
+    case LedMotionPattern::HolographicTessellation: { // Crossflow Convergence
+        // Two diagonal fronts reuse the center-convergence / rebound principle.
+        // They meet at the center, cross, and then travel back toward the edges.
+        const float progress = smoothBounce(phase);
+        const float frontDistance = 0.5f * (1.0f - progress);
+        const float diagonalA = (x + y) * 0.5f;
+        const float diagonalB = ((1.0f - x) + y) * 0.5f;
+        const float distanceA = std::fabs(diagonalA - 0.5f);
+        const float distanceB = std::fabs(diagonalB - 0.5f);
+        const float width = std::max(
+            0.045f, 1.15f / static_cast<float>(std::max<uint16_t>(1u,
+                std::min<uint16_t>(columns, rows))));
+        const float frontA = motionBand(distanceA - frontDistance, width);
+        const float frontB = motionBand(distanceB - frontDistance, width);
+        return std::max(frontA, frontB);
+    }
+    case LedMotionPattern::GeometricFractalBloom: { // Layered Formation Wave
+        // Three broad, phase-shifted wave layers reuse the existing Wave
+        // travel equation. Their crests remain connected across the matrix.
+        const float travel = x * 0.78f + y * 0.16f;
+        const float waveBase = travel * PI2 * 0.92f - wavePhase;
+        const float thickness = std::max(
+            0.045f, 1.25f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+        float result = 0.0f;
+        for (int layer = 0; layer < 3; ++layer) {
+            const float offset = static_cast<float>(layer) * (PI2 / 3.0f);
+            const float centerY = 0.5f + 0.29f *
+                std::sin(waveBase + offset);
+            const float crest = motionBand(y - centerY, thickness);
+            const float layerWeight = layer == 0 ? 1.0f : 0.86f;
+            result = std::max(result, crest * layerWeight);
+        }
+        return result;
     }
     default:
         break;
