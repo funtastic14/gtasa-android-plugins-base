@@ -491,7 +491,11 @@ inline float EvaluateMotionIntensity(
         const float moveProgress = localClamp(
             (legProgress - kFormationPart) /
             (1.0f - kFormationPart));
-        const float easedTravel = smoothMotion(moveProgress);
+        // Cosine travel keeps the motif moving continuously through the
+        // middle of the panel while easing cleanly into each end reflection.
+        // Unlike smoothstep, it avoids the visibly rigid acceleration profile.
+        const float easedTravel = 0.5f -
+            0.5f * std::cos(3.14159265358979323846f * moveProgress);
         const float motifWidth = 10.0f /
             static_cast<float>(std::max<uint16_t>(1u, columns));
         const float maxOrigin = std::max(0.0f, 1.0f - motifWidth);
@@ -509,7 +513,9 @@ inline float EvaluateMotionIntensity(
         const int buildIndex = movingRight ? cell : (9 - cell);
         if (buildIndex >= visibleCells)
             return 0.0f;
-        return cell < 5 ? 0.58f : 1.0f;
+        // Stronger separation between the rounded tail and bright head
+        // makes all ten cells read clearly without adding extra geometry.
+        return cell < 5 ? 0.72f : 1.0f;
     }
     case LedMotionPattern::MirrorFacetCascade: { // Vertical Queue Bounce
         float result = 0.0f;
