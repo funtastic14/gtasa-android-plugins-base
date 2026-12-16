@@ -235,6 +235,9 @@ enum class LedMotionPattern : uint8_t {
     // Appended per-panel flutter variant; do not renumber existing saved patterns.
     PairPanelFlutterWave,
     // Six replacement motion patterns reuse these stable saved-profile IDs.
+    // Display names: Twin Directional Flow, Sequential Burst Expansion,
+    // Diagonal Mirror Flow, Multi Knight Relay, Crossflow Convergence,
+    // Layered Formation Wave.
     PrismKaleidoMatrix, MirrorFacetCascade, InfiniteMirrorRecursion,
     KaleidoMirrorFolding, HolographicTessellation, GeometricFractalBloom
 };
