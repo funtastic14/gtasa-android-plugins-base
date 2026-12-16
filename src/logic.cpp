@@ -1802,18 +1802,18 @@ static void RenderEditor() {
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
             "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
             "Pair Panel Flutter Wave",
-            "Crescent Relay", "Crossing Currents",
+            "S-Cascade Lattice", "Crossing Currents",
             "Tilted Ribbon", "Rolling Panel",
             "Parallax Windows", "Folded Sweep"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
-        ImGui::TextWrapped("Crescent Relay: a broad curved front glides side-to-side while its paired return arc follows and exchanges upper/lower positions.");
+        ImGui::TextWrapped("S-Cascade Lattice: three broad S-fronts cascade across the matrix with linked crossings and changing curvature.");
         ImGui::TextWrapped("Crossing Currents: two broad flowing fronts travel in opposite directions, with a continuously drifting crossing point.");
         ImGui::TextWrapped("Tilted Ribbon: one wide ribbon translates diagonally while its tilt and curvature change together in a closed loop.");
         ImGui::TextWrapped("Rolling Panel: one broad frame rolls along an elliptical path while its width and height trade proportions.");
-        ImGui::TextWrapped("Parallax Windows: one rectangular window appears at a time, travels in a different direction, then clears before the next window.");
+        ImGui::TextWrapped("Parallax Windows: four nested frames drift on linked elliptical paths, with depth offsets and gentle breathing.");
         ImGui::TextWrapped("Folded Sweep: a wide travelling fold moves diagonally, exchanging crest and trough with a softer lagging fold.");
         ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel.");
