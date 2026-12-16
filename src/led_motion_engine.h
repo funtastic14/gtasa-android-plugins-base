@@ -397,13 +397,15 @@ inline float EvaluateMotionIntensity(
     const auto wrap01 = [](float value) {
         return value - std::floor(value);
     };
-    // Smooth triangular travel: position and velocity are continuous at
-    // both endpoints; direction reverses only at zero velocity.
+    // Cosine ping-pong: zero velocity at each reflection and continuous
+    // acceleration through the turn, without the flat, stop-start feel of
+    // applying smoothstep independently to each half-cycle.
     const auto smoothBounce = [&](float p, bool& forward) {
         const float q = wrap01(p);
         const float half = q < 0.5f ? q * 2.0f : (q - 0.5f) * 2.0f;
         forward = q < 0.5f;
-        const float eased = smoothMotion(half);
+        const float eased = 0.5f -
+            0.5f * std::cos(3.14159265358979323846f * half);
         return forward ? eased : 1.0f - eased;
     };
     // Tapered directional unit: a broad body and a pointed leading nose.
@@ -559,7 +561,10 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicTessellation: { // Diagonal Mirror Sequence
         const float chapterValue = phase * 5.0f;
         const int chapter = std::min(4, static_cast<int>(chapterValue));
-        const float t = smoothMotion(chapterValue - static_cast<float>(chapter));
+        const float chapterProgress =
+            chapterValue - static_cast<float>(chapter);
+        const float t = 0.5f -
+            0.5f * std::cos(3.14159265358979323846f * chapterProgress);
         float result = 0.0f;
         if (chapter == 0) {
             result = chevronBand(x, y, 1.40f - 1.80f * t, 0.060f, 1.0f);
@@ -570,7 +575,8 @@ inline float EvaluateMotionIntensity(
             for (int i = 0; i < 3; ++i) {
                 const float launch = t * 1.58f - static_cast<float>(i) * 0.29f;
                 if (launch < 0.0f || launch > 1.0f) continue;
-                const float travel = smoothMotion(launch);
+                const float travel = 0.5f -
+                    0.5f * std::cos(3.14159265358979323846f * launch);
                 const float centerY = chapter == 2
                     ? 1.40f - 1.80f * travel
                     : -0.40f + 1.80f * travel;
