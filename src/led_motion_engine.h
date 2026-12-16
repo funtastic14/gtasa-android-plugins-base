@@ -343,12 +343,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
-    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.078f; break; // Pendulum Arch
-    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.074f; break; // Split-Flap Cascade
-    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.070f; break; // Liquid Lens
-    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.072f; break; // Elastic S-Bend
-    case LedMotionPattern::HolographicTessellation: patternRate = 0.105f; break; // Parallax Windows
-    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.076f; break; // Tidal Aperture
+    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.234f; break; // Pendulum Arch (3x)
+    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.222f; break; // Split-Flap Cascade (3x)
+    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.210f; break; // Liquid Lens (3x)
+    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.216f; break; // Elastic S-Bend (3x)
+    case LedMotionPattern::HolographicTessellation: patternRate = 0.315f; break; // Parallax Windows (3x)
+    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.228f; break; // Tidal Aperture (3x)
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
