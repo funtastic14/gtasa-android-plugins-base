@@ -343,12 +343,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
-    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.234f; break; // Twin Sails (current speed)
-    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.222f; break; // Ribbon Braid (current speed)
-    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.210f; break; // Wavefront Relay (current speed)
-    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.216f; break; // Sliding Gates (current speed)
+    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.234f; break; // Crescent Relay (current speed)
+    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.222f; break; // Crossing Currents (current speed)
+    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.210f; break; // Tilted Ribbon (current speed)
+    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.216f; break; // Rolling Panel (current speed)
     case LedMotionPattern::HolographicTessellation: patternRate = 0.315f; break; // Parallax Windows (current speed)
-    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.228f; break; // Folded Horizon (current speed)
+    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.228f; break; // Folded Sweep (current speed)
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
