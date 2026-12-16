@@ -343,12 +343,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
-    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.18f; break; // Twin Directional Flow
-    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.14f; break; // Sequential Burst Expansion
-    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.19f; break; // Diagonal Mirror Flow
-    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.22f; break; // Multi Knight Relay
-    case LedMotionPattern::HolographicTessellation: patternRate = 0.16f; break; // Crossflow Convergence
-    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.15f; break; // Layered Formation Wave
+    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.12f; break; // Mosaic Conveyor
+    case LedMotionPattern::MirrorFacetCascade: patternRate = 0.105f; break; // Venetian Shutter Cascade
+    case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.095f; break; // Moire Lattice
+    case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.11f; break; // Accordion Pleats
+    case LedMotionPattern::HolographicTessellation: patternRate = 0.085f; break; // Parallax Windows
+    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.13f; break; // Prism Refraction
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -365,36 +365,10 @@ inline float EvaluateMotionIntensity(
         panelPhaseOffset += 1.0f;
     phase = motionFract(longClock + panelPhaseOffset);
     const float wavePhase = PI2 * phase;
-    // Lightweight non-radial motion patterns. Each uses broad connected
-    // geometry, smooth ping-pong travel and mirrored rectangular coordinates.
-    // No polar coordinates, radial distance, per-cell trigonometry or sparkles.
-    const auto localClamp = [](float value) {
-        return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
-    };
-    const auto smoothMotion = [&](float value) {
-        value = localClamp(value);
-        return value * value * (3.0f - 2.0f * value);
-    };
-    // Quintic easing gives continuous position, velocity and acceleration
-    // at both ends of a travel leg. This avoids the subtle "hinge" feel of
-    // a cosine turn when several panels or mirrored lanes move together.
-    const auto smoothEase = [&](float value) {
-        value = localClamp(value);
-        const float value2 = value * value;
-        const float value3 = value2 * value;
-        return value3 * (10.0f + value * (-15.0f + 6.0f * value));
-    };
-    const auto motionBand = [&](float distance, float width) {
-        return localClamp(1.0f - std::fabs(distance) / std::max(0.001f, width));
-    };
-    const float mirrorX = std::fabs(x - 0.5f) * 2.0f;
-    const float mirrorY = std::fabs(y - 0.5f) * 2.0f;
-
-    {
-    // Six replacement patterns reuse established VLS movement primitives:
-    // Directional/Flow, Burst, Mirror Diagonal, Knight Scanner, Collision,
-    // and Wave. Their distinction is the geometry and choreography, not a
-    // second independent motion engine.
+    // Six new visual grammars deliberately avoid repeating the existing
+    // Windmill, Flutter, Chevron, Mirror-Diagonal, Knight Scanner, Box,
+    // Radial, Spiral, Wave and Burst families. They use deterministic,
+    // low-cost matrix geometry with no random sparkle or polar calculations.
     const auto localClamp = [](float value) {
         return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
     };
@@ -405,129 +379,145 @@ inline float EvaluateMotionIntensity(
     const auto wrap01 = [](float value) {
         return value - std::floor(value);
     };
-    // Continuous ping-pong phase shared by existing bounce-style patterns.
-    const auto smoothBounce = [&](float p) {
-        const float q = wrap01(p);
-        const float half = q < 0.5f ? q * 2.0f : (q - 0.5f) * 2.0f;
-        const float eased = smoothEase(half);
-        return q < 0.5f ? eased : 1.0f - eased;
-    };
 
     switch (pattern) {
-    case LedMotionPattern::PrismKaleidoMatrix: { // Twin Directional Flow
-        // Reuses the existing LeftToRight / RightToLeft directional fronts.
-        // The two streams cross the same field in opposite directions, with
-        // a broad head and short fading tail; no extra per-cell geometry.
-        const auto directionalRibbon = [&](float axis, float p) {
-            const float d = wrap01(p - axis);
-            const float head = motionBand(d - 0.105f, 0.105f);
-            const float tail = motionBand(d - 0.29f, 0.24f) * 0.42f;
-            return std::max(head, tail);
-        };
-        const float diagonalOffset = (y - 0.5f) * 0.14f;
-        const float streamA = directionalRibbon(x + diagonalOffset, phase);
-        const float streamB = directionalRibbon(
-            1.0f - x + diagonalOffset, wrap01(phase + 0.5f));
-        return 0.025f + 0.975f * std::max(streamA, streamB);
+    case LedMotionPattern::PrismKaleidoMatrix: { // Mosaic Conveyor
+        // A deterministic conveyor of rectangular tiles. Each row moves in
+        // the opposite direction to its neighbor; one tile per row is the
+        // moving lead tile while the remaining tile seams stay subdued.
+        const int tileColumns = columns >= 8u ? 4 : (columns >= 4u ? 2 : 1);
+        const int tileRows = rows >= 3u ? 3 : 1;
+        const float rowPosition = y * static_cast<float>(tileRows);
+        const int row = std::min(tileRows - 1, static_cast<int>(rowPosition));
+        const float localY = rowPosition - std::floor(rowPosition);
+        const float direction = (row & 1) == 0 ? 1.0f : -1.0f;
+        const float tilePosition = x * static_cast<float>(tileColumns) +
+            direction * phase * static_cast<float>(tileColumns) +
+            static_cast<float>(row) * 0.31f;
+        const float tileFloor = std::floor(tilePosition);
+        const float localX = tilePosition - tileFloor;
+        const int tileIndex = static_cast<int>(tileFloor) -
+            static_cast<int>(std::floor(tileFloor / static_cast<float>(tileColumns))) *
+                tileColumns;
+        const int leadTile = static_cast<int>(
+            wrap01(phase * 0.72f + static_cast<float>(row) * 0.23f) *
+            static_cast<float>(tileColumns));
+        const float verticalSeam = motionBand(
+            std::min(localX, 1.0f - localX) - 0.045f, 0.045f);
+        const float horizontalSeam = tileRows > 1
+            ? motionBand(std::min(localY, 1.0f - localY) - 0.045f, 0.045f)
+            : 0.0f;
+        const float movingTile = tileIndex == leadTile
+            ? 0.28f + 0.72f * motionBand(localX - 0.5f, 0.52f)
+            : 0.0f;
+        return std::max(movingTile,
+            std::max(verticalSeam * 0.24f, horizontalSeam * 0.20f));
     }
-    case LedMotionPattern::MirrorFacetCascade: { // Sequential Burst Expansion
-        // Reuses the established center-burst idea as an expanding rectangular
-        // field. The frame grows and contracts as one continuous ping-pong cycle.
-        const float progress = smoothBounce(phase);
-        const float halfWidth = 0.035f + 0.465f * progress;
-        const float halfHeight = rows <= 1u ? 0.0f : 0.035f + 0.415f * progress;
-        const float edgeX = motionBand(
-            std::fabs(x - 0.5f) - halfWidth,
-            std::max(0.018f, 1.15f / static_cast<float>(std::max<uint16_t>(1u, columns))));
-        float edgeY = 0.0f;
-        float fill = 0.0f;
-        if (rows > 1u) {
-            edgeY = motionBand(
-                std::fabs(y - 0.5f) - halfHeight,
-                std::max(0.025f, 1.15f / static_cast<float>(rows)));
-            const bool inside = std::fabs(x - 0.5f) <= halfWidth &&
-                std::fabs(y - 0.5f) <= halfHeight;
-            fill = inside ? 0.16f : 0.0f;
-        }
-        return std::max(fill, std::max(edgeX, edgeY));
-    }
-    case LedMotionPattern::InfiniteMirrorRecursion: { // Diagonal Mirror Flow
-        // Uses the same mirroredX / diagonalA / diagonalB coordinates as
-        // MirroredDiagonal and MirrorDiagonalCross in the existing engine.
-        const float mirroredX = std::fabs(x - 0.5f) * 2.0f;
-        const float diagonalA = (mirroredX + y) * 0.5f;
-        const float diagonalB = (mirroredX + (1.0f - y)) * 0.5f;
-        const float dA = wrap01(phase - diagonalA);
-        const float dB = wrap01(phase - diagonalB);
-        constexpr float width = 0.22f;
-        const float frontA = dA < width ? 1.0f - dA / width : 0.0f;
-        const float frontB = dB < width ? 1.0f - dB / width : 0.0f;
-        return 0.025f + 0.975f * std::max(frontA, frontB);
-    }
-    case LedMotionPattern::KaleidoMirrorFolding: { // Multi Knight Relay
-        // Three staggered scanners reuse the exact triangular travel and
-        // head/tail profile of KnightScanner. Only their launch offsets differ.
-        float result = 0.0f;
-        for (int i = 0; i < 3; ++i) {
-            const float q = wrap01(phase + static_cast<float>(i) / 3.0f);
-            const float travel = q < 0.5f ? q * 2.0f : 2.0f - q * 2.0f;
-            const float distance = std::fabs(x - travel);
-            const float head = localClamp(1.0f -
-                distance * std::max<float>(8.0f, columns * 0.76f));
-            const float tail = distance < 0.42f
-                ? (1.0f - distance / 0.42f) * 0.48f : 0.0f;
-            result = std::max(result, std::max(head, tail));
-        }
-        return 0.025f + 0.975f * result;
-    }
-    case LedMotionPattern::HolographicTessellation: { // Crossflow Convergence
-        // Two diagonal fronts reuse the center-convergence / rebound principle.
-        // They meet at the center, cross, and then travel back toward the edges.
-        const float progress = smoothBounce(phase);
-        const float frontDistance = 0.5f * (1.0f - progress);
+    case LedMotionPattern::MirrorFacetCascade: { // Venetian Shutter Cascade
+        // Repeated horizontal shutter slats open in a traveling sequence.
+        // On one-row strips, the same geometry becomes vertical shutters.
         if (rows <= 1u) {
-            // A one-row strip cannot display crossing diagonals; retain a
-            // readable center-converge / outward-return front instead.
-            const float width = std::max(
-                0.035f, 1.15f / static_cast<float>(std::max<uint16_t>(1u, columns)));
-            return motionBand(std::fabs(x - 0.5f) - frontDistance, width);
+            const int slats = columns >= 8u ? 5 : 3;
+            const float position = x * static_cast<float>(slats);
+            const int slat = std::min(slats - 1, static_cast<int>(position));
+            const float local = position - std::floor(position);
+            const float opening = 0.5f + 0.5f * std::sin(
+                wavePhase * 1.35f + static_cast<float>(slat) * 1.10f);
+            const float center = 0.5f + 0.36f * std::sin(
+                wavePhase + static_cast<float>(slat) * 0.92f);
+            const float aperture = 0.045f + 0.075f * opening;
+            const float beam = motionBand(y - center, aperture);
+            const float seam = motionBand(std::min(local, 1.0f - local) - 0.035f, 0.035f);
+            return std::max(beam, seam * 0.18f);
         }
-        const float diagonalA = (x + y) * 0.5f;
-        const float diagonalB = ((1.0f - x) + y) * 0.5f;
-        const float distanceA = std::fabs(diagonalA - 0.5f);
-        const float distanceB = std::fabs(diagonalB - 0.5f);
-        const float width = std::max(
-            0.045f, 1.15f / static_cast<float>(std::max<uint16_t>(1u,
-                std::min<uint16_t>(columns, rows))));
-        const float frontA = motionBand(distanceA - frontDistance, width);
-        const float frontB = motionBand(distanceB - frontDistance, width);
-        return std::max(frontA, frontB);
+        const int slats = rows >= 7u ? 5 : (rows >= 4u ? 3 : 2);
+        const float position = y * static_cast<float>(slats);
+        const int slat = std::min(slats - 1, static_cast<int>(position));
+        const float local = position - std::floor(position);
+        const float opening = 0.5f + 0.5f * std::sin(
+            wavePhase * 1.35f + static_cast<float>(slat) * 1.10f);
+        const float direction = (slat & 1) == 0 ? 1.0f : -1.0f;
+        const float center = 0.5f + direction * 0.36f * std::sin(
+            wavePhase + static_cast<float>(slat) * 0.92f);
+        const float aperture = 0.045f + 0.075f * opening;
+        const float beam = motionBand(x - center, aperture);
+        const float seam = motionBand(std::min(local, 1.0f - local) - 0.035f, 0.035f);
+        return std::max(beam, seam * 0.18f);
     }
-    case LedMotionPattern::GeometricFractalBloom: { // Layered Formation Wave
-        // Three broad, phase-shifted wave layers reuse the existing Wave
-        // travel equation. Their crests remain connected across the matrix.
-        if (rows <= 1u) {
-            // Match the original Wave fallback when vertical geometry is absent.
-            return 0.08f + 0.92f * (0.5f + 0.5f *
-                std::sin(wavePhase - x * PI2 * 0.92f));
-        }
-        const float waveBase = x * PI2 * 0.78f - wavePhase;
-        const float thickness = std::max(
-            0.045f, 1.25f / static_cast<float>(rows));
+    case LedMotionPattern::InfiniteMirrorRecursion: { // Moire Lattice
+        // Two fine diagonal lattices drift at different rates. Their crossing
+        // points create a moving moire interference pattern rather than a
+        // static checkerboard or a radial/spiral sweep.
+        const float diagonalA = (x + y * 0.62f) * 5.0f - phase * 1.35f;
+        const float diagonalB = (x - y * 0.62f) * 5.0f + phase * 1.05f;
+        const float lineA = motionBand(
+            std::fabs(wrap01(diagonalA + 0.5f) - 0.5f) - 0.075f, 0.075f);
+        const float lineB = motionBand(
+            std::fabs(wrap01(diagonalB + 0.5f) - 0.5f) - 0.075f, 0.075f);
+        const float crossing = lineA * lineB;
+        return std::max(lineA, lineB) * 0.52f + crossing * 0.48f;
+    }
+    case LedMotionPattern::KaleidoMirrorFolding: { // Accordion Pleats
+        // A continuous pleated sheet compresses, relaxes and travels sideways.
+        // Vertical position shears each fold, making the whole surface appear
+        // to flex like an accordion instead of rotating as a fan or windmill.
+        const float compression = 0.58f + 0.30f *
+            (0.5f + 0.5f * std::sin(wavePhase));
+        const float pleatCoordinate =
+            x * 6.0f * compression + (y - 0.5f) * 0.72f + phase * 2.0f;
+        const float foldPosition = std::fabs(
+            wrap01(pleatCoordinate + 0.5f) - 0.5f);
+        const float ridge = motionBand(foldPosition - 0.095f, 0.095f);
+        const float valley = motionBand(foldPosition - 0.31f, 0.10f) * 0.20f;
+        return std::max(ridge, valley);
+    }
+    case LedMotionPattern::HolographicTessellation: { // Parallax Windows
+        // Three independent rectangular window frames slide at different
+        // rates and offsets. The nested frames move relative to one another,
+        // creating a clear depth/parallax effect without 3D or radial math.
         float result = 0.0f;
-        for (int layer = 0; layer < 3; ++layer) {
-            const float offset = static_cast<float>(layer) * (PI2 / 3.0f);
-            const float centerY = 0.5f + 0.29f *
-                std::sin(waveBase + offset);
-            const float crest = motionBand(y - centerY, thickness);
-            const float layerWeight = layer == 0 ? 1.0f : 0.86f;
-            result = std::max(result, crest * layerWeight);
+        for (int frame = 0; frame < 3; ++frame) {
+            const float f = static_cast<float>(frame);
+            const float angle = wavePhase * (0.72f + f * 0.16f) + f * 2.05f;
+            const float centerX = 0.5f + (0.18f - f * 0.025f) * std::sin(angle);
+            const float centerY = 0.5f + (0.10f + f * 0.018f) * std::cos(angle * 0.83f);
+            const float halfWidth = 0.17f + f * 0.105f;
+            const float halfHeight = rows <= 1u ? 0.0f : 0.24f + f * 0.115f;
+            const float nx = std::fabs(x - centerX) / halfWidth;
+            if (rows <= 1u) {
+                const float frameLine = motionBand(nx - 1.0f, 0.10f);
+                result = std::max(result, frameLine * (1.0f - f * 0.16f));
+            } else {
+                const float ny = std::fabs(y - centerY) / halfHeight;
+                const float boxEdge = std::max(nx, ny);
+                const float frameLine = motionBand(boxEdge - 1.0f, 0.095f);
+                result = std::max(result, frameLine * (1.0f - f * 0.16f));
+            }
         }
         return result;
     }
+    case LedMotionPattern::GeometricFractalBloom: { // Prism Refraction
+        // One continuous ray crosses a moving refraction point. The incoming
+        // and outgoing segments have different slopes; the bend travels across
+        // the matrix and reverses smoothly, producing a visible optical kink.
+        const float travel = phase < 0.5f ? phase * 2.0f : 2.0f - phase * 2.0f;
+        const float bendX = 0.12f + 0.76f * smoothEase(travel);
+        const float bendY = 0.50f + 0.17f * std::sin(wavePhase * 0.5f);
+        const float incomingSlope = 0.16f;
+        const float outgoingSlope = -0.52f;
+        const float rayY = x < bendX
+            ? bendY + (x - bendX) * incomingSlope
+            : bendY + (x - bendX) * outgoingSlope;
+        const float mainRay = motionBand(y - rayY, rows <= 1u ? 0.22f : 0.075f);
+        const float refractedEcho = motionBand(
+            y - (rayY + (x >= bendX ? 0.105f : -0.055f)),
+            rows <= 1u ? 0.30f : 0.045f) * 0.34f;
+        const float bendHighlight = motionBand(x - bendX, 0.045f) *
+            motionBand(y - bendY, rows <= 1u ? 0.28f : 0.16f);
+        return std::max(mainRay, std::max(refractedEcho, bendHighlight));
+    }
     default:
         break;
-    }
     }
     // Optional physical-aspect correction keeps radial geometry circular on
     // non-square shared canvases (including tall multi-panel stacks).
