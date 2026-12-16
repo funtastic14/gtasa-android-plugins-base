@@ -379,6 +379,20 @@ inline float EvaluateMotionIntensity(
     const auto wrap01 = [](float value) {
         return value - std::floor(value);
     };
+    // Shared easing and mirrored coordinates remain available to the
+    // established pattern evaluators below this six-pattern dispatch.
+    const auto smoothMotion = [&](float value) {
+        value = localClamp(value);
+        return value * value * (3.0f - 2.0f * value);
+    };
+    const auto smoothEase = [&](float value) {
+        value = localClamp(value);
+        const float value2 = value * value;
+        const float value3 = value2 * value;
+        return value3 * (10.0f + value * (-15.0f + 6.0f * value));
+    };
+    const float mirrorX = std::fabs(x - 0.5f) * 2.0f;
+    const float mirrorY = std::fabs(y - 0.5f) * 2.0f;
 
     switch (pattern) {
     case LedMotionPattern::PrismKaleidoMatrix: { // Mosaic Conveyor
