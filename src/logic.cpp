@@ -1802,19 +1802,19 @@ static void RenderEditor() {
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
             "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
             "Pair Panel Flutter Wave",
-            "Pendulum Arch", "Split-Flap Cascade",
-            "Liquid Lens", "Elastic S-Bend",
-            "Parallax Windows", "Tidal Aperture"
+            "Twin Sails", "Ribbon Braid",
+            "Wavefront Relay", "Sliding Gates",
+            "Parallax Windows", "Folded Horizon"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
-        ImGui::TextWrapped("Pendulum Arch: a broad suspended arc swings continuously through a flat line into an inverted arch, with a moving weighted tip.");
-        ImGui::TextWrapped("Split-Flap Cascade: broad display panels perform smooth half-turn flips in a staggered mechanical relay.");
-        ImGui::TextWrapped("Liquid Lens: one large optical lens glides across the panel while its outline gently changes shape.");
-        ImGui::TextWrapped("Elastic S-Bend: a thick S-shaped ribbon changes handedness through a smooth inflection, trading its upper and lower bends.");
-        ImGui::TextWrapped("Parallax Windows: three rectangular frames slide at different rates, creating layered depth through relative movement.");
-        ImGui::TextWrapped("Tidal Aperture: two opposing surfaces form a broad lens-shaped opening that swells and contracts smoothly.");
+        ImGui::TextWrapped("Twin Sails: two broad tapered surfaces glide across the panel, approaching and separating while their tips lag behind.");
+        ImGui::TextWrapped("Ribbon Braid: two thick continuous ribbons exchange vertical lanes and cross smoothly along the panel.");
+        ImGui::TextWrapped("Wavefront Relay: broad curved fronts cross the panel one after another, separated by a deliberate visual pause.");
+        ImGui::TextWrapped("Sliding Gates: opposing full-height shutters glide inward, meet, and separate with eased turnarounds.");
+        ImGui::TextWrapped("Parallax Windows: one rectangular window appears at a time, travels in a different direction, then clears before the next window.");
+        ImGui::TextWrapped("Folded Horizon: two broad sheets fold around a travelling crease, opening and relaxing as the crease sweeps across.");
         ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
