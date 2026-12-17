@@ -370,15 +370,15 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::DiamondChainRelay ||
         pattern == LedMotionPattern::ShutterBloom ||
         pattern == LedMotionPattern::WaveformBridge;
+    float panelPhaseOffset = phase - motionFract(elapsedCycles);
+    if (panelPhaseOffset > 0.5f)
+        panelPhaseOffset -= 1.0f;
+    else if (panelPhaseOffset < -0.5f)
+        panelPhaseOffset += 1.0f;
     if (sharedCanvasPattern) {
         phase = motionFract(longClock);
     } else {
         // Preserve established panel phase behavior for all existing patterns.
-        float panelPhaseOffset = phase - motionFract(elapsedCycles);
-        if (panelPhaseOffset > 0.5f)
-            panelPhaseOffset -= 1.0f;
-        else if (panelPhaseOffset < -0.5f)
-            panelPhaseOffset += 1.0f;
         phase = motionFract(longClock + panelPhaseOffset);
     }
     const float wavePhase = PI2 * phase;
