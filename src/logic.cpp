@@ -1802,19 +1802,24 @@ static void RenderEditor() {
             "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
             "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
             "Pair Panel Flutter Wave",
-            "S-Cascade Lattice", "Crossing Currents",
+            "Ribbon Exchange", "Crossing Currents",
             "Tilted Ribbon", "Rolling Panel",
-            "Parallax Windows", "Folded Sweep"
+            "Parallax Windows", "Folded Sweep",\n            "Wavefront Fan", "Accordion Horizon", "Hexagonal Drift",\n            "Twin Arc Bridge", "Prism Split Sweep"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
-        ImGui::TextWrapped("S-Cascade Lattice: three broad S-fronts cascade across the matrix with linked crossings and changing curvature.");
+        ImGui::TextWrapped("Ribbon Exchange: two broad curved ribbons slide through each other, exchanging curvature and vertical positions.");
         ImGui::TextWrapped("Crossing Currents: two broad flowing fronts travel in opposite directions, with a continuously drifting crossing point.");
         ImGui::TextWrapped("Tilted Ribbon: one wide ribbon translates diagonally while its tilt and curvature change together in a closed loop.");
         ImGui::TextWrapped("Rolling Panel: one broad frame rolls along an elliptical path while its width and height trade proportions.");
         ImGui::TextWrapped("Parallax Windows: four nested frames drift on linked elliptical paths, with depth offsets and gentle breathing.");
         ImGui::TextWrapped("Folded Sweep: a wide travelling fold moves diagonally, exchanging crest and trough with a softer lagging fold.");
+        ImGui::TextWrapped("Wavefront Fan: three broad rays open and close around a moving hinge, with a traveling sweep accent.");
+        ImGui::TextWrapped("Accordion Horizon: broad horizontal fronts compress and expand around a shifting hinge in a continuous cycle.");
+        ImGui::TextWrapped("Hexagonal Drift: staggered LED cells pulse in a traveling hex-like cadence with a slow diagonal wave overlay.");
+        ImGui::TextWrapped("Twin Arc Bridge: two opposing broad arcs glide around the field while a bridge changes orientation between them.");
+        ImGui::TextWrapped("Prism Split Sweep: two diagonal light sheets split and recombine around a moving pinch point.");
         ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
