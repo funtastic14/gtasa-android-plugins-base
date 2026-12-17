@@ -238,7 +238,9 @@ enum class LedMotionPattern : uint8_t {
     // Display names: Ribbon Exchange, Crossing Currents, Tilted Ribbon,
     // Rolling Panel, Parallax Windows, Folded Sweep.
     PrismKaleidoMatrix, MirrorFacetCascade, InfiniteMirrorRecursion,
-    KaleidoMirrorFolding, HolographicTessellation, GeometricFractalBloom
+    KaleidoMirrorFolding, HolographicTessellation, GeometricFractalBloom,
+    // Five genuinely new procedural motion patterns appended to preserve all existing IDs.
+    WavefrontFan, AccordionHorizon, HexagonalDrift, TwinArcBridge, PrismSplitSweep
 };
 
 
