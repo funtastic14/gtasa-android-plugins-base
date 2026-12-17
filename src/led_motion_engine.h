@@ -556,11 +556,10 @@ inline float EvaluateMotionIntensity(
             std::max(std::max(echoA, echoB), crossSweep));
     }
     case LedMotionPattern::SpiralFreeMirrorFlip: { // Staggered Rainfall Cascade + Comet Chase
-        // Three continuous vertical zones on one shared canvas:
-        // left/right columns contain N independently sliding rectangular
-        // panels (N follows the configured 3/5/7 panel stack); the center
-        // column alternates diagonal rainfall and a two-head comet chase.
-        // The side panels remain in motion through both center-column phases.
+        // Three vertical zones on one shared canvas. Every configured segment
+        // in the left and right columns runs the same two-panel Sliding Panel
+        // Exchange motion locally; the center column runs diagonal rainfall,
+        // then hands off to a diagonal Comet/Meteor Chase.
         const float p = wavePhase;
         const float cycle = phase;
         const uint16_t panelCount = (stroboPanelCount == 5u || stroboPanelCount == 7u)
@@ -568,50 +567,55 @@ inline float EvaluateMotionIntensity(
         const float panelIndexValue = y * static_cast<float>(panelCount);
         const uint16_t panelIndex = std::min<uint16_t>(
             panelCount - 1u, static_cast<uint16_t>(panelIndexValue));
-        const float panelCenterY =
-            (static_cast<float>(panelIndex) + 0.5f) /
-            static_cast<float>(panelCount);
-        const float panelPhase = p + static_cast<float>(panelIndex) * 0.71f;
+        const float localPanelY = panelIndexValue -
+            static_cast<float>(panelIndex);
 
-        // Mirrored side columns: each configured panel slides horizontally
-        // inside its own vertical cell, with a soft body and brighter moving
-        // leading/trailing edges. Opposite sides travel in mirrored phases.
-        const float slide = std::sin(panelPhase);
-        const float leftCenterX = 0.155f + 0.060f * slide;
-        const float rightCenterX = 0.845f - 0.060f * slide;
-        const float panelHalfWidth = 0.078f;
-        const float panelHalfHeight = 0.455f /
-            static_cast<float>(panelCount);
-        const float panelSoftX = rows <= 2u ? 0.095f : 0.034f;
-        const float panelSoftY = std::max(0.018f, 0.105f /
-            static_cast<float>(panelCount));
-        const auto slidingPanel = [&](float centerX) {
-            const float dx = std::fabs(x - centerX);
-            const float dy = std::fabs(y - panelCenterY);
-            const float bodyX = localClamp(
-                (panelHalfWidth - dx + panelSoftX) / (2.0f * panelSoftX));
-            const float bodyY = localClamp(
-                (panelHalfHeight - dy + panelSoftY) / (2.0f * panelSoftY));
-            const float edgeX = centeredBand(dx - panelHalfWidth, 0.0f,
-                rows <= 2u ? 0.12f : 0.040f) * bodyY;
-            const float edgeY = centeredBand(dy - panelHalfHeight, 0.0f,
-                panelSoftY * 0.72f) * bodyX;
-            const float inset = centeredBand(
-                dx - panelHalfWidth * 0.58f, 0.0f,
-                rows <= 2u ? 0.095f : 0.030f) *
-                centeredBand(dy, 0.0f, panelHalfHeight * 0.72f) * 0.22f;
-            return std::max(bodyX * bodyY * 0.54f,
-                std::max(std::max(edgeX, edgeY), inset));
+        // Sliding Panel Exchange is evaluated in the local coordinate space
+        // of each side segment, preserving its original orbit/exchange shape.
+        const float sideWidth = 0.30f;
+        const float sideLocalX = x < 0.5f
+            ? x / sideWidth
+            : (x - (1.0f - sideWidth)) / sideWidth;
+        const float sideX = localClamp(sideLocalX);
+        const float sideY = localPanelY;
+        const float travelX = 0.235f * std::sin(p);
+        const float travelY = 0.235f * std::cos(p);
+        const float halfWidth = 0.335f + 0.018f * std::sin(2.0f * p);
+        const float halfHeight = 0.205f + 0.014f * std::cos(2.0f * p);
+        const float edgeWidth = rows <= 2u ? 0.17f : 0.060f;
+        const auto exchangePanelShape = [&](float centerX, float centerY) {
+            const float dx = std::fabs(sideX - centerX);
+            const float dy = std::fabs(sideY - centerY);
+            const float insideX = localClamp((halfWidth - dx) / edgeWidth);
+            const float insideY = localClamp((halfHeight - dy) / edgeWidth);
+            const float fill = insideX * insideY * 0.42f;
+            const float edgeX = centeredBand(dx - halfWidth, 0.0f,
+                edgeWidth * 0.72f) * insideY;
+            const float edgeY = centeredBand(dy - halfHeight, 0.0f,
+                edgeWidth * 0.72f) * insideX;
+            const float seam = std::max(
+                centeredBand(dx, 0.0f, rows <= 2u ? 0.13f : 0.042f) * insideY,
+                centeredBand(dy, 0.0f, rows <= 2u ? 0.13f : 0.042f) * insideX
+            ) * 0.30f;
+            return std::max(fill, std::max(std::max(edgeX, edgeY), seam));
         };
-        const float leftZone = slidingPanel(leftCenterX) *
-            centeredBand(x, 0.155f, 0.155f);
-        const float rightZone = slidingPanel(rightCenterX) *
-            centeredBand(x, 0.845f, 0.155f);
-        const float sidePanels = std::max(leftZone, rightZone);
+        const float panelAX = 0.5f + travelX;
+        const float panelAY = 0.5f - travelY;
+        const float panelBX = 0.5f - travelX;
+        const float panelBY = 0.5f + travelY;
+        const float exchangeA = exchangePanelShape(panelAX, panelAY);
+        const float exchangeB = exchangePanelShape(panelBX, panelBY);
+        const float exchangeSeam = centeredBand(
+            sideY - (0.5f + 0.055f * std::sin(p + sideX * PI2)),
+            0.0f, rows <= 2u ? 0.15f : 0.048f) * 0.20f;
+        const float sideExchange = std::max(
+            std::max(exchangeA, exchangeB), exchangeSeam);
+        const float leftMask = centeredBand(x, 0.15f, 0.151f);
+        const float rightMask = centeredBand(x, 0.85f, 0.151f);
+        const float sidePanels = sideExchange * std::max(leftMask, rightMask);
 
-        // Center column: two diagonal rainfall directions, each with a
-        // staggered pair of heads and tapered tails. Both directions cross
-        // the center column rather than restarting in each physical panel.
+        // Center column only: two staggered diagonal rainfall streams move
+        // in opposite directions, then crossfade into a paired comet chase.
         const float centerX = (x - 0.35f) / 0.30f;
         const float centerMask = centeredBand(x, 0.50f, 0.151f);
         const float rainClock = cycle / 0.60f;
@@ -657,10 +661,8 @@ inline float EvaluateMotionIntensity(
         }
         const float rainfall = std::max(rainForward, rainReverse) * centerMask;
 
-        // Once rainfall recedes, two elongated comet heads chase diagonally
-        // through the same center lane. Smooth envelopes crossfade the two
-        // phases; the full-cycle endpoints are dark in the center so the
-        // repeating phase never snaps from the final frame to the first.
+        // Meteor/comet heads chase diagonally in opposite directions. The
+        // side-column Sliding Panel Exchange keeps running during this phase.
         const float cometClock = (cycle - 0.53f) / 0.47f;
         const float cometA = wrap01(cometClock * 1.45f - y + centerX * 0.42f);
         const float cometB = wrap01(cometClock * 1.45f - y - centerX * 0.42f + 0.5f);
@@ -686,8 +688,7 @@ inline float EvaluateMotionIntensity(
         const float cometWeight = cometIn * cometOut;
         const float centerField = std::max(
             rainfall * rainfallWeight, cometChase * cometWeight);
-        const float combined = std::max(sidePanels, centerField);
-        return 0.025f + 0.975f * combined;
+        return 0.025f + 0.975f * std::max(sidePanels, centerField);
     }
     case LedMotionPattern::DiamondChainRelay: { // Mirror Split Passage
         // Mirrored polygon walls part from the center, form a broad passage,
