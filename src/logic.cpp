@@ -489,6 +489,11 @@ static bool DrawMotionPatternSelector(
         case static_cast<int>(VLS::LedMotionPattern::KaleidoMirrorFolding):
         case static_cast<int>(VLS::LedMotionPattern::HolographicTessellation):
         case static_cast<int>(VLS::LedMotionPattern::GeometricFractalBloom):
+        case static_cast<int>(VLS::LedMotionPattern::WavefrontFan):
+        case static_cast<int>(VLS::LedMotionPattern::AccordionHorizon):
+        case static_cast<int>(VLS::LedMotionPattern::HexagonalDrift):
+        case static_cast<int>(VLS::LedMotionPattern::TwinArcBridge):
+        case static_cast<int>(VLS::LedMotionPattern::PrismSplitSweep):
             return 10;
         default:
             return index >= 0 && index < IM_ARRAYSIZE(familyForPattern)
