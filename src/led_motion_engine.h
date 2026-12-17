@@ -568,8 +568,6 @@ inline float EvaluateMotionIntensity(
         const float panelIndexValue = y * static_cast<float>(panelCount);
         const uint16_t panelIndex = std::min<uint16_t>(
             panelCount - 1u, static_cast<uint16_t>(panelIndexValue));
-        const float panelLocalY = panelIndexValue -
-            static_cast<float>(panelIndex);
         const float panelCenterY =
             (static_cast<float>(panelIndex) + 0.5f) /
             static_cast<float>(panelCount);
