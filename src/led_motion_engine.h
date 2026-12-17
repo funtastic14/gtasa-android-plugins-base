@@ -380,6 +380,9 @@ inline float EvaluateMotionIntensity(
         return localClamp(1.0f - std::fabs(distance) /
             std::max(0.001f, width));
     };
+    const auto softLine = [&](float distance, float center, float width) {
+        return motionBand(distance - center, width);
+    };
     const auto wrap01 = [](float value) {
         return value - std::floor(value);
     };
