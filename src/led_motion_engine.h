@@ -555,35 +555,141 @@ inline float EvaluateMotionIntensity(
             std::max(leadA, leadB),
             std::max(std::max(echoA, echoB), crossSweep));
     }
-    case LedMotionPattern::SpiralFreeMirrorFlip: { // Staggered Rainfall Cascade
-        // Six deterministic falling lanes share the complete canvas. Each
-        // lane has a staggered launch, a variable-length fading tail and a
-        // subtle curved drift; the repeating fall phase wraps at the edges.
+    case LedMotionPattern::SpiralFreeMirrorFlip: { // Staggered Rainfall Cascade + Comet Chase
+        // Three continuous vertical zones on one shared canvas:
+        // left/right columns contain N independently sliding rectangular
+        // panels (N follows the configured 3/5/7 panel stack); the center
+        // column alternates diagonal rainfall and a two-head comet chase.
+        // The side panels remain in motion through both center-column phases.
         const float p = wavePhase;
-        const float cycle = p / PI2;
-        const float laneCoordinate = x * 6.0f;
-        const int lane = static_cast<int>(std::floor(laneCoordinate));
-        const float laneCenter = (static_cast<float>(lane) + 0.5f) / 6.0f;
-        const float lanePhase = static_cast<float>(lane) * 0.173f;
-        const float fall = wrap01(cycle * 2.0f + lanePhase);
-        const float headY = -0.16f + fall * 1.34f;
-        const float tailLength = 0.24f +
-            0.13f * (0.5f + 0.5f * std::sin(p + lanePhase * PI2));
-        const float drift = 0.026f * std::sin(p + lanePhase * 2.0f + y * 1.8f) +
-            0.010f * std::sin(2.0f * p + lanePhase);
-        const float laneWidth = rows <= 2u ? 0.24f : 0.105f;
-        const float laneMask = centeredBand(
-            x - (laneCenter + drift), 0.0f, laneWidth);
-        const float trailDistance = headY - y;
-        const float trail = (trailDistance >= 0.0f && trailDistance <= tailLength)
-            ? localClamp(1.0f - trailDistance / tailLength) : 0.0f;
-        const float head = centeredBand(y - headY, 0.0f,
-            rows <= 2u ? 0.16f : 0.052f);
-        const float echo = centeredBand(
-            x - (laneCenter + drift - 0.055f), 0.0f, laneWidth * 0.48f) *
-            trail * 0.26f;
-        const float streak = laneMask * std::max(trail * 0.78f, head);
-        return 0.025f + 0.975f * std::max(streak, echo);
+        const float cycle = phase;
+        const uint16_t panelCount = (stroboPanelCount == 5u || stroboPanelCount == 7u)
+            ? stroboPanelCount : 3u;
+        const float panelIndexValue = y * static_cast<float>(panelCount);
+        const uint16_t panelIndex = std::min<uint16_t>(
+            panelCount - 1u, static_cast<uint16_t>(panelIndexValue));
+        const float panelLocalY = panelIndexValue -
+            static_cast<float>(panelIndex);
+        const float panelCenterY =
+            (static_cast<float>(panelIndex) + 0.5f) /
+            static_cast<float>(panelCount);
+        const float panelPhase = p + static_cast<float>(panelIndex) * 0.71f;
+
+        // Mirrored side columns: each configured panel slides horizontally
+        // inside its own vertical cell, with a soft body and brighter moving
+        // leading/trailing edges. Opposite sides travel in mirrored phases.
+        const float slide = std::sin(panelPhase);
+        const float leftCenterX = 0.155f + 0.060f * slide;
+        const float rightCenterX = 0.845f - 0.060f * slide;
+        const float panelHalfWidth = 0.078f;
+        const float panelHalfHeight = 0.455f /
+            static_cast<float>(panelCount);
+        const float panelSoftX = rows <= 2u ? 0.095f : 0.034f;
+        const float panelSoftY = std::max(0.018f, 0.105f /
+            static_cast<float>(panelCount));
+        const auto slidingPanel = [&](float centerX) {
+            const float dx = std::fabs(x - centerX);
+            const float dy = std::fabs(y - panelCenterY);
+            const float bodyX = localClamp(
+                (panelHalfWidth - dx + panelSoftX) / (2.0f * panelSoftX));
+            const float bodyY = localClamp(
+                (panelHalfHeight - dy + panelSoftY) / (2.0f * panelSoftY));
+            const float edgeX = centeredBand(dx - panelHalfWidth, 0.0f,
+                rows <= 2u ? 0.12f : 0.040f) * bodyY;
+            const float edgeY = centeredBand(dy - panelHalfHeight, 0.0f,
+                panelSoftY * 0.72f) * bodyX;
+            const float inset = centeredBand(
+                dx - panelHalfWidth * 0.58f, 0.0f,
+                rows <= 2u ? 0.095f : 0.030f) *
+                centeredBand(dy, 0.0f, panelHalfHeight * 0.72f) * 0.22f;
+            return std::max(bodyX * bodyY * 0.54f,
+                std::max(std::max(edgeX, edgeY), inset));
+        };
+        const float leftZone = slidingPanel(leftCenterX) *
+            centeredBand(x, 0.155f, 0.155f);
+        const float rightZone = slidingPanel(rightCenterX) *
+            centeredBand(x, 0.845f, 0.155f);
+        const float sidePanels = std::max(leftZone, rightZone);
+
+        // Center column: two diagonal rainfall directions, each with a
+        // staggered pair of heads and tapered tails. Both directions cross
+        // the center column rather than restarting in each physical panel.
+        const float centerX = (x - 0.35f) / 0.30f;
+        const float centerMask = centeredBand(x, 0.50f, 0.151f);
+        const float rainClock = cycle / 0.60f;
+        const float rainTailLength = 0.27f;
+        const float rainWidth = rows <= 2u ? 0.105f : 0.040f;
+        float rainForward = 0.0f;
+        float rainReverse = 0.0f;
+        for (int lane = 0; lane < 2; ++lane) {
+            const float stagger = static_cast<float>(lane) * 0.5f;
+            const float fall = wrap01(rainClock * 1.45f + stagger);
+            const float headY = -0.12f + fall * 1.24f;
+            const float tailDistance = headY - y;
+            if (tailDistance >= 0.0f && tailDistance <= rainTailLength) {
+                const float tailFade = localClamp(
+                    1.0f - tailDistance / rainTailLength);
+                const float headXForward = 0.50f +
+                    0.56f * (headY - 0.50f) +
+                    (static_cast<float>(lane) - 0.5f) * 0.15f;
+                const float headXReverse = 0.50f -
+                    0.56f * (headY - 0.50f) -
+                    (static_cast<float>(lane) - 0.5f) * 0.15f;
+                const float trailXForward = headXForward -
+                    0.56f * tailDistance;
+                const float trailXReverse = headXReverse +
+                    0.56f * tailDistance;
+                const float trailForward = centeredBand(
+                    centerX - trailXForward, 0.0f, rainWidth) * tailFade;
+                const float trailReverse = centeredBand(
+                    centerX - trailXReverse, 0.0f, rainWidth) * tailFade;
+                const float headForward = centeredBand(
+                    centerX - headXForward, 0.0f, rainWidth * 1.45f) *
+                    centeredBand(y - headY, 0.0f,
+                        rows <= 2u ? 0.12f : 0.045f);
+                const float headReverse = centeredBand(
+                    centerX - headXReverse, 0.0f, rainWidth * 1.45f) *
+                    centeredBand(y - headY, 0.0f,
+                        rows <= 2u ? 0.12f : 0.045f);
+                rainForward = std::max(rainForward,
+                    std::max(trailForward * 0.78f, headForward));
+                rainReverse = std::max(rainReverse,
+                    std::max(trailReverse * 0.78f, headReverse));
+            }
+        }
+        const float rainfall = std::max(rainForward, rainReverse) * centerMask;
+
+        // Once rainfall recedes, two elongated comet heads chase diagonally
+        // through the same center lane. Smooth envelopes crossfade the two
+        // phases; the full-cycle endpoints are dark in the center so the
+        // repeating phase never snaps from the final frame to the first.
+        const float cometClock = (cycle - 0.53f) / 0.47f;
+        const float cometA = wrap01(cometClock * 1.45f - y + centerX * 0.42f);
+        const float cometB = wrap01(cometClock * 1.45f - y - centerX * 0.42f + 0.5f);
+        const float cometTailA = cometA < 0.38f
+            ? 1.0f - cometA / 0.38f : 0.0f;
+        const float cometTailB = cometB < 0.29f
+            ? 1.0f - cometB / 0.29f : 0.0f;
+        const float cometHeadA = centeredBand(cometA, 0.035f,
+            rows <= 2u ? 0.105f : 0.038f);
+        const float cometHeadB = centeredBand(cometB, 0.028f,
+            rows <= 2u ? 0.090f : 0.032f);
+        const float cometChase = std::max(
+            std::max(cometTailA * 0.82f, cometHeadA),
+            std::max(cometTailB * 0.70f, cometHeadB)) * centerMask;
+
+        const float rainfallIn = smoothMotion(cycle / 0.08f);
+        const float rainfallOut = 1.0f -
+            smoothMotion((cycle - 0.48f) / 0.12f);
+        const float rainfallWeight = rainfallIn * rainfallOut;
+        const float cometIn = smoothMotion((cycle - 0.53f) / 0.10f);
+        const float cometOut = 1.0f -
+            smoothMotion((cycle - 0.88f) / 0.12f);
+        const float cometWeight = cometIn * cometOut;
+        const float centerField = std::max(
+            rainfall * rainfallWeight, cometChase * cometWeight);
+        const float combined = std::max(sidePanels, centerField);
+        return 0.025f + 0.975f * combined;
     }
     case LedMotionPattern::DiamondChainRelay: { // Mirror Split Passage
         // Mirrored polygon walls part from the center, form a broad passage,
