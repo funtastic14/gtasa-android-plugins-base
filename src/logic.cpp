@@ -1809,8 +1809,8 @@ static void RenderEditor() {
             "Ribbon Exchange", "Crossing Currents",
             "Tilted Ribbon", "Rolling Panel",
             "Parallax Windows", "Folded Sweep",
-            "Wavefront Fan", "Accordion Horizon", "Hexagonal Drift",
-            "Twin Arc Bridge", "Prism Split Sweep"
+            "Twin Crescent Sweep", "Spiral-free Mirror Flip", "Diamond Chain Relay",
+            "Shutter Bloom", "Waveform Bridge"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
@@ -1826,11 +1826,11 @@ static void RenderEditor() {
         ImGui::TextWrapped("Diamond Chain Relay: three broad diamond cells relay expansion and brightness left-to-right and back.");
         ImGui::TextWrapped("Shutter Bloom: four angular shutter leaves open from a central aperture, sweep diagonally, and fold back.");
         ImGui::TextWrapped("Waveform Bridge: two smooth opposing wavefronts cross and form a moving bridge.");
-        ImGui::TextWrapped("Wavefront Fan: three broad rays open and close around a moving hinge, with a traveling sweep accent.");
-        ImGui::TextWrapped("Accordion Horizon: broad horizontal fronts compress and expand around a shifting hinge in a continuous cycle.");
-        ImGui::TextWrapped("Hexagonal Drift: staggered LED cells pulse in a traveling hex-like cadence with a slow diagonal wave overlay.");
-        ImGui::TextWrapped("Twin Arc Bridge: two opposing broad arcs glide around the field while a bridge changes orientation between them.");
-        ImGui::TextWrapped("Prism Split Sweep: two diagonal light sheets split and recombine around a moving pinch point.");
+        ImGui::TextWrapped("Twin Crescent Sweep: opposing curved crescents glide inward, form a lens, exchange sides, and reopen in a smooth loop.");
+        ImGui::TextWrapped("Spiral-free Mirror Flip: mirrored angular ribbons fold inward, flip orientation, and bounce back without spiral or radial motion.");
+        ImGui::TextWrapped("Diamond Chain Relay: three broad diamond cells relay expansion and brightness left-to-right and back in a continuous cycle.");
+        ImGui::TextWrapped("Shutter Bloom: four angular shutter leaves open from a central aperture, sweep diagonally, and fold back smoothly.");
+        ImGui::TextWrapped("Waveform Bridge: two smooth opposing wavefronts cross and form a moving bridge with a continuous loop.");
         ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
         ImGui::TextWrapped("Chevron family: bare > / < glyphs physically travel. Double/triple runners, opposing pairs, fading trails and delayed launches are per-panel.");
         ImGui::TextWrapped("Box Crossfire sends two compact rectangular frames across one another with short, capped trails. Box Split Burst expands a centered rectangular frame toward both sides.");
