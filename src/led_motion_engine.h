@@ -360,15 +360,27 @@ inline float EvaluateMotionIntensity(
     const auto motionFract = [](float value) {
         return value - std::floor(value);
     };
-    // Preserve panel-specific phase offsets while keeping one coherent phase
-    // across the complete matrix. Spatial variation belongs to each pattern,
-    // not to a hidden phase warp applied to every pattern.
-    float panelPhaseOffset = phase - motionFract(elapsedCycles);
-    if (panelPhaseOffset > 0.5f)
-        panelPhaseOffset -= 1.0f;
-    else if (panelPhaseOffset < -0.5f)
-        panelPhaseOffset += 1.0f;
-    phase = motionFract(longClock + panelPhaseOffset);
+    // New canvas-geometric patterns must share one global clock across all
+    // panel regions. Do not apply placement-local phase offsets: they split
+    // ribbons, folds and bridges at panel boundaries and make the full design
+    // look like several unrelated copies.
+    const bool sharedCanvasPattern =
+        pattern == LedMotionPattern::TwinCrescentSweep ||
+        pattern == LedMotionPattern::SpiralFreeMirrorFlip ||
+        pattern == LedMotionPattern::DiamondChainRelay ||
+        pattern == LedMotionPattern::ShutterBloom ||
+        pattern == LedMotionPattern::WaveformBridge;
+    if (sharedCanvasPattern) {
+        phase = motionFract(longClock);
+    } else {
+        // Preserve established panel phase behavior for all existing patterns.
+        float panelPhaseOffset = phase - motionFract(elapsedCycles);
+        if (panelPhaseOffset > 0.5f)
+            panelPhaseOffset -= 1.0f;
+        else if (panelPhaseOffset < -0.5f)
+            panelPhaseOffset += 1.0f;
+        phase = motionFract(longClock + panelPhaseOffset);
+    }
     const float wavePhase = PI2 * phase;
     // Six selected procedural patterns plus the appended new patterns use deterministic,
     // low-cost matrix geometry. One window is visible at a time, followed by a
