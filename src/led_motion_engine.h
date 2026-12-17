@@ -349,11 +349,11 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.216f; break; // Rolling Panel (current speed)
     case LedMotionPattern::HolographicTessellation: patternRate = 0.315f; break; // Parallax Windows (current speed)
     case LedMotionPattern::GeometricFractalBloom: patternRate = 0.228f; break; // Folded Sweep (retained rate)
-    case LedMotionPattern::TwinCrescentSweep: patternRate = 0.226f; break;
-    case LedMotionPattern::SpiralFreeMirrorFlip: patternRate = 0.218f; break;
-    case LedMotionPattern::DiamondChainRelay: patternRate = 0.232f; break;
-    case LedMotionPattern::ShutterBloom: patternRate = 0.224f; break;
-    case LedMotionPattern::WaveformBridge: patternRate = 0.230f; break;
+    case LedMotionPattern::TwinCrescentSweep: patternRate = 0.172f; break;
+    case LedMotionPattern::SpiralFreeMirrorFlip: patternRate = 0.166f; break;
+    case LedMotionPattern::DiamondChainRelay: patternRate = 0.170f; break;
+    case LedMotionPattern::ShutterBloom: patternRate = 0.174f; break;
+    case LedMotionPattern::WaveformBridge: patternRate = 0.168f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -531,75 +531,99 @@ inline float EvaluateMotionIntensity(
         }
         return result;
     }
-    case LedMotionPattern::TwinCrescentSweep: {
-        // Opposing crescent fronts glide together, form a lens, exchange sides,
-        // then reopen. Continuous phase and soft coverage prevent a hard loop cut.
-        const float travel = 0.5f - 0.5f * std::cos(wavePhase);
-        const float bend = 0.20f + 0.10f * std::sin(wavePhase);
-        const float leftArc = std::fabs(x - (0.16f + travel * 0.30f)) -
-            bend * std::sin(y * PI2 * 0.5f);
-        const float rightArc = std::fabs(x - (0.84f - travel * 0.30f)) +
-            bend * std::sin(y * PI2 * 0.5f);
-        const float left = centeredBand(leftArc - 0.12f, 0.025f, 0.09f);
-        const float right = centeredBand(rightArc - 0.12f, 0.025f, 0.09f);
-        const float bridge = centeredBand(std::fabs(x - 0.5f) - (0.10f + 0.20f * travel), 0.0f, 0.06f) *
-            centeredBand(std::fabs(y - 0.5f) - 0.20f, 0.0f, 0.08f);
-        return 0.025f + 0.975f * std::max(std::max(left, right), bridge * 0.72f);
+    case LedMotionPattern::TwinCrescentSweep: { // Stepped Geometry Cascade
+        // A broad staircase field travels across the shared canvas. Rounded
+        // sinusoidal envelopes keep every step connected and phase-continuous.
+        const float p = wavePhase;
+        const float drift = 0.5f + 0.5f * std::sin(p);
+        const float counter = 0.5f + 0.5f * std::sin(p + PI2 * 0.5f);
+        const float stairShift = 0.105f * std::sin(p) + 0.035f * std::sin(2.0f * p);
+        const float stepCount = rows <= 2u ? 3.0f : 5.0f;
+        const float sx = x + stairShift;
+        const float staircase = 0.5f + (std::floor(sx * stepCount) / stepCount - 0.5f) *
+            (0.30f + 0.12f * std::sin(p));
+        const float diagonal = 0.5f + 0.19f * std::sin(p + x * PI2 * 0.5f) +
+            0.075f * std::sin(2.0f * p - x * PI2);
+        const float stepFront = y - (0.5f + (staircase - 0.5f) * (0.78f + 0.12f * drift));
+        const float waveFront = y - diagonal;
+        const float thickness = rows <= 2u ? 0.24f : 0.105f + 0.025f * counter;
+        const float main = centeredBand(stepFront, 0.0f, thickness);
+        const float echo = centeredBand(waveFront, 0.0f, thickness * 0.72f) * 0.66f;
+        const float returnFold = centeredBand(y - (1.0f - staircase), 0.0f,
+            rows <= 2u ? 0.18f : 0.072f) * (0.28f + 0.22f * counter);
+        return 0.025f + 0.975f * std::max(main, std::max(echo, returnFold));
     }
-    case LedMotionPattern::SpiralFreeMirrorFlip: {
-        // Mirrored angular ribbons fold toward the center, flip orientation,
-        // and bounce back; no spiral/radial accumulation.
-        const float fold = 0.5f - 0.5f * std::cos(wavePhase);
-        const float angle = 0.20f + 0.60f * fold;
-        const float diagA = std::fabs((x - 0.5f) * (1.0f - angle) -
-            (y - 0.5f) * angle);
-        const float diagB = std::fabs((x - 0.5f) * angle +
-            (y - 0.5f) * (1.0f - angle));
-        const float diamond = std::fabs(std::fabs(x - 0.5f) +
-            std::fabs(y - 0.5f) - (0.18f + 0.28f * fold));
-        const float ribbons = std::max(centeredBand(diagA - 0.12f, 0.0f, 0.07f),
-                                      centeredBand(diagB - 0.12f, 0.0f, 0.07f));
-        return 0.025f + 0.975f * std::max(ribbons, centeredBand(diamond, 0.0f, 0.07f) * 0.78f);
+    case LedMotionPattern::SpiralFreeMirrorFlip: { // Facet Flip Relay
+        // Broad triangular facets rotate their diagonal seam and relay the
+        // illuminated face across the canvas. No radial or spiral geometry.
+        const float p = wavePhase;
+        const float flip = 0.5f - 0.5f * std::cos(p);
+        const float slant = 0.20f + 0.24f * std::sin(p);
+        const float seamA = std::fabs(y - (0.18f + x * (0.48f + slant)));
+        const float seamB = std::fabs(y - (0.82f - x * (0.48f - slant)));
+        const float seamC = std::fabs((x + y) - (0.62f + 0.24f * std::sin(p)));
+        const float facetA = centeredBand(seamA, 0.0f, rows <= 2u ? 0.22f : 0.095f);
+        const float facetB = centeredBand(seamB, 0.0f, rows <= 2u ? 0.22f : 0.095f);
+        const float relay = centeredBand(seamC, 0.0f, rows <= 2u ? 0.20f : 0.082f);
+        const float faceA = facetA * (0.48f + 0.48f * flip);
+        const float faceB = facetB * (0.96f - 0.48f * flip);
+        return 0.025f + 0.975f * std::max(faceA, std::max(faceB, relay * 0.72f));
     }
-    case LedMotionPattern::DiamondChainRelay: {
-        // Three broad diamond cells relay energy left-to-right and back.
-        // Each cell expands as its neighbor contracts, keeping the chain legible.
-        const float relay = 0.5f + 0.5f * std::sin(wavePhase);
-        const float centers[3] = {0.18f + 0.12f * relay, 0.50f, 0.82f - 0.12f * relay};
-        float result = 0.025f;
-        for (int i = 0; i < 3; ++i) {
-            const float weight = i == 1 ? (0.35f + 0.65f * (1.0f - relay)) :
-                (0.35f + 0.65f * relay);
-            const float diamond = std::fabs(x - centers[i]) * 1.35f +
-                std::fabs(y - 0.5f) * (1.15f + 0.35f * weight);
-            const float size = 0.18f + 0.10f * weight;
-            result = std::max(result, centeredBand(diamond - size, 0.0f, 0.065f) * weight);
-        }
-        return 0.025f + 0.975f * result;
+    case LedMotionPattern::DiamondChainRelay: { // Mirror Split Passage
+        // Mirrored polygon walls part from the center, form a broad passage,
+        // drift diagonally, then glide back through the center.
+        const float p = wavePhase;
+        const float open = 0.5f - 0.5f * std::cos(p);
+        const float sway = 0.075f * std::sin(2.0f * p);
+        const float halfGap = 0.075f + 0.285f * open;
+        const float centerLine = 0.5f + sway + 0.075f * std::sin(p + y * PI2);
+        const float leftWall = x - (centerLine - halfGap - 0.10f * (y - 0.5f));
+        const float rightWall = x - (centerLine + halfGap + 0.10f * (y - 0.5f));
+        const float wallWidth = rows <= 2u ? 0.15f : 0.068f;
+        const float walls = std::max(centeredBand(leftWall, 0.0f, wallWidth),
+                                     centeredBand(rightWall, 0.0f, wallWidth));
+        const float lintel = centeredBand(y - (0.5f + 0.27f * std::sin(p + x * PI2 * 0.5f)),
+            0.0f, rows <= 2u ? 0.16f : 0.065f) * (0.22f + 0.28f * open);
+        return 0.025f + 0.975f * std::max(walls, lintel);
     }
     case LedMotionPattern::ShutterBloom: {
-        // Four broad angular shutter leaves open from a central aperture,
-        // sweep past the diagonal, then fold back into a compact diamond.
-        const float open = 0.5f - 0.5f * std::cos(wavePhase);
-        const float twist = 0.18f * std::sin(wavePhase);
+        // Multi-stage shutter bloom: four leaves open, rotate their diagonal
+        // emphasis, then close with a soft elastic return. Integer harmonics
+        // make the complete cycle meet without a phase discontinuity.
+        const float p = wavePhase;
+        const float open = 0.5f - 0.5f * std::cos(p);
+        const float secondary = 0.5f - 0.5f * std::cos(2.0f * p + 0.55f);
+        const float twist = 0.14f * std::sin(p) + 0.055f * std::sin(2.0f * p);
         const float ax = std::fabs(x - 0.5f), ay = std::fabs(y - 0.5f);
-        const float leafA = std::fabs(ax - (0.10f + 0.34f * open) + twist * ay);
-        const float leafB = std::fabs(ay - (0.10f + 0.34f * open) - twist * ax);
-        const float aperture = std::fabs(ax + ay - (0.12f + 0.42f * open));
+        const float leafCount = 1.0f + 0.10f * std::sin(2.0f * p);
+        const float reachX = 0.095f + 0.34f * open + 0.055f * secondary;
+        const float reachY = 0.095f + 0.29f * open + 0.045f * (1.0f - secondary);
+        const float leafA = std::fabs(ax - reachX + twist * ay);
+        const float leafB = std::fabs(ay - reachY - twist * ax);
+        const float diagonal = std::fabs(ax * leafCount + ay -
+            (0.13f + 0.43f * open + 0.035f * secondary));
+        const float width = rows <= 2u ? 0.18f : 0.072f;
         return 0.025f + 0.975f * std::max(
-            std::max(centeredBand(leafA, 0.0f, 0.07f), centeredBand(leafB, 0.0f, 0.07f)),
-            centeredBand(aperture, 0.0f, 0.065f) * 0.72f);
+            std::max(centeredBand(leafA, 0.0f, width),
+                     centeredBand(leafB, 0.0f, width)),
+            centeredBand(diagonal, 0.0f, width * 0.92f) * 0.76f);
     }
-    case LedMotionPattern::WaveformBridge: {
-        // Two smooth opposing wavefronts cross and form a moving bridge.
-        // Integer-frequency phase terms remain continuous at the cycle boundary.
-        const float a = y - (0.22f + 0.56f * x + 0.12f * std::sin(wavePhase + x * PI2));
-        const float b = y - (0.78f - 0.56f * x + 0.12f * std::sin(wavePhase + x * PI2 + PI2 * 0.5f));
-        const float bridgeX = 0.5f + 0.30f * std::sin(wavePhase);
-        const float bridge = std::fabs(x - bridgeX) * 0.60f +
-            std::fabs(y - 0.5f) * 0.80f;
-        const float waves = std::max(centeredBand(a, 0.0f, 0.075f), centeredBand(b, 0.0f, 0.075f));
-        return 0.025f + 0.975f * std::max(waves, centeredBand(bridge - 0.12f, 0.0f, 0.07f) * 0.70f);
+    case LedMotionPattern::WaveformBridge: { // Polygon Wave Transfer
+        // Broad polygonal wavefronts transfer from left to right. The moving
+        // ridge morphs between shallow and steep facets without a hard reset.
+        const float p = wavePhase;
+        const float bend = 0.11f * std::sin(p) + 0.045f * std::sin(2.0f * p);
+        const float slope = 0.34f + 0.13f * std::sin(p + PI2 * 0.25f);
+        const float phaseX = x * PI2 * 1.5f;
+        const float ridgeA = 0.27f + slope * x + bend * std::sin(phaseX + p);
+        const float ridgeB = 0.73f - slope * x - bend * std::sin(phaseX + p + PI2 * 0.5f);
+        const float ridgeC = 0.5f + 0.17f * std::sin(p - x * PI2) +
+            0.055f * std::sin(2.0f * p + x * PI2);
+        const float width = rows <= 2u ? 0.22f : 0.088f;
+        const float a = centeredBand(y - ridgeA, 0.0f, width);
+        const float b = centeredBand(y - ridgeB, 0.0f, width);
+        const float c = centeredBand(y - ridgeC, 0.0f, width * 0.72f) * 0.58f;
+        return 0.025f + 0.975f * std::max(a, std::max(b, c));
     }
     case LedMotionPattern::GeometricFractalBloom: { // Folded Sweep
         // The main fold travels and exchanges crest/trough while its width,
