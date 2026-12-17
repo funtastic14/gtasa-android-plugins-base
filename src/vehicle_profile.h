@@ -240,7 +240,7 @@ enum class LedMotionPattern : uint8_t {
     PrismKaleidoMatrix, MirrorFacetCascade, InfiniteMirrorRecursion,
     KaleidoMirrorFolding, HolographicTessellation, GeometricFractalBloom,
     // Five genuinely new procedural motion patterns appended to preserve all existing IDs.
-    WavefrontFan, AccordionHorizon, HexagonalDrift, TwinArcBridge, PrismSplitSweep
+    TwinCrescentSweep, SpiralFreeMirrorFlip, DiamondChainRelay, ShutterBloom, WaveformBridge
 };
 
 
