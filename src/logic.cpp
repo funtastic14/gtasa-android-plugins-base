@@ -489,11 +489,11 @@ static bool DrawMotionPatternSelector(
         case static_cast<int>(VLS::LedMotionPattern::KaleidoMirrorFolding):
         case static_cast<int>(VLS::LedMotionPattern::HolographicTessellation):
         case static_cast<int>(VLS::LedMotionPattern::GeometricFractalBloom):
-        case static_cast<int>(VLS::LedMotionPattern::WavefrontFan):
-        case static_cast<int>(VLS::LedMotionPattern::AccordionHorizon):
-        case static_cast<int>(VLS::LedMotionPattern::HexagonalDrift):
-        case static_cast<int>(VLS::LedMotionPattern::TwinArcBridge):
-        case static_cast<int>(VLS::LedMotionPattern::PrismSplitSweep):
+        case static_cast<int>(VLS::LedMotionPattern::TwinCrescentSweep):
+        case static_cast<int>(VLS::LedMotionPattern::SpiralFreeMirrorFlip):
+        case static_cast<int>(VLS::LedMotionPattern::DiamondChainRelay):
+        case static_cast<int>(VLS::LedMotionPattern::ShutterBloom):
+        case static_cast<int>(VLS::LedMotionPattern::WaveformBridge):
             return 10;
         default:
             return index >= 0 && index < IM_ARRAYSIZE(familyForPattern)
@@ -1821,6 +1821,11 @@ static void RenderEditor() {
         ImGui::TextWrapped("Rolling Panel: one broad frame rolls along an elliptical path while its width and height trade proportions.");
         ImGui::TextWrapped("Parallax Windows: four nested frames drift on linked elliptical paths, with depth offsets and gentle breathing.");
         ImGui::TextWrapped("Folded Sweep: a wide travelling fold moves diagonally, exchanging crest and trough with a softer lagging fold.");
+        ImGui::TextWrapped("Twin Crescent Sweep: opposing curved crescents glide inward, form a lens, exchange sides, and reopen in a smooth loop.");
+        ImGui::TextWrapped("Spiral-free Mirror Flip: mirrored angular ribbons fold inward, flip orientation, and bounce back without spiral/radial motion.");
+        ImGui::TextWrapped("Diamond Chain Relay: three broad diamond cells relay expansion and brightness left-to-right and back.");
+        ImGui::TextWrapped("Shutter Bloom: four angular shutter leaves open from a central aperture, sweep diagonally, and fold back.");
+        ImGui::TextWrapped("Waveform Bridge: two smooth opposing wavefronts cross and form a moving bridge.");
         ImGui::TextWrapped("Wavefront Fan: three broad rays open and close around a moving hinge, with a traveling sweep accent.");
         ImGui::TextWrapped("Accordion Horizon: broad horizontal fronts compress and expand around a shifting hinge in a continuous cycle.");
         ImGui::TextWrapped("Hexagonal Drift: staggered LED cells pulse in a traveling hex-like cadence with a slow diagonal wave overlay.");
