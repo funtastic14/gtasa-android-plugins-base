@@ -531,43 +531,59 @@ inline float EvaluateMotionIntensity(
         }
         return result;
     }
-    case LedMotionPattern::TwinCrescentSweep: { // Stepped Geometry Cascade
-        // A broad staircase field travels across the shared canvas. Rounded
-        // sinusoidal envelopes keep every step connected and phase-continuous.
+    case LedMotionPattern::TwinCrescentSweep: { // Twin-Front Sweep Bounce
+        // Two broad, slightly curved fronts travel toward one another, pass
+        // through the center, then exchange sides. Sinusoidal travel and
+        // integer harmonics keep the bounce and full loop phase-continuous.
         const float p = wavePhase;
-        const float drift = 0.5f + 0.5f * std::sin(p);
-        const float counter = 0.5f + 0.5f * std::sin(p + PI2 * 0.5f);
-        const float stairShift = 0.105f * std::sin(p) + 0.035f * std::sin(2.0f * p);
-        const float stepCount = rows <= 2u ? 3.0f : 5.0f;
-        const float sx = x + stairShift;
-        const float staircase = 0.5f + (std::floor(sx * stepCount) / stepCount - 0.5f) *
-            (0.30f + 0.12f * std::sin(p));
-        const float diagonal = 0.5f + 0.19f * std::sin(p + x * PI2 * 0.5f) +
-            0.075f * std::sin(2.0f * p - x * PI2);
-        const float stepFront = y - (0.5f + (staircase - 0.5f) * (0.78f + 0.12f * drift));
-        const float waveFront = y - diagonal;
-        const float thickness = rows <= 2u ? 0.24f : 0.105f + 0.025f * counter;
-        const float main = centeredBand(stepFront, 0.0f, thickness);
-        const float echo = centeredBand(waveFront, 0.0f, thickness * 0.72f) * 0.66f;
-        const float returnFold = centeredBand(y - (1.0f - staircase), 0.0f,
-            rows <= 2u ? 0.18f : 0.072f) * (0.28f + 0.22f * counter);
-        return 0.025f + 0.975f * std::max(main, std::max(echo, returnFold));
+        const float separation = 0.405f * std::cos(p);
+        const float bend = 0.028f * std::sin(p) +
+            0.014f * std::sin(2.0f * p);
+        const float frontA = 0.5f - separation + bend * std::sin(y * PI2);
+        const float frontB = 0.5f + separation - bend * std::sin(y * PI2 + 0.7f);
+        const float width = rows <= 2u ? 0.23f : 0.092f;
+        const float leadA = centeredBand(x - frontA, 0.0f, width);
+        const float leadB = centeredBand(x - frontB, 0.0f, width);
+        const float echoA = centeredBand(x - (frontA - 0.105f), 0.0f,
+            width * 0.62f) * 0.34f;
+        const float echoB = centeredBand(x - (frontB + 0.105f), 0.0f,
+            width * 0.62f) * 0.34f;
+        const float crossSweep = centeredBand(
+            y - (0.5f + 0.12f * std::sin(p + x * PI2)),
+            0.0f, rows <= 2u ? 0.16f : 0.052f) * 0.24f;
+        return 0.025f + 0.975f * std::max(
+            std::max(leadA, leadB),
+            std::max(std::max(echoA, echoB), crossSweep));
     }
-    case LedMotionPattern::SpiralFreeMirrorFlip: { // Facet Flip Relay
-        // Broad triangular facets rotate their diagonal seam and relay the
-        // illuminated face across the canvas. No radial or spiral geometry.
+    case LedMotionPattern::SpiralFreeMirrorFlip: { // Staggered Rainfall Cascade
+        // Six deterministic falling lanes share the complete canvas. Each
+        // lane has a staggered launch, a variable-length fading tail and a
+        // subtle curved drift; the repeating fall phase wraps at the edges.
         const float p = wavePhase;
-        const float flip = 0.5f - 0.5f * std::cos(p);
-        const float slant = 0.20f + 0.24f * std::sin(p);
-        const float seamA = std::fabs(y - (0.18f + x * (0.48f + slant)));
-        const float seamB = std::fabs(y - (0.82f - x * (0.48f - slant)));
-        const float seamC = std::fabs((x + y) - (0.62f + 0.24f * std::sin(p)));
-        const float facetA = centeredBand(seamA, 0.0f, rows <= 2u ? 0.22f : 0.095f);
-        const float facetB = centeredBand(seamB, 0.0f, rows <= 2u ? 0.22f : 0.095f);
-        const float relay = centeredBand(seamC, 0.0f, rows <= 2u ? 0.20f : 0.082f);
-        const float faceA = facetA * (0.48f + 0.48f * flip);
-        const float faceB = facetB * (0.96f - 0.48f * flip);
-        return 0.025f + 0.975f * std::max(faceA, std::max(faceB, relay * 0.72f));
+        const float cycle = p / PI2;
+        const float laneCoordinate = x * 6.0f;
+        const int lane = static_cast<int>(std::floor(laneCoordinate));
+        const float laneCenter = (static_cast<float>(lane) + 0.5f) / 6.0f;
+        const float lanePhase = static_cast<float>(lane) * 0.173f;
+        const float fall = wrap01(cycle * 2.0f + lanePhase);
+        const float headY = -0.16f + fall * 1.34f;
+        const float tailLength = 0.24f +
+            0.13f * (0.5f + 0.5f * std::sin(p + lanePhase * PI2));
+        const float drift = 0.026f * std::sin(p + lanePhase * 2.0f + y * 1.8f) +
+            0.010f * std::sin(2.0f * p + lanePhase);
+        const float laneWidth = rows <= 2u ? 0.24f : 0.105f;
+        const float laneMask = centeredBand(
+            x - (laneCenter + drift), 0.0f, laneWidth);
+        const float trailDistance = headY - y;
+        const float trail = (trailDistance >= 0.0f && trailDistance <= tailLength)
+            ? localClamp(1.0f - trailDistance / tailLength) : 0.0f;
+        const float head = centeredBand(y - headY, 0.0f,
+            rows <= 2u ? 0.16f : 0.052f);
+        const float echo = centeredBand(
+            x - (laneCenter + drift - 0.055f), 0.0f, laneWidth * 0.48f) *
+            trail * 0.26f;
+        const float streak = laneMask * std::max(trail * 0.78f, head);
+        return 0.025f + 0.975f * std::max(streak, echo);
     }
     case LedMotionPattern::DiamondChainRelay: { // Mirror Split Passage
         // Mirrored polygon walls part from the center, form a broad passage,
@@ -608,22 +624,43 @@ inline float EvaluateMotionIntensity(
                      centeredBand(leafB, 0.0f, width)),
             centeredBand(diagonal, 0.0f, width * 0.92f) * 0.76f);
     }
-    case LedMotionPattern::WaveformBridge: { // Polygon Wave Transfer
-        // Broad polygonal wavefronts transfer from left to right. The moving
-        // ridge morphs between shallow and steep facets without a hard reset.
+    case LedMotionPattern::WaveformBridge: { // Sliding Panel Exchange
+        // Two broad rectangular panels travel on linked elliptical paths.
+        // They slide diagonally, exchange upper/lower positions, then return
+        // through the same smooth orbit with layered seams and soft panel fill.
         const float p = wavePhase;
-        const float bend = 0.11f * std::sin(p) + 0.045f * std::sin(2.0f * p);
-        const float slope = 0.34f + 0.13f * std::sin(p + PI2 * 0.25f);
-        const float phaseX = x * PI2 * 1.5f;
-        const float ridgeA = 0.27f + slope * x + bend * std::sin(phaseX + p);
-        const float ridgeB = 0.73f - slope * x - bend * std::sin(phaseX + p + PI2 * 0.5f);
-        const float ridgeC = 0.5f + 0.17f * std::sin(p - x * PI2) +
-            0.055f * std::sin(2.0f * p + x * PI2);
-        const float width = rows <= 2u ? 0.22f : 0.088f;
-        const float a = centeredBand(y - ridgeA, 0.0f, width);
-        const float b = centeredBand(y - ridgeB, 0.0f, width);
-        const float c = centeredBand(y - ridgeC, 0.0f, width * 0.72f) * 0.58f;
-        return 0.025f + 0.975f * std::max(a, std::max(b, c));
+        const float travelX = 0.235f * std::sin(p);
+        const float travelY = 0.235f * std::cos(p);
+        const float centerAX = 0.5f + travelX;
+        const float centerAY = 0.5f - travelY;
+        const float centerBX = 0.5f - travelX;
+        const float centerBY = 0.5f + travelY;
+        const float halfWidth = 0.335f + 0.018f * std::sin(2.0f * p);
+        const float halfHeight = 0.205f + 0.014f * std::cos(2.0f * p);
+        const float edgeWidth = rows <= 2u ? 0.17f : 0.060f;
+        const auto panelShape = [&](float centerX, float centerY) {
+            const float dx = std::fabs(x - centerX);
+            const float dy = std::fabs(y - centerY);
+            const float insideX = localClamp((halfWidth - dx) / edgeWidth);
+            const float insideY = localClamp((halfHeight - dy) / edgeWidth);
+            const float fill = insideX * insideY * 0.42f;
+            const float edgeX = centeredBand(dx - halfWidth, 0.0f,
+                edgeWidth * 0.72f) * insideY;
+            const float edgeY = centeredBand(dy - halfHeight, 0.0f,
+                edgeWidth * 0.72f) * insideX;
+            const float seam = std::max(
+                centeredBand(dx, 0.0f, rows <= 2u ? 0.13f : 0.042f) * insideY,
+                centeredBand(dy, 0.0f, rows <= 2u ? 0.13f : 0.042f) * insideX
+            ) * 0.30f;
+            return std::max(fill, std::max(std::max(edgeX, edgeY), seam));
+        };
+        const float panelA = panelShape(centerAX, centerAY);
+        const float panelB = panelShape(centerBX, centerBY);
+        const float exchangeSeam = centeredBand(
+            y - (0.5f + 0.055f * std::sin(p + x * PI2)),
+            0.0f, rows <= 2u ? 0.15f : 0.048f) * 0.20f;
+        return 0.025f + 0.975f * std::max(
+            std::max(panelA, panelB), exchangeSeam);
     }
     case LedMotionPattern::GeometricFractalBloom: { // Folded Sweep
         // The main fold travels and exchanges crest/trough while its width,
