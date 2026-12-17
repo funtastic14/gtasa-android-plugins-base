@@ -380,7 +380,7 @@ inline float EvaluateMotionIntensity(
         return localClamp(1.0f - std::fabs(distance) /
             std::max(0.001f, width));
     };
-    const auto softLine = [&](float distance, float center, float width) {
+    const auto centeredBand = [&](float distance, float center, float width) {
         return motionBand(distance - center, width);
     };
     const auto wrap01 = [](float value) {
@@ -528,10 +528,10 @@ inline float EvaluateMotionIntensity(
             bend * std::sin(y * PI2 * 0.5f);
         const float rightArc = std::fabs(x - (0.84f - travel * 0.30f)) +
             bend * std::sin(y * PI2 * 0.5f);
-        const float left = softLine(leftArc - 0.12f, 0.025f, 0.09f);
-        const float right = softLine(rightArc - 0.12f, 0.025f, 0.09f);
-        const float bridge = softLine(std::fabs(x - 0.5f) - (0.10f + 0.20f * travel), 0.0f, 0.06f) *
-            softLine(std::fabs(y - 0.5f) - 0.20f, 0.0f, 0.08f);
+        const float left = centeredBand(leftArc - 0.12f, 0.025f, 0.09f);
+        const float right = centeredBand(rightArc - 0.12f, 0.025f, 0.09f);
+        const float bridge = centeredBand(std::fabs(x - 0.5f) - (0.10f + 0.20f * travel), 0.0f, 0.06f) *
+            centeredBand(std::fabs(y - 0.5f) - 0.20f, 0.0f, 0.08f);
         return 0.025f + 0.975f * std::max(std::max(left, right), bridge * 0.72f);
     }
     case LedMotionPattern::SpiralFreeMirrorFlip: {
@@ -545,9 +545,9 @@ inline float EvaluateMotionIntensity(
             (y - 0.5f) * (1.0f - angle));
         const float diamond = std::fabs(std::fabs(x - 0.5f) +
             std::fabs(y - 0.5f) - (0.18f + 0.28f * fold));
-        const float ribbons = std::max(softLine(diagA - 0.12f, 0.0f, 0.07f),
-                                      softLine(diagB - 0.12f, 0.0f, 0.07f));
-        return 0.025f + 0.975f * std::max(ribbons, softLine(diamond, 0.0f, 0.07f) * 0.78f);
+        const float ribbons = std::max(centeredBand(diagA - 0.12f, 0.0f, 0.07f),
+                                      centeredBand(diagB - 0.12f, 0.0f, 0.07f));
+        return 0.025f + 0.975f * std::max(ribbons, centeredBand(diamond, 0.0f, 0.07f) * 0.78f);
     }
     case LedMotionPattern::DiamondChainRelay: {
         // Three broad diamond cells relay energy left-to-right and back.
@@ -561,7 +561,7 @@ inline float EvaluateMotionIntensity(
             const float diamond = std::fabs(x - centers[i]) * 1.35f +
                 std::fabs(y - 0.5f) * (1.15f + 0.35f * weight);
             const float size = 0.18f + 0.10f * weight;
-            result = std::max(result, softLine(diamond - size, 0.0f, 0.065f) * weight);
+            result = std::max(result, centeredBand(diamond - size, 0.0f, 0.065f) * weight);
         }
         return 0.025f + 0.975f * result;
     }
@@ -575,8 +575,8 @@ inline float EvaluateMotionIntensity(
         const float leafB = std::fabs(ay - (0.10f + 0.34f * open) - twist * ax);
         const float aperture = std::fabs(ax + ay - (0.12f + 0.42f * open));
         return 0.025f + 0.975f * std::max(
-            std::max(softLine(leafA, 0.0f, 0.07f), softLine(leafB, 0.0f, 0.07f)),
-            softLine(aperture, 0.0f, 0.065f) * 0.72f);
+            std::max(centeredBand(leafA, 0.0f, 0.07f), centeredBand(leafB, 0.0f, 0.07f)),
+            centeredBand(aperture, 0.0f, 0.065f) * 0.72f);
     }
     case LedMotionPattern::WaveformBridge: {
         // Two smooth opposing wavefronts cross and form a moving bridge.
@@ -586,8 +586,8 @@ inline float EvaluateMotionIntensity(
         const float bridgeX = 0.5f + 0.30f * std::sin(wavePhase);
         const float bridge = std::fabs(x - bridgeX) * 0.60f +
             std::fabs(y - 0.5f) * 0.80f;
-        const float waves = std::max(softLine(a, 0.0f, 0.075f), softLine(b, 0.0f, 0.075f));
-        return 0.025f + 0.975f * std::max(waves, softLine(bridge - 0.12f, 0.0f, 0.07f) * 0.70f);
+        const float waves = std::max(centeredBand(a, 0.0f, 0.075f), centeredBand(b, 0.0f, 0.075f));
+        return 0.025f + 0.975f * std::max(waves, centeredBand(bridge - 0.12f, 0.0f, 0.07f) * 0.70f);
     }
     case LedMotionPattern::GeometricFractalBloom: { // Folded Sweep
         // The main fold travels and exchanges crest/trough while its width,
