@@ -1804,7 +1804,9 @@ static void RenderEditor() {
             "Pair Panel Flutter Wave",
             "Ribbon Exchange", "Crossing Currents",
             "Tilted Ribbon", "Rolling Panel",
-            "Parallax Windows", "Folded Sweep",\n            "Wavefront Fan", "Accordion Horizon", "Hexagonal Drift",\n            "Twin Arc Bridge", "Prism Split Sweep"
+            "Parallax Windows", "Folded Sweep",
+            "Wavefront Fan", "Accordion Horizon", "Hexagonal Drift",
+            "Twin Arc Bridge", "Prism Split Sweep"
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
