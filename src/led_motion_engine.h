@@ -343,12 +343,17 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
     case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
-    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.234f; break; // Crescent Relay (current speed)
+    case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.234f; break; // Ribbon Exchange (retained rate)
     case LedMotionPattern::MirrorFacetCascade: patternRate = 0.222f; break; // Crossing Currents (current speed)
     case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.210f; break; // Tilted Ribbon (current speed)
     case LedMotionPattern::KaleidoMirrorFolding: patternRate = 0.216f; break; // Rolling Panel (current speed)
     case LedMotionPattern::HolographicTessellation: patternRate = 0.315f; break; // Parallax Windows (current speed)
-    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.228f; break; // Folded Sweep (current speed)
+    case LedMotionPattern::GeometricFractalBloom: patternRate = 0.228f; break; // Folded Sweep (retained rate)
+    case LedMotionPattern::WavefrontFan: patternRate = 0.226f; break;
+    case LedMotionPattern::AccordionHorizon: patternRate = 0.218f; break;
+    case LedMotionPattern::HexagonalDrift: patternRate = 0.232f; break;
+    case LedMotionPattern::TwinArcBridge: patternRate = 0.224f; break;
+    case LedMotionPattern::PrismSplitSweep: patternRate = 0.230f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -365,7 +370,7 @@ inline float EvaluateMotionIntensity(
         panelPhaseOffset += 1.0f;
     phase = motionFract(longClock + panelPhaseOffset);
     const float wavePhase = PI2 * phase;
-    // Five replacement grammars plus sequential Parallax Windows use deterministic,
+    // Six selected procedural patterns plus the appended new patterns use deterministic,
     // low-cost matrix geometry. One window is visible at a time, followed by a
     // deliberate clear interval before the next direction/size variation.
     const auto localClamp = [](float value) {
@@ -394,26 +399,23 @@ inline float EvaluateMotionIntensity(
     const float mirrorY = std::fabs(y - 0.5f) * 2.0f;
 
     switch (pattern) {
-    case LedMotionPattern::PrismKaleidoMatrix: { // S-Cascade Lattice
-        // Three broad S-shaped fronts travel as a linked cascade. The
-        // wave translates across the canvas while its bend changes smoothly;
-        // a staggered companion creates moving crossings without sparkle.
+    case LedMotionPattern::PrismKaleidoMatrix: { // Ribbon Exchange
+        // Two wide ribbons slide across each other; their offsets, curvature
+        // and thickness exchange roles on a smooth closed cycle.
         const float a = wavePhase;
-        const float drift = 0.24f * std::sin(a);
-        const float bend = 0.24f * std::cos(a);
-        const float u = x - 0.5f - drift;
-        const float curve1 = 0.50f + bend * u +
-            0.22f * std::sin(a + u * 3.1f);
-        const float curve2 = 0.50f - bend * u +
-            0.22f * std::sin(a + u * 3.1f + 2.0943951f);
-        const float curve3 = 0.50f + 0.18f * std::sin(a * 1.0f + u * 4.2f + 4.1887902f);
-        const float width = rows <= 1u ? 0.30f : 0.092f;
-        const float front1 = motionBand(y - curve1, width);
-        const float front2 = motionBand(y - curve2, width);
-        const float front3 = motionBand(y - curve3, width * 0.78f) * 0.72f;
-        const float movingKnot = motionBand(x - (0.5f + 0.30f * std::sin(a)), 0.085f) *
-            motionBand(y - 0.5f, rows <= 1u ? 0.32f : 0.16f) * 0.48f;
-        return std::max(movingKnot, std::max(front1, std::max(front2, front3)));
+        const float u = x - 0.5f;
+        const float drift = 0.21f * std::sin(a) + 0.06f * std::sin(2.0f * a);
+        const float bendA = 0.18f * std::cos(a) + 0.05f * std::sin(3.0f * a);
+        const float bendB = -0.16f * std::cos(a + 0.85f) + 0.045f * std::cos(2.0f * a);
+        const float curveA = 0.31f + drift + bendA * u + 0.12f * std::sin(a + u * 2.5f);
+        const float curveB = 0.69f - drift + bendB * u + 0.12f * std::sin(a + 2.2f - u * 2.5f);
+        const float widthA = rows <= 1u ? 0.29f : 0.10f;
+        const float widthB = rows <= 1u ? 0.32f : 0.115f;
+        const float ribbonA = motionBand(y - curveA, widthA);
+        const float ribbonB = motionBand(y - curveB, widthB);
+        const float exchange = motionBand(y - (0.5f + 0.22f * std::sin(a + u * 2.0f)),
+            rows <= 1u ? 0.26f : 0.065f) * 0.28f;
+        return std::max(exchange, std::max(ribbonA, ribbonB));
     }
     case LedMotionPattern::MirrorFacetCascade: { // Crossing Currents
         // Opposing flowing ribbons now change width, curvature and crossing
@@ -513,6 +515,86 @@ inline float EvaluateMotionIntensity(
             }
         }
         return result;
+    }
+    case LedMotionPattern::WavefrontFan: {
+        // A fan of broad rays opens and closes around a moving hinge; rays
+        // sweep from one side to the other while the aperture changes smoothly.
+        const float a = wavePhase;
+        const float hingeX = 0.18f + 0.64f * (0.5f + 0.5f * std::sin(a));
+        const float hingeY = 0.50f + 0.12f * std::cos(a);
+        const float aperture = 0.20f + 0.30f * (0.5f + 0.5f * std::sin(a + 1.1f));
+        const float dx = x - hingeX, dy = y - hingeY;
+        const float fanAxis = dy - (0.15f + aperture) * dx;
+        const float fanUpper = dy - (0.15f + aperture * 0.45f) * dx;
+        const float fanLower = dy - (0.15f - aperture * 0.45f) * dx;
+        const float width = rows <= 1u ? 0.27f : 0.075f;
+        const float rays = std::max(motionBand(fanAxis, width),
+            std::max(motionBand(fanUpper, width * 0.85f), motionBand(fanLower, width * 0.85f)));
+        const float sweep = motionBand(x - (hingeX + 0.26f * std::cos(a)), 0.065f) *
+            motionBand(y - hingeY, rows <= 1u ? 0.32f : 0.12f) * 0.35f;
+        return std::max(rays, sweep);
+    }
+    case LedMotionPattern::AccordionHorizon: {
+        // Broad horizontal panels breathe around a moving center hinge.
+        // Their gaps open and close in sequence without hard phase resets.
+        const float a = wavePhase;
+        const float compression = 0.30f + 0.20f * (0.5f + 0.5f * std::sin(a));
+        const float hinge = 0.50f + 0.12f * std::sin(a + 0.8f);
+        const float top = hinge - compression * (0.5f - y);
+        const float bottom = hinge + compression * (y - 0.5f);
+        const float waveTop = 0.5f + 0.22f * std::sin(a + x * 2.2f);
+        const float waveBottom = 0.5f - 0.22f * std::sin(a + x * 2.2f);
+        const float band = rows <= 1u ? 0.28f : 0.085f;
+        const float movingHinge = motionBand(y - hinge, rows <= 1u ? 0.32f : 0.07f);
+        return std::max(movingHinge, std::max(motionBand(y - waveTop, band),
+            motionBand(y - waveBottom, band) * 0.82f));
+    }
+    case LedMotionPattern::HexagonalDrift: {
+        // A low-cost staggered hex-cell field: neighboring cells brighten in
+        // a traveling wave, while a broad diagonal sweep changes the cadence.
+        const float a = wavePhase;
+        const float cellX = static_cast<float>(column) + 0.5f * (row & 1u);
+        const float cellPhase = a - cellX * 0.72f - static_cast<float>(row) * 0.52f;
+        const float pulse = 0.5f + 0.5f * std::sin(cellPhase);
+        const float rowWave = 0.5f + 0.5f * std::sin(a * 0.72f + x * 4.0f - y * 2.6f);
+        return 0.12f + 0.68f * pulse + 0.20f * rowWave;
+    }
+    case LedMotionPattern::TwinArcBridge: {
+        // Two broad opposing arcs glide around the canvas and are joined by
+        // a moving bridge that shifts from vertical to diagonal orientation.
+        const float a = wavePhase;
+        const float cx = 0.5f + 0.18f * std::sin(a);
+        const float cy = 0.5f + 0.12f * std::cos(a + 0.7f);
+        const float dx = x - cx, dy = y - cy;
+        const float radiusA = 0.24f + 0.06f * std::sin(a);
+        const float radiusB = 0.38f - 0.06f * std::sin(a);
+        const float arcA = motionBand(std::sqrt(dx * dx + dy * dy) - radiusA,
+            rows <= 1u ? 0.30f : 0.075f);
+        const float arcB = motionBand(std::sqrt(dx * dx + dy * dy) - radiusB,
+            rows <= 1u ? 0.28f : 0.07f) * 0.68f;
+        const float bridgeAngle = a * 0.5f + 0.18f * std::sin(2.0f * a);
+        const float bridge = motionBand(dy - std::tan(bridgeAngle) * dx,
+            rows <= 1u ? 0.24f : 0.065f) *
+            motionBand(std::sqrt(dx * dx + dy * dy) - 0.31f,
+                rows <= 1u ? 0.40f : 0.15f) * 0.52f;
+        return std::max(bridge, std::max(arcA, arcB));
+    }
+    case LedMotionPattern::PrismSplitSweep: {
+        // A central light sheet splits into two offset diagonal slabs,
+        // then recombines through a continuously moving pinch point.
+        const float a = wavePhase;
+        const float pinchX = 0.5f + 0.22f * std::sin(a);
+        const float pinchY = 0.5f + 0.16f * std::cos(a);
+        const float slope = 0.35f + 0.42f * std::sin(a + 1.2f);
+        const float u = x - pinchX;
+        const float upper = pinchY - slope * u + 0.12f * std::sin(a + u * 2.5f);
+        const float lower = pinchY + slope * u - 0.12f * std::sin(a + u * 2.5f);
+        const float width = rows <= 1u ? 0.30f : 0.09f;
+        const float slabA = motionBand(y - upper, width);
+        const float slabB = motionBand(y - lower, width);
+        const float pinch = motionBand(x - pinchX, 0.07f) *
+            motionBand(y - pinchY, rows <= 1u ? 0.32f : 0.12f) * 0.48f;
+        return std::max(pinch, std::max(slabA, slabB));
     }
     case LedMotionPattern::GeometricFractalBloom: { // Folded Sweep
         // The main fold travels and exchanges crest/trough while its width,
