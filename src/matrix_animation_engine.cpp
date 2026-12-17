@@ -256,6 +256,14 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::KaleidoMirrorFolding:
     case LedMotionPattern::HolographicTessellation:
     case LedMotionPattern::GeometricFractalBloom:
+    // Appended procedural patterns are also whole-canvas fields. These IDs
+    // must be recognized here as well as in the motion evaluator, otherwise
+    // coordinated panel mode falls back to panel-local coordinates.
+    case LedMotionPattern::TwinCrescentSweep:
+    case LedMotionPattern::SpiralFreeMirrorFlip:
+    case LedMotionPattern::DiamondChainRelay:
+    case LedMotionPattern::ShutterBloom:
+    case LedMotionPattern::WaveformBridge:
         return true;
     default:
         return false;
