@@ -555,11 +555,10 @@ inline float EvaluateMotionIntensity(
             std::max(leadA, leadB),
             std::max(std::max(echoA, echoB), crossSweep));
     }
-    case LedMotionPattern::SpiralFreeMirrorFlip: { // Staggered Rainfall Cascade + Comet/Meteor Chase
-        // Three sharp-edged vertical columns on the shared canvas. Side cells
-        // use the recognizable Sliding Panel Exchange block geometry; center
-        // uses two clearly visible opposite diagonal rain paths, then large
-        // diagonal comet/meteor heads with long tails.
+    case LedMotionPattern::SpiralFreeMirrorFlip: { // Staggered Rainfall Cascade + Mirror Diagonal Diamond
+        // Three crisp vertical columns on the shared canvas. The left and
+        // right columns retain Sliding Panel Exchange; the center runs
+        // opposing diagonal rainfall followed by mirrored diamond geometry.
         const float cycle = phase;
         const float p = wavePhase;
         const uint16_t panelCount = (stroboPanelCount == 5u || stroboPanelCount == 7u)
@@ -569,9 +568,8 @@ inline float EvaluateMotionIntensity(
             panelCount - 1u, static_cast<uint16_t>(panelIndexValue));
         const float localY = panelIndexValue - static_cast<float>(panelIndex);
 
-        // Left/right columns: two solid rectangular exchange panels per
-        // configured vertical cell. Their positions swap smoothly, but their
-        // borders remain crisp (no soft glow, ghost trails or shadow layers).
+        // Left/right columns: crisp rectangular sliding panels in each
+        // configured vertical segment; no blurred shadows or ghost trails.
         const float sideLocalX = x < 0.5f
             ? x / 0.30f : (x - 0.70f) / 0.30f;
         const float sx = localClamp(sideLocalX);
@@ -606,17 +604,11 @@ inline float EvaluateMotionIntensity(
         const float sideMask = (x <= 0.30f || x >= 0.70f) ? 1.0f : 0.0f;
         const float sidePanels = sideEffect * sideMask;
 
-        // Center-column diagonal rainfall. The two streams have opposite
-        // slopes and travel in the same continuous cycle; each has a strong
-        // compact head and a bright, clearly traceable linear tail.
+        // Center-column diagonal rainfall, with two opposing slopes.
         const float cx = (x - 0.35f) / 0.30f;
-        // Restrict center-column motion to the central 20% of the global canvas.
-        // This narrower hard gate prevents diagonal comet tails from visually
-        // spilling into either side column on sparse/non-square LED layouts.
         const float centerMask = (x >= 0.40f && x <= 0.60f) ? 1.0f : 0.0f;
         const float rainPhase = wrap01(cycle / 0.58f);
-        float rainLeftToRight = 0.0f;
-        float rainRightToLeft = 0.0f;
+        float rainfall = 0.0f;
         for (int lane = 0; lane < 2; ++lane) {
             const float t = wrap01(rainPhase * 1.18f + lane * 0.50f);
             const float headY = -0.18f + 1.36f * t;
@@ -635,58 +627,57 @@ inline float EvaluateMotionIntensity(
                     centeredBand(y - headY, 0.0f, 0.085f) * centerMask;
                 const float head2 = centeredBand(cx - headX2, 0.0f, 0.075f) *
                     centeredBand(y - headY, 0.0f, 0.085f) * centerMask;
-                rainLeftToRight = std::max(rainLeftToRight,
-                    std::max(line1 * 0.92f, head1));
-                rainRightToLeft = std::max(rainRightToLeft,
-                    std::max(line2 * 0.92f, head2));
+                rainfall = std::max(rainfall,
+                    std::max(std::max(line1 * 0.92f, head1),
+                             std::max(line2 * 0.92f, head2)));
             }
         }
-        const float rainfall = std::max(rainLeftToRight, rainRightToLeft);
 
-        // Next center stage: oversized comet/meteor heads run on long
-        // diagonals with thick bodies and long tails so they remain visible
-        // on sparse vehicle LED matrices.
-        const float cometT = wrap01((cycle - 0.58f) / 0.42f * 1.10f);
-        const float cometHeadY = -0.20f + 1.40f * cometT;
-        const float cometHeadX1 = 0.10f + 0.80f * cometT;
-        const float cometHeadX2 = 0.90f - 0.80f * cometT;
-        const float cometBehind = cometHeadY - y;
-        float cometTrail1 = 0.0f;
-        float cometTrail2 = 0.0f;
-        if (cometBehind >= 0.0f && cometBehind <= 0.68f) {
-            const float tailFade = localClamp(1.0f - cometBehind / 0.68f);
-            cometTrail1 = centeredBand(
-                cx - (cometHeadX1 - 0.80f * cometBehind), 0.0f, 0.095f) *
-                tailFade * 0.95f;
-            cometTrail2 = centeredBand(
-                cx - (cometHeadX2 + 0.80f * cometBehind), 0.0f, 0.095f) *
-                tailFade * 0.95f;
-        }
-        const float cometHead1 = centeredBand(cx - cometHeadX1, 0.0f, 0.145f) *
-            centeredBand(y - cometHeadY, 0.0f, 0.145f);
-        const float cometHead2 = centeredBand(cx - cometHeadX2, 0.0f, 0.145f) *
-            centeredBand(y - cometHeadY, 0.0f, 0.145f);
-        const float cometChase = std::max(
-            std::max(cometTrail1, cometHead1),
-            std::max(cometTrail2, cometHead2)) * centerMask;
+        // Second center stage: two mirrored diamond outlines travel along
+        // opposing diagonal paths. Broad edges and a restrained inner facet
+        // keep the diamond silhouette readable on sparse LED matrices.
+        const float diamondPhase = wrap01((cycle - 0.58f) / 0.42f);
+        const float da = PI2 * diamondPhase;
+        const float diamondX1 = 0.50f + 0.17f * std::sin(da);
+        const float diamondY1 = 0.50f + 0.22f * std::cos(da);
+        const float diamondX2 = 1.0f - diamondX1;
+        const float diamondY2 = 1.0f - diamondY1;
+        const float diamondWidth = 0.30f + 0.045f * std::sin(da + 0.7f);
+        const float diamondHeight = 0.22f + 0.035f * std::cos(da + 0.7f);
+        const auto diamondFacet = [&](float px, float py, float scale) {
+            const float dx = std::fabs(px - 0.5f) / (diamondWidth * scale);
+            const float dy = std::fabs(py - 0.5f) / (diamondHeight * scale);
+            const float edge = dx + dy;
+            const float outline = motionBand(edge - 1.0f, 0.22f);
+            const float inner = motionBand(edge - 0.68f, 0.18f) * 0.38f;
+            return std::max(outline, inner);
+        };
+        const float localCenterX = (x - 0.40f) / 0.20f;
+        const float diamondA = diamondFacet(
+            localCenterX - (diamondX1 - 0.5f), y - (diamondY1 - 0.5f), 1.0f);
+        const float diamondB = diamondFacet(
+            localCenterX - (diamondX2 - 0.5f), y - (diamondY2 - 0.5f), 0.82f);
+        const float diagonalLink = centeredBand(
+            (localCenterX - 0.5f) -
+            0.42f * std::sin(da) * (y - 0.5f), 0.0f, 0.045f) * 0.42f;
+        const float mirrorDiamond = std::max(
+            std::max(diamondA, diamondB), diagonalLink) * centerMask;
 
         const float rainIn = smoothMotion(cycle / 0.07f);
         const float rainOut = 1.0f - smoothMotion((cycle - 0.49f) / 0.10f);
         const float rainWeight = rainIn * rainOut;
-        const float cometIn = smoothMotion((cycle - 0.56f) / 0.10f);
-        const float cometOut = 1.0f - smoothMotion((cycle - 0.90f) / 0.10f);
-        const float cometWeight = cometIn * cometOut;
+        const float diamondIn = smoothMotion((cycle - 0.56f) / 0.10f);
+        const float diamondOut = 1.0f - smoothMotion((cycle - 0.90f) / 0.10f);
+        const float diamondWeight = diamondIn * diamondOut;
         const float centerEffect = std::max(
-            rainfall * rainWeight, cometChase * cometWeight);
+            rainfall * rainWeight, mirrorDiamond * diamondWeight);
 
-        // Hard spatial routing: side columns are exclusively Sliding Panel
-        // Exchange; rainfall and Comet/Meteor Chase are evaluated only in
-        // the center column. Never max/blend center motion over side panels.
+        // Spatial routing is exclusive: side columns only show Sliding
+        // Panel Exchange; rainfall and mirrored diamonds stay in the center.
         if (x < 0.35f || x > 0.65f)
             return 0.025f + 0.975f * sidePanels;
         if (x >= 0.40f && x <= 0.60f)
             return 0.025f + 0.975f * centerEffect;
-        return 0.025f;
         return 0.025f;
     }
     case LedMotionPattern::DiamondChainRelay: { // Mirror Split Passage
