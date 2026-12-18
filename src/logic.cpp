@@ -1815,6 +1815,7 @@ static void RenderEditor() {
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
+        ImGui::TextWrapped("Checkerboard Mountain Rise: a full-canvas checkerboard mountain grows from the bottom to a clear peak, dissolves cell-by-cell, then grows inverted from the top and dissolves before looping.");
         ImGui::TextWrapped("Ribbon Exchange: two broad curved ribbons slide through each other, exchanging curvature and vertical positions.");
         ImGui::TextWrapped("Crossing Currents: two broad flowing fronts travel in opposite directions, with a continuously drifting crossing point.");
         ImGui::TextWrapped("Tilted Ribbon: one wide ribbon translates diagonally while its tilt and curvature change together in a closed loop.");
