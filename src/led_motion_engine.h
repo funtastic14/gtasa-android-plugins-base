@@ -2299,7 +2299,7 @@ inline float EvaluateMotionIntensity(
         const float baseY = reverse ? mountainHeight : 1.0f;
         const float verticalSpan = std::max(0.0001f,
             std::fabs(baseY - peakY));
-        const float fromPeak = reverse ? (y - peakY) : (peakY - y);
+        const float fromPeak = y - peakY;
         const float withinHeight = reverse
             ? (y >= peakY && y <= baseY)
             : (y <= peakY + verticalSpan && y >= peakY);
@@ -2321,9 +2321,11 @@ inline float EvaluateMotionIntensity(
             std::floor(y * static_cast<float>(std::max<uint16_t>(1u, rows))));
         const float checker = ((cellX + cellY) & 1) == 0 ? 1.0f : 0.72f;
 
-        // Fade the entire formed mountain from its base toward its peak,
-        // preserving the checkerboard geometry until each cell disappears.
-        const float dissolve = 1.0f - dissolveProgress;
+        // The dissolve front travels from the apex toward the base, so the
+        // formed checkerboard visibly disappears in a progressive sequence.
+        const float dissolveFront = smoothEase(std::max(0.0f,
+            std::min(1.0f, (dissolveProgress - verticalPosition) * 5.0f + 0.5f)));
+        const float dissolve = 1.0f - dissolveFront;
         const float emergence = smoothEase(std::min(1.0f,
             (verticalPosition * mountainHeight + 0.04f) * 5.0f));
         return clamp01(insideMountain * checker * dissolve * emergence);
