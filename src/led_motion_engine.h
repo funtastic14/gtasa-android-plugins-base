@@ -2168,6 +2168,76 @@ inline float EvaluateMotionIntensity(
         return cascade;
     }
 
+    case LedMotionPattern::WSlide: case LedMotionPattern::WScroll:
+    case LedMotionPattern::WWipe: case LedMotionPattern::WMirror:
+    case LedMotionPattern::BracketSlide: case LedMotionPattern::BracketScroll:
+    case LedMotionPattern::BracketWipe: case LedMotionPattern::BracketMirror:
+    case LedMotionPattern::FrameSlide: case LedMotionPattern::FrameScroll:
+    case LedMotionPattern::FrameWipe: case LedMotionPattern::FrameMirror:
+    case LedMotionPattern::DiamondSlide: case LedMotionPattern::DiamondScroll:
+    case LedMotionPattern::DiamondWipe: case LedMotionPattern::DiamondMirror: {
+        // Procedural pixel geometry: W zigzag, opposed 《》 chevrons,
+        // rectangular brackets, or diamond outline. Motion modes are distinct.
+        const int id = static_cast<int>(pattern) - static_cast<int>(LedMotionPattern::WSlide);
+        const int shape = id / 4;       // W, opposed angles, brackets, diamond
+        const int mode = id % 4;        // slide, scroll, wipe, mirror
+        const float t = 0.5f - 0.5f * std::cos(wavePhase); // smooth closed cycle
+        const float stroke = std::max<float>(0.055f, 1.2f / std::max<uint16_t>(std::min(columns, rows), 1u));
+        const auto segDist = [&](float px,float py,float ax,float ay,float bx,float by) {
+            const float vx=bx-ax,vy=by-ay,wx=px-ax,wy=py-ay,len=vx*vx+vy*vy;
+            const float q=len>0.00001f?clamp01((wx*vx+wy*vy)/len):0.0f;
+            const float dx=px-(ax+q*vx),dy=py-(ay+q*vy); return std::sqrt(dx*dx+dy*dy);
+        };
+        float intensity=0.0f;
+        const auto drawShape=[&](float ox,float oy,float sx,float sy,float opacity) {
+            float d=1.0f;
+            if(shape==0) { // W polyline, cells trace the five vertices
+                const float ax=ox-0.42f*sx, bx=ox-0.21f*sx, cx=ox, dx=ox+0.21f*sx, ex=ox+0.42f*sx;
+                const float top=oy-0.26f*sy, bottom=oy+0.26f*sy;
+                d=std::min(std::min(segDist(x,y,ax,top,bx,bottom),segDist(x,y,bx,bottom,cx,top)),
+                    std::min(segDist(x,y,cx,top,dx,bottom),segDist(x,y,dx,bottom,ex,top)));
+            } else if(shape==1) { // opposed 《 》
+                d=std::min(std::min(segDist(x,y,ox-0.34f*sx,oy-0.28f*sy,ox-0.12f*sx,oy),
+                    segDist(x,y,ox-0.12f*sx,oy,ox-0.34f*sx,oy+0.28f*sy)),
+                    std::min(segDist(x,y,ox+0.34f*sx,oy-0.28f*sy,ox+0.12f*sx,oy),
+                    segDist(x,y,ox+0.12f*sx,oy,ox+0.34f*sx,oy+0.28f*sy)));
+            } else if(shape==2) { // two square brackets [ ]
+                d=std::min(std::min(segDist(x,y,ox-0.36f*sx,oy-0.30f*sy,ox-0.36f*sx,oy+0.30f*sy),
+                    segDist(x,y,ox-0.36f*sx,oy-0.30f*sy,ox-0.16f*sx,oy-0.30f*sy)),
+                    std::min(std::min(segDist(x,y,ox-0.36f*sx,oy+0.30f*sy,ox-0.16f*sx,oy+0.30f*sy),
+                    segDist(x,y,ox+0.36f*sx,oy-0.30f*sy,ox+0.36f*sx,oy+0.30f*sy)),
+                    std::min(segDist(x,y,ox+0.36f*sx,oy-0.30f*sy,ox+0.16f*sx,oy-0.30f*sy),
+                    segDist(x,y,ox+0.36f*sx,oy+0.30f*sy,ox+0.16f*sx,oy+0.30f*sy))));
+            } else { // diamond outline
+                d=std::min(std::min(segDist(x,y,ox,oy-0.38f*sy,ox+0.34f*sx,oy),
+                    segDist(x,y,ox+0.34f*sx,oy,ox,oy+0.38f*sy)),
+                    std::min(segDist(x,y,ox,oy+0.38f*sy,ox-0.34f*sx,oy),
+                    segDist(x,y,ox-0.34f*sx,oy,ox,oy-0.38f*sy)));
+            }
+            return clamp01(1.0f-d/stroke)*opacity;
+        };
+        if(mode==0) { // Slide: the complete glyph translates left/right with a gentle counter-slide duplicate
+            const float cx=0.12f+0.76f*t;
+            intensity=std::max(drawShape(cx,0.5f,1.0f,1.0f,1.0f),
+                drawShape(1.12f-0.76f*t,0.5f,0.72f,0.72f,0.62f));
+        } else if(mode==1) { // Scroll: glyph travels continuously through a wrap-around field
+            const float cx=-0.42f+1.84f*fract(phase);
+            intensity=std::max(drawShape(cx,0.5f,1.0f,1.0f,1.0f),
+                drawShape(cx-1.0f,0.5f,1.0f,1.0f,0.72f));
+        } else if(mode==2) { // Wipe: moving sweep reveals geometry behind a clean traveling edge
+            const float edge=fract(phase);
+            const float glyph=drawShape(0.5f,0.5f,1.0f,1.0f,1.0f);
+            const float reveal=x<=edge?glyph:0.0f;
+            const float frontier=clamp01(1.0f-std::fabs(x-edge)*std::max<float>(8.0f,columns*0.8f));
+            intensity=std::max(reveal,frontier*0.95f);
+        } else { // Mirror: symmetric copies approach center, reflect, and return
+            const float spread=0.06f+0.40f*t;
+            intensity=std::max(drawShape(0.5f-spread,0.5f,0.82f,0.92f,1.0f),
+                drawShape(0.5f+spread,0.5f,0.82f,0.92f,1.0f));
+        }
+        return 0.018f+0.982f*intensity;
+    }
+
     case LedMotionPattern::DragonOrbitFlutter: { // Checkerboard Mountain Rise
         // A moving checkerboard builds a chevron from real matrix cells.
         // The chevron front travels vertically while its two arms carry
