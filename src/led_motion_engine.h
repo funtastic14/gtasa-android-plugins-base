@@ -2324,7 +2324,7 @@ inline float EvaluateMotionIntensity(
         // The dissolve front travels from the apex toward the base, so the
         // formed checkerboard visibly disappears in a progressive sequence.
         const float dissolveFront = smoothEase(std::max(0.0f,
-            std::min(1.0f, (dissolveProgress - verticalPosition) * 5.0f + 0.5f)));
+            std::min(1.0f, (dissolveProgress - verticalPosition * 0.85f) / 0.15f)));
         const float dissolve = 1.0f - dissolveFront;
         const float emergence = smoothEase(std::min(1.0f,
             (verticalPosition * mountainHeight + 0.04f) * 5.0f));
