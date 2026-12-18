@@ -354,7 +354,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::DiamondChainRelay: patternRate = 0.170f; break;
     case LedMotionPattern::ShutterBloom: patternRate = 0.174f; break;
     case LedMotionPattern::WaveformBridge: patternRate = 0.168f; break;
-    case LedMotionPattern::DragonOrbitFlutter: patternRate = 0.12f; break;
+    case LedMotionPattern::DragonOrbitFlutter: patternRate = 0.18f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -2214,7 +2214,7 @@ inline float EvaluateMotionIntensity(
         const float verticalTravel = p * static_cast<float>(safeRows) * 0.90f;
         const float movingColumn = static_cast<float>(column) -
             side * horizontalTravel;
-        const float movingRow = static_cast<float>(row) -
+        const float movingRow = static_cast<float>(row) +
             (mirrored ? -verticalTravel : verticalTravel);
         const int checkerCol = static_cast<int>(std::floor(
             movingColumn / static_cast<float>(tileW)));
