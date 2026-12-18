@@ -1810,7 +1810,11 @@ static void RenderEditor() {
             "Tilted Ribbon", "Rolling Panel",
             "Parallax Windows", "Folded Sweep",
             "Twin-Front Sweep Bounce", "Staggered Rainfall Cascade", "Mirror Split Passage",
-            "Shutter Bloom", "Sliding Panel Exchange"
+            "Shutter Bloom", "Sliding Panel Exchange",
+            "W - Slide", "W - Scroll", "W - Wipe", "W - Mirror",
+            "《》 - Slide", "《》 - Scroll", "《》 - Wipe", "《》 - Mirror",
+            "[] - Slide", "[] - Scroll", "[] - Wipe", "[] - Mirror",
+            "◇ - Slide", "◇ - Scroll", "◇ - Wipe", "◇ - Mirror",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
