@@ -1800,11 +1800,11 @@ static void RenderEditor() {
             "Chevron Double Opposing Pair", "Chevron Triple Opposing Pair",
             "Chevron Fade Trail", "Chevron Delayed Cascade",
             "Chevron Teleport Burst", "Chevron Spiral Vortex",
-            "Dot Spiral", "Twin Dot Vortex", "Double-Core Dot Vortex",
+            "Dot Spiral", "Twin Dot Vortex", "Diamond Expansion Pulse",
             "Twin-Stream Serpentine", "Quad-Stream Serpentine",
-            "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Black Hole", "Dragon Orbit Flutter",
-            "Pinball Ricochet", "Kinetic Fan", "Mechanical Iris",
-            "Holographic Dimension", "Holographic Kaleidoscope", "Meteor Galaxy",
+            "Twin-Stream Curved Pull", "Quad-Stream Curved Pull", "Nested Frame Breathing", "Dragon Orbit Flutter",
+            "Pinball Ricochet", "Starburst Folding", "Mechanical Iris",
+            "Holographic Dimension", "Holographic Kaleidoscope", "Diamond Wave Cascade",
             "Pair Panel Flutter Wave",
             "Ribbon Exchange", "Crossing Currents",
             "Tilted Ribbon", "Rolling Panel",
@@ -1816,6 +1816,10 @@ static void RenderEditor() {
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
         ImGui::TextWrapped("Checkerboard Mountain Rise: large panel-aware checker tiles form a rising mountain, widen to fill the shared canvas, then wipe upward; the second cycle is its exact vertical mirror.");
+        ImGui::TextWrapped("Diamond Expansion Pulse: one large diamond expands from the center to the canvas edges, then contracts smoothly.");
+        ImGui::TextWrapped("Starburst Folding: eight fixed radial blades open outward and fold inward in alternating waves; the blades do not rotate.");
+        ImGui::TextWrapped("Nested Frame Breathing: four nested square frames expand and contract together with clear spacing.");
+        ImGui::TextWrapped("Diamond Wave Cascade: four diamond outlines expand and contract one after another in a continuous outward wave.");
         ImGui::TextWrapped("Ribbon Exchange: two broad curved ribbons slide through each other, exchanging curvature and vertical positions.");
         ImGui::TextWrapped("Crossing Currents: two broad flowing fronts travel in opposite directions, with a continuously drifting crossing point.");
         ImGui::TextWrapped("Tilted Ribbon: one wide ribbon translates diagonally while its tilt and curvature change together in a closed loop.");
