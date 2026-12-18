@@ -675,7 +675,15 @@ inline float EvaluateMotionIntensity(
         const float cometWeight = cometIn * cometOut;
         const float centerEffect = std::max(
             rainfall * rainWeight, cometChase * cometWeight);
-        return 0.025f + 0.975f * std::max(sidePanels, centerEffect);
+
+        // Hard spatial routing: side columns are exclusively Sliding Panel
+        // Exchange; rainfall and Comet/Meteor Chase are evaluated only in
+        // the center column. Never max/blend center motion over side panels.
+        if (x <= 0.30f || x >= 0.70f)
+            return 0.025f + 0.975f * sidePanels;
+        if (x >= 0.35f && x <= 0.65f)
+            return 0.025f + 0.975f * centerEffect;
+        return 0.025f;
     }
     case LedMotionPattern::DiamondChainRelay: { // Mirror Split Passage
         // Mirrored polygon walls part from the center, form a broad passage,
