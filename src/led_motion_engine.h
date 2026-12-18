@@ -1759,22 +1759,30 @@ inline float EvaluateMotionIntensity(
         return std::max(0.0f, std::min(1.0f, total));
     }
     case LedMotionPattern::DoubleCoreDotVortex: {
-        // DIAMOND EXPANSION PULSE: one broad diamond grows from the center,
-        // reaches the canvas edges, then contracts along the same clean path.
-        const float px = std::fabs(x - 0.5f) * aspectScaleX;
-        const float py = std::fabs(y - 0.5f) * aspectScaleY;
-        const float distance = px + py;
-        const float expansion = 0.5f - 0.5f * std::cos(wavePhase);
-        const float radius = 0.035f + 0.455f * expansion;
-        const float cellScale = static_cast<float>(
-            std::max<uint16_t>(1u, std::max(columns, rows)));
-        const float lineWidth = std::max(0.018f, 1.25f / cellScale);
-        const float outline = clamp01(1.0f -
-            std::fabs(distance - radius) / lineWidth);
-        const float innerFill = clamp01((radius - distance) /
-            std::max(0.025f, lineWidth * 1.8f)) * 0.22f;
-        return std::max(outline, innerFill);
+        // DIAMOND EXPANSION PULSE: discrete matrix cells are recruited from
+        // the center outward, held as a filled diamond, then released inward.
+        const float p = phase;
+        const float grow = smoothEase(clamp01(p / 0.42f));
+        const float hold = p >= 0.42f && p < 0.56f;
+        const float shrink = smoothEase(clamp01((p - 0.56f) / 0.44f));
+        const float radius = p < 0.42f ? grow :
+            (hold ? 1.0f : 1.0f - shrink);
+        const float cx = (static_cast<float>(columns) - 1.0f) * 0.5f;
+        const float cy = (static_cast<float>(rows) - 1.0f) * 0.5f;
+        const float dx = std::fabs(static_cast<float>(column) - cx) /
+            std::max(0.5f, cx);
+        const float dy = std::fabs(static_cast<float>(row) - cy) /
+            std::max(0.5f, cy);
+        const float diamond = dx + dy;
+        const float cellFront = radius * 2.0f;
+        const float pixel = clamp01((cellFront - diamond) *
+            std::max(1.0f, static_cast<float>(std::max(columns, rows)) * 0.72f) + 0.5f);
+        const float leadingEdge = clamp01(1.0f -
+            std::fabs(diamond - cellFront) *
+            std::max(1.0f, static_cast<float>(std::max(columns, rows)) * 0.8f));
+        return std::max(pixel * 0.72f, leadingEdge);
     }
+    
     case LedMotionPattern::TwinStreamSerpentine: {
         // PRISM SHATTER: irregularly timed expanding shards with event-specific
         // facet counts and rotation. The geometry dissolves before the next
@@ -1969,41 +1977,36 @@ inline float EvaluateMotionIntensity(
     }
 
     case LedMotionPattern::KineticFan: {
-        // STARBURST FOLDING: eight fixed radial blades open and fold inward.
-        // Their angles stay anchored; only blade reach changes, avoiding a
-        // radar-like rotating sweep. Alternating blades follow with a soft lag.
+        // STARBURST FOLDING: each blade is assembled cell-by-cell from its
+        // hub to a moving tip. Alternate blades lag, then fold back to center.
         const float px = (x - 0.5f) * aspectScaleX;
         const float py = (y - 0.5f) * aspectScaleY;
         const float radius = std::sqrt(px * px + py * py);
         const float angle = std::atan2(py, px);
-        const float cellScale = static_cast<float>(
+        const float matrixScale = static_cast<float>(
             std::max<uint16_t>(1u, std::max(columns, rows)));
-        const float lineWidth = std::max(0.018f, 1.35f / cellScale);
-        float blades = 0.0f;
+        float result = 0.0f;
         for (int blade = 0; blade < 8; ++blade) {
-            const float offset = static_cast<float>(blade) * (PI2 / 8.0f);
-            const float lag = (blade & 1) ? 0.62f : 0.0f;
-            const float opening = 0.5f - 0.5f *
-                std::cos(wavePhase - lag);
-            const float reach = 0.105f + 0.59f * opening;
+            const float direction = static_cast<float>(blade) * (PI2 / 8.0f);
+            const float lag = (blade & 1) ? 0.13f : 0.0f;
+            const float localPhase = wrap01(phase + lag);
+            const float open = localPhase < 0.5f
+                ? smoothEase(localPhase * 2.0f)
+                : 1.0f - smoothEase((localPhase - 0.5f) * 2.0f);
             const float delta = std::fabs(std::atan2(
-                std::sin(angle - offset), std::cos(angle - offset)));
+                std::sin(angle - direction), std::cos(angle - direction)));
             const float along = radius * std::cos(delta);
             const float across = radius * std::sin(delta);
-            const float radial = clamp01((along - 0.055f) / 0.055f) *
-                clamp01((reach - along + 0.045f) / 0.09f);
-            const float width = lineWidth * (0.72f + opening * 0.24f);
-            const float bladeBody = radial *
-                clamp01(1.0f - across / std::max(0.025f, width));
-            const float tip = clamp01(1.0f -
-                std::fabs(along - reach) / std::max(0.025f, width * 1.25f));
-            blades = std::max(blades,
-                std::max(bladeBody * 0.88f, tip * radial * 0.32f));
+            const float tip = 0.08f + 0.62f * open;
+            const float bladeWidth = 0.035f + 0.018f * open;
+            const float cellAlong = clamp01((tip - along) * matrixScale * 0.8f + 0.5f);
+            const float cellAcross = clamp01((bladeWidth - across) * matrixScale * 0.75f + 0.5f);
+            const float hubCut = clamp01((along - 0.045f) * matrixScale + 0.5f);
+            result = std::max(result, cellAlong * cellAcross * hubCut);
         }
-        const float hub = clamp01(1.0f - radius * 15.0f);
-        return std::max(blades, hub * 0.62f);
+        return std::max(result, clamp01(1.0f - radius * 14.0f) * 0.5f);
     }
-
+    
     case LedMotionPattern::MechanicalIris: {
         // Layered camera-iris blades open and close with eased motion.
         // A second, counter-rotating iris and two guide rings prevent the
@@ -2151,126 +2154,131 @@ inline float EvaluateMotionIntensity(
     }
 
     case LedMotionPattern::MeteorGalaxy: {
-        // DIAMOND WAVE CASCADE: four clear diamond contours expand and
-        // contract in a staggered sequence, creating a flowing outward wave.
-        const float px = std::fabs(x - 0.5f) * aspectScaleX;
-        const float py = std::fabs(y - 0.5f) * aspectScaleY;
-        const float distance = px + py;
-        const float cellScale = static_cast<float>(
+        // DIAMOND WAVE CASCADE: four filled diamond fronts recruit actual
+        // matrix cells in sequence. Each wave expands, briefly fills, and clears.
+        const float scale = static_cast<float>(
             std::max<uint16_t>(1u, std::max(columns, rows)));
-        const float lineWidth = std::max(0.018f, 1.3f / cellScale);
-        float cascade = 0.0f;
+        const float cx = (static_cast<float>(columns) - 1.0f) * 0.5f;
+        const float cy = (static_cast<float>(rows) - 1.0f) * 0.5f;
+        const float dx = std::fabs(static_cast<float>(column) - cx) /
+            std::max(0.5f, cx);
+        const float dy = std::fabs(static_cast<float>(row) - cy) /
+            std::max(0.5f, cy);
+        const float distance = dx + dy;
+        float output = 0.0f;
         for (int wave = 0; wave < 4; ++wave) {
-            const float offset = static_cast<float>(wave) * (PI2 / 4.0f);
-            const float expansion = 0.5f - 0.5f *
-                std::cos(wavePhase - offset);
-            const float radius = 0.035f + 0.455f * expansion;
-            const float outline = clamp01(1.0f -
-                std::fabs(distance - radius) / lineWidth);
-            cascade = std::max(cascade,
-                outline * (1.0f - static_cast<float>(wave) * 0.08f));
+            const float local = wrap01(phase * 1.0f - wave * 0.22f);
+            const float front = smoothEase(local) * 2.0f;
+            const float filled = clamp01((front - distance) * scale * 0.72f + 0.5f);
+            const float edge = clamp01(1.0f -
+                std::fabs(front - distance) * scale * 0.85f);
+            const float envelope = local < 0.82f ? 1.0f :
+                1.0f - smoothEase((local - 0.82f) / 0.18f);
+            output = std::max(output, std::max(filled * 0.56f, edge) *
+                envelope * (1.0f - wave * 0.10f));
         }
-        return cascade;
+        return output;
     }
-
+    
     case LedMotionPattern::DragonOrbitFlutter: { // Checkerboard Mountain Rise
-        // The second half is an exact vertical mirror of the first half.
-        // Shared-canvas coordinates and indices keep every checker tile aligned
-        // across 3-, 5- and 7-panel layouts.
-        const bool mirroredCycle = phase >= 0.5f;
-        const float cycleProgress = mirroredCycle
-            ? (phase - 0.5f) * 2.0f
-            : phase * 2.0f;
-        const float motionY = mirroredCycle ? (1.0f - y) : y;
-
-        // Stage A: a distinct mountain rises from the bottom.
-        // Stage B: its checkerboard slopes spread until the entire canvas fills.
-        // Stage C: the lower edge then sweeps upward and clears the canvas.
-        constexpr float riseEnd = 0.58f;
-        constexpr float fillEnd = 0.76f;
-        float halfWidth = 0.0f;
-        float verticalPosition = 0.0f;
-        float wipeBoundary = 1.0f;
-
-        if (cycleProgress < riseEnd) {
-            const float rise = smoothEase(cycleProgress / riseEnd);
-            const float peakY = 1.0f - rise;
-            if (motionY < peakY)
-                return 0.0f;
-            verticalPosition = clamp01(
-                (motionY - peakY) / std::max(0.0001f, 1.0f - peakY));
-            halfWidth = 0.5f * verticalPosition;
-        } else if (cycleProgress < fillEnd) {
-            // Keep the fully raised peak visible while the two mountain
-            // slopes widen out to the left and right edges.
-            const float expand = smoothEase(
-                (cycleProgress - riseEnd) / (fillEnd - riseEnd));
-            verticalPosition = motionY;
-            halfWidth = 0.5f * (verticalPosition +
-                (1.0f - verticalPosition) * expand);
-        } else {
-            // The complete checkerboard now spans the whole canvas; only
-            // its lower boundary moves upward during the disappearance pass.
-            verticalPosition = motionY;
-            halfWidth = 0.5f;
-            const float wipeProgress = smoothEase(
-                (cycleProgress - fillEnd) / (1.0f - fillEnd));
-            if (wipeProgress >= 1.0f)
-                return 0.0f;
-            wipeBoundary = 1.0f - wipeProgress;
-        }
-
-        if (std::fabs(x - 0.5f) > halfWidth)
-            return 0.0f;
-
-        // Use panel-aware tile widths rather than alternating individual LEDs.
-        // This keeps checker squares visible on narrow 3/5/7-panel canvases.
-        const uint16_t panelCount =
-            (stroboPanelCount == 3u || stroboPanelCount == 5u ||
-             stroboPanelCount == 7u) ? stroboPanelCount : 5u;
-        const uint16_t safeColumns = std::max<uint16_t>(1u, columns);
+        // The mountain silhouette is made ONLY by checker cells. No triangle
+        // mask is painted underneath: row height determines the slope and
+        // columns determine which checker cells are recruited on each row.
+        const bool mirrored = phase >= 0.5f;
+        const float p = mirrored ? (phase - 0.5f) * 2.0f : phase * 2.0f;
         const uint16_t safeRows = std::max<uint16_t>(1u, rows);
-        const uint16_t checkerCellWidth = std::max<uint16_t>(
-            1u, static_cast<uint16_t>((safeColumns +
-                static_cast<uint16_t>(panelCount * 2u) - 1u) /
-                static_cast<uint16_t>(panelCount * 2u)));
-        const uint16_t checkerCellHeight = std::max<uint16_t>(
-            1u, static_cast<uint16_t>((safeRows + 3u) / 4u));
-        const int checkerColumn = static_cast<int>(column / checkerCellWidth);
-        const int checkerRow = static_cast<int>(row / checkerCellHeight);
-        const float checker = ((checkerColumn + checkerRow) & 1) == 0
-            ? 1.0f : 0.28f;
+        const uint16_t safeCols = std::max<uint16_t>(1u, columns);
+        const uint16_t sourceRow = mirrored
+            ? static_cast<uint16_t>(safeRows - 1u - row) : row;
+        const float rowFromBase = mirrored
+            ? static_cast<float>(sourceRow) / std::max(1.0f, static_cast<float>(safeRows - 1u))
+            : static_cast<float>(safeRows - 1u - sourceRow) /
+                std::max(1.0f, static_cast<float>(safeRows - 1u));
+        const uint16_t panelCount = (stroboPanelCount == 3u ||
+            stroboPanelCount == 5u || stroboPanelCount == 7u)
+            ? stroboPanelCount : 5u;
+        const uint16_t tileW = std::max<uint16_t>(1u,
+            static_cast<uint16_t>((safeCols + panelCount * 2u - 1u) / (panelCount * 2u)));
+        const uint16_t tileH = std::max<uint16_t>(1u,
+            static_cast<uint16_t>((safeRows + 3u) / 4u));
+        const uint16_t checkerCol = column / tileW;
+        const uint16_t checkerRow = sourceRow / tileH;
+        const float checker = ((checkerCol + checkerRow) & 1u) ? 0.30f : 1.0f;
 
-        // The final wipe starts at the bottom of the filled checkerboard.
-        // A one-row soft edge prevents a harsh pop while preserving the
-        // clearly visible upward-moving disappearance front.
-        float wipe = 1.0f;
-        if (cycleProgress >= fillEnd) {
-            wipe = clamp01((wipeBoundary - motionY) *
-                static_cast<float>(safeRows) + 0.5f);
+        constexpr float riseEnd = 0.54f;
+        constexpr float widenEnd = 0.72f;
+        constexpr float clearStart = 0.72f;
+        float active = 0.0f;
+        if (p < riseEnd) {
+            // Growing height: each newly reached row reveals its own cells.
+            const float height = smoothEase(p / riseEnd);
+            const float rowLimit = height * static_cast<float>(safeRows);
+            if (static_cast<float>(sourceRow) + 0.5f > rowLimit)
+                return 0.0f;
+            const float localHeight = (static_cast<float>(sourceRow) + 0.5f) /
+                std::max(1.0f, rowLimit);
+            const float halfSpan = 0.5f * localHeight;
+            const float centerX = (static_cast<float>(safeCols) - 1.0f) * 0.5f;
+            const float halfCells = halfSpan * static_cast<float>(safeCols);
+            if (std::fabs(static_cast<float>(column) - centerX) > halfCells)
+                return 0.0f;
+            active = 1.0f;
+        } else if (p < widenEnd) {
+            // The checker-cell mountain slopes spread row by row until filled.
+            const float widen = smoothEase((p - riseEnd) / (widenEnd - riseEnd));
+            const float localHeight = rowFromBase;
+            const float halfSpan = 0.5f * (localHeight +
+                (1.0f - localHeight) * widen);
+            const float centerX = (static_cast<float>(safeCols) - 1.0f) * 0.5f;
+            if (std::fabs(static_cast<float>(column) - centerX) >
+                halfSpan * static_cast<float>(safeCols))
+                return 0.0f;
+            active = 1.0f;
+        } else {
+            // Once the full checker matrix is visible, clear it from its base
+            // toward the peak, one row of cells after another.
+            const float clear = smoothEase((p - clearStart) / (1.0f - clearStart));
+            const float remainingRows = (1.0f - clear) * static_cast<float>(safeRows);
+            if (static_cast<float>(sourceRow) + 0.5f > remainingRows)
+                return 0.0f;
+            active = 1.0f;
         }
-        return clamp01(checker * wipe);
+        // A short cell-front pulse makes row/column recruitment perceptible,
+        // without turning the checker into a stationary texture overlay.
+        const float frontPulse = 0.82f + 0.18f * clamp01(
+            1.0f - std::fabs(rowFromBase - (p < riseEnd
+                ? smoothEase(p / riseEnd) : 1.0f)) * 3.0f);
+        return active * checker * frontPulse;
     }
+    
     case LedMotionPattern::BlackHole: {
-        // NESTED FRAME BREATHING: nested square frames expand together,
-        // hold their spacing, then contract smoothly toward the center.
-        const float px = std::fabs(x - 0.5f) * aspectScaleX;
-        const float py = std::fabs(y - 0.5f) * aspectScaleY;
-        const float distance = std::max(px, py);
-        const float breathing = 0.5f - 0.5f * std::cos(wavePhase);
-        const float cellScale = static_cast<float>(
-            std::max<uint16_t>(1u, std::max(columns, rows)));
-        const float lineWidth = std::max(0.018f, 1.25f / cellScale);
-        float frames = 0.0f;
+        // NESTED FRAME BREATHING: four rectangular cell frames are built
+        // outward in sequence, hold, then contract inward one matrix cell at a time.
+        const float cx = (static_cast<float>(columns) - 1.0f) * 0.5f;
+        const float cy = (static_cast<float>(rows) - 1.0f) * 0.5f;
+        const float nx = std::fabs(static_cast<float>(column) - cx) /
+            std::max(0.5f, cx);
+        const float ny = std::fabs(static_cast<float>(row) - cy) /
+            std::max(0.5f, cy);
+        const float radius = std::max(nx, ny);
+        const float cell = 1.25f / std::max(1.0f,
+            static_cast<float>(std::max(columns, rows)));
+        float result = 0.0f;
         for (int frame = 0; frame < 4; ++frame) {
-            const float base = 0.075f + static_cast<float>(frame) * 0.105f;
-            const float radius = base + breathing * 0.085f;
-            const float outline = clamp01(1.0f -
-                std::fabs(distance - radius) / lineWidth);
-            frames = std::max(frames, outline * (1.0f - frame * 0.075f));
+            const float offset = frame * 0.19f;
+            const float local = wrap01(phase - offset);
+            const float expansion = local < 0.48f
+                ? smoothEase(local / 0.48f)
+                : (local < 0.62f ? 1.0f :
+                    1.0f - smoothEase((local - 0.62f) / 0.38f));
+            const float edge = 0.10f + expansion * 0.88f;
+            const float line = clamp01(1.0f -
+                std::fabs(radius - edge) / std::max(0.012f, cell));
+            result = std::max(result, line * (1.0f - frame * 0.09f));
         }
-        return frames;
+        return result;
     }
+    
     case LedMotionPattern::SinglePanelFlutterWave:
     case LedMotionPattern::PairPanelFlutterWave: {
         // Per-panel replacement patterns. The legacy Shared Canvas flutter
