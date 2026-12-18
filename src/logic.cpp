@@ -494,6 +494,22 @@ static bool DrawMotionPatternSelector(
         case static_cast<int>(VLS::LedMotionPattern::DiamondChainRelay):
         case static_cast<int>(VLS::LedMotionPattern::ShutterBloom):
         case static_cast<int>(VLS::LedMotionPattern::WaveformBridge):
+        case static_cast<int>(VLS::LedMotionPattern::WSlide):
+        case static_cast<int>(VLS::LedMotionPattern::WScroll):
+        case static_cast<int>(VLS::LedMotionPattern::WWipe):
+        case static_cast<int>(VLS::LedMotionPattern::WMirror):
+        case static_cast<int>(VLS::LedMotionPattern::BracketSlide):
+        case static_cast<int>(VLS::LedMotionPattern::BracketScroll):
+        case static_cast<int>(VLS::LedMotionPattern::BracketWipe):
+        case static_cast<int>(VLS::LedMotionPattern::BracketMirror):
+        case static_cast<int>(VLS::LedMotionPattern::FrameSlide):
+        case static_cast<int>(VLS::LedMotionPattern::FrameScroll):
+        case static_cast<int>(VLS::LedMotionPattern::FrameWipe):
+        case static_cast<int>(VLS::LedMotionPattern::FrameMirror):
+        case static_cast<int>(VLS::LedMotionPattern::DiamondSlide):
+        case static_cast<int>(VLS::LedMotionPattern::DiamondScroll):
+        case static_cast<int>(VLS::LedMotionPattern::DiamondWipe):
+        case static_cast<int>(VLS::LedMotionPattern::DiamondMirror):
             return 10;
         default:
             return index >= 0 && index < IM_ARRAYSIZE(familyForPattern)
