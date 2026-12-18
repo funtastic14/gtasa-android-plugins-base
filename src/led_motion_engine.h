@@ -2219,7 +2219,7 @@ inline float EvaluateMotionIntensity(
         const auto fract = [](float value) {
             return value - std::floor(value);
         };
-        const auto smooth = [](float value) {
+        const auto smooth = [&](float value) {
             const float t = clamp01(value);
             return t * t * (3.0f - 2.0f * t);
         };
