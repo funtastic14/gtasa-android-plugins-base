@@ -338,15 +338,11 @@ inline float EvaluateMotionIntensity(
     // rates that made the replacement patterns appear almost stationary.
     switch (pattern) {
     case LedMotionPattern::PinballRicochet: patternRate = 0.17f; break;
-    case LedMotionPattern::DoubleCoreDotVortex: patternRate = 0.17f; break;
-    case LedMotionPattern::BlackHole: patternRate = 0.16f; break;
     case LedMotionPattern::KineticFan: patternRate = 0.16f; break;
-    case LedMotionPattern::MeteorGalaxy: patternRate = 0.17f; break;
-    case LedMotionPattern::KineticFan: patternRate = 0.15f; break;
     case LedMotionPattern::MechanicalIris: patternRate = 0.12f; break;
     case LedMotionPattern::HolographicDimension: patternRate = 0.10f; break;
     case LedMotionPattern::HolographicKaleidoscope: patternRate = 0.085f; break;
-    case LedMotionPattern::MeteorGalaxy: patternRate = 0.14f; break;
+    case LedMotionPattern::MeteorGalaxy: patternRate = 0.17f; break;
     case LedMotionPattern::PrismKaleidoMatrix: patternRate = 0.234f; break; // Ribbon Exchange (retained rate)
     case LedMotionPattern::MirrorFacetCascade: patternRate = 0.222f; break; // Crossing Currents (current speed)
     case LedMotionPattern::InfiniteMirrorRecursion: patternRate = 0.210f; break; // Tilted Ribbon (current speed)
