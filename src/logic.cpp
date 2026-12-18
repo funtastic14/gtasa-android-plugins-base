@@ -1822,7 +1822,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Parallax Windows: four nested frames drift on linked elliptical paths, with depth offsets and gentle breathing.");
         ImGui::TextWrapped("Folded Sweep: a wide travelling fold moves diagonally, exchanging crest and trough with a softer lagging fold.");
         ImGui::TextWrapped("Twin-Front Sweep Bounce: two broad curved fronts approach, pass through the center, then exchange sides with a smooth continuous bounce.");
-        ImGui::TextWrapped("Staggered Rainfall Cascade: crisp rectangular Sliding Panel Exchange blocks in the 3/5/7 segments of both side columns (no blurry shadow trails); the center shows two clearly opposing diagonal rainfall streams, then oversized diagonal Comet/Meteor heads with long tails. Side exchange remains active throughout.");
+        ImGui::TextWrapped("Staggered Rainfall Cascade: crisp rectangular Sliding Panel Exchange blocks in the 3/5/7 segments of both side columns; the center shows two opposing diagonal rainfall streams, then a pair of mirrored moving diamond outlines. Side exchange remains active throughout.");
         ImGui::TextWrapped("Mirror Split Passage: mirrored polygon walls open a central corridor, drift diagonally, then glide back together with a soft elastic return.");
         ImGui::TextWrapped("Shutter Bloom: four broad shutter leaves open in multiple stages, vary their diagonal emphasis, then close with a smooth elastic return.");
         ImGui::TextWrapped("Sliding Panel Exchange: two broad rectangular panels glide on linked diagonal paths, exchange upper/lower positions and return in a seamless loop.");
