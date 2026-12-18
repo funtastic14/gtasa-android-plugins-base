@@ -2407,17 +2407,18 @@ inline float EvaluateMotionIntensity(
 
     case LedMotionPattern::DiamondRipple:
     case LedMotionPattern::WRipple: {
-        // Both ripple families breathe from compact center geometry to a
-        // broad canvas-sized form, then collapse smoothly. Three staggered
-        // contours create a visible expanding wave instead of one pulse.
+        // Water-like wavefronts: a clear leading contour travels outward
+        // from a compact center and returns inward. Secondary contours trail
+        // behind it, so the motion reads as ripples rather than a rigid zoom.
         const bool diamond = pattern == LedMotionPattern::DiamondRipple;
-        const auto fract = [](float value) {
-            return value - std::floor(value);
-        };
+        const float cycle = phase < 0.5f ? phase * 2.0f : (1.0f - phase) * 2.0f;
+        const float expand = smoothEase(cycle);
+        const float maxTravel = diamond ? 0.78f : 0.30f;
+        const float front = 0.025f + maxTravel * expand;
         const float cellStep = 1.0f / static_cast<float>(
             std::max<uint16_t>(1u, std::max(columns, rows)));
-        const float stroke = std::max(0.055f,
-            std::min(0.12f, cellStep * 2.45f));
+        const float stroke = std::max(0.045f,
+            std::min(0.095f, cellStep * 2.0f));
         const auto segDist = [&](float px, float py,
             float ax, float ay, float bx, float by) {
             const float vx = bx - ax, vy = by - ay;
@@ -2429,38 +2430,52 @@ inline float EvaluateMotionIntensity(
             const float dy = py - (ay + q * vy);
             return std::sqrt(dx * dx + dy * dy);
         };
-        float result = 0.0f;
-        for (int ring = 0; ring < 3; ++ring) {
-            const float local = fract(phase - static_cast<float>(ring) * 0.22f);
-            const float breath = 0.5f - 0.5f * std::cos(local * PI2);
-            const float scale = 0.18f + 0.82f * breath;
-            const float opacity = 1.0f - static_cast<float>(ring) * 0.16f;
-            float distance = 1.0f;
-            if (diamond) {
-                const float diamondRadius =
-                    std::fabs(x - 0.5f) * 0.88f +
-                    std::fabs(y - 0.5f) * 0.92f;
-                distance = std::fabs(diamondRadius - scale * 0.78f);
-            } else {
-                const float sx = 0.44f * scale;
-                const float top = 0.5f - 0.31f * scale;
-                const float bottom = 0.5f + 0.31f * scale;
-                const float q1 = 0.5f - 0.22f * scale;
-                const float q3 = 0.5f + 0.22f * scale;
-                distance = std::min(std::min(
-                    segDist(x,y,0.5f-sx,top,q1,bottom),
-                    segDist(x,y,q1,bottom,0.5f,top)),
-                    std::min(
-                    segDist(x,y,0.5f,top,q3,bottom),
-                    segDist(x,y,q3,bottom,0.5f+sx,top)));
-            }
-            const float contour = clamp01(1.0f -
-                distance / (diamond ? stroke * 0.90f : stroke));
-            const float halo = clamp01(1.0f -
-                std::max(0.0f, distance - stroke) / (stroke * 2.4f)) * 0.22f;
-            result = std::max(result, (contour + halo) * opacity);
+
+        float fieldDistance = 0.0f;
+        if (diamond) {
+            // Manhattan distance produces expanding diamond-shaped wavefronts.
+            fieldDistance = std::fabs(x - 0.5f) * 0.90f +
+                std::fabs(y - 0.5f) * 0.96f;
+        } else {
+            // W-shaped source line; its surrounding wavefronts spread
+            // perpendicular to the line instead of scaling one W outline.
+            const float wobble = 0.025f * std::sin(phase * PI2);
+            const float d0 = segDist(x,y,0.08f,0.24f+wobble,
+                0.29f,0.78f-wobble);
+            const float d1 = segDist(x,y,0.29f,0.78f-wobble,
+                0.50f,0.24f+wobble);
+            const float d2 = segDist(x,y,0.50f,0.24f+wobble,
+                0.71f,0.78f-wobble);
+            const float d3 = segDist(x,y,0.71f,0.78f-wobble,
+                0.92f,0.24f+wobble);
+            fieldDistance = std::min(std::min(d0,d1),std::min(d2,d3));
         }
-        return clamp01(result);
+
+        float result = 0.0f;
+        const int ringCount = diamond ? 4 : 3;
+        const float ringSpacing = diamond ? 0.17f : 0.085f;
+        for (int ring = 0; ring < ringCount; ++ring) {
+            const float ringRadius = front - static_cast<float>(ring) * ringSpacing;
+            if (ringRadius <= 0.0f)
+                continue;
+            const float distance = std::fabs(fieldDistance - ringRadius);
+            const float core = clamp01(1.0f - distance / stroke);
+            const float soft = clamp01(1.0f -
+                distance / (stroke * 2.8f)) * 0.28f;
+            const float trailFade = 1.0f - static_cast<float>(ring) *
+                (diamond ? 0.13f : 0.18f);
+            result = std::max(result, (core + soft) * trailFade);
+        }
+
+        // A subtle source pulse remains visible as the wavefront collapses,
+        // making the expand/contract cycle unmistakable on small matrices.
+        const float sourceRadius = diamond
+            ? fieldDistance
+            : fieldDistance;
+        const float source = clamp01(1.0f -
+            sourceRadius / (diamond ? 0.10f : 0.075f)) *
+            (1.0f - expand) * 0.42f;
+        return clamp01(std::max(result, source));
     }
 
     case LedMotionPattern::DragonOrbitFlutter: { // Checkerboard Mountain Rise
