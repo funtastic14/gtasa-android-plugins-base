@@ -371,6 +371,8 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::DiamondScroll:
     case LedMotionPattern::DiamondWipe:
     case LedMotionPattern::DiamondMirror:
+    case LedMotionPattern::DiamondRipple:
+    case LedMotionPattern::WRipple:
         patternRate = 0.5f; break;
     default: break;
     }
@@ -407,6 +409,8 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::DiamondScroll ||
         pattern == LedMotionPattern::DiamondWipe ||
         pattern == LedMotionPattern::DiamondMirror ||
+        pattern == LedMotionPattern::DiamondRipple ||
+        pattern == LedMotionPattern::WRipple ||
         pattern == LedMotionPattern::BlackHole ||
         pattern == LedMotionPattern::MeteorGalaxy;
     float panelPhaseOffset = phase - motionFract(elapsedCycles);
