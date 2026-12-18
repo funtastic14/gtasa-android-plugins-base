@@ -354,6 +354,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::DiamondChainRelay: patternRate = 0.170f; break;
     case LedMotionPattern::ShutterBloom: patternRate = 0.174f; break;
     case LedMotionPattern::WaveformBridge: patternRate = 0.168f; break;
+    case LedMotionPattern::DragonOrbitFlutter: patternRate = 0.12f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -369,7 +370,8 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::SpiralFreeMirrorFlip ||
         pattern == LedMotionPattern::DiamondChainRelay ||
         pattern == LedMotionPattern::ShutterBloom ||
-        pattern == LedMotionPattern::WaveformBridge;
+        pattern == LedMotionPattern::WaveformBridge ||
+        pattern == LedMotionPattern::DragonOrbitFlutter;
     float panelPhaseOffset = phase - motionFract(elapsedCycles);
     if (panelPhaseOffset > 0.5f)
         panelPhaseOffset -= 1.0f;
@@ -2281,54 +2283,79 @@ inline float EvaluateMotionIntensity(
     }
 
     case LedMotionPattern::DragonOrbitFlutter: { // Checkerboard Mountain Rise
-        // One global triangular checkerboard grows from the bottom edge,
-        // dissolves cell-by-cell, then repeats inverted from the top edge.
-        // Shared-canvas coordinates keep the mountain continuous across panels.
-        const float cycle = phase;
-        const bool reverse = cycle >= 0.5f;
-        const float halfPhase = reverse
-            ? (cycle - 0.5f) * 2.0f
-            : cycle * 2.0f;
-        const float growEnd = 0.76f;
-        const float growProgress = smoothEase(
-            std::min(1.0f, halfPhase / growEnd));
-        const float dissolveProgress = smoothEase(
-            std::max(0.0f, (halfPhase - growEnd) / (1.0f - growEnd)));
-        const float mountainHeight = growProgress;
-        const float peakY = reverse ? 0.0f : 1.0f - mountainHeight;
-        const float baseY = reverse ? mountainHeight : 1.0f;
-        const float verticalSpan = std::max(0.0001f,
-            std::fabs(baseY - peakY));
-        const float fromPeak = y - peakY;
-        const float withinHeight = reverse
-            ? (y >= peakY && y <= baseY)
-            : (y <= peakY + verticalSpan && y >= peakY);
-        if (!withinHeight || mountainHeight <= 0.001f)
+        // The second half is an exact vertical mirror of the first half.
+        // Shared-canvas coordinates and indices keep every checker tile aligned
+        // across 3-, 5- and 7-panel layouts.
+        const bool mirroredCycle = phase >= 0.5f;
+        const float cycleProgress = mirroredCycle
+            ? (phase - 0.5f) * 2.0f
+            : phase * 2.0f;
+        const float motionY = mirroredCycle ? (1.0f - y) : y;
+
+        // Stage A: a distinct mountain rises from the bottom.
+        // Stage B: its checkerboard slopes spread until the entire canvas fills.
+        // Stage C: the lower edge then sweeps upward and clears the canvas.
+        constexpr float riseEnd = 0.58f;
+        constexpr float fillEnd = 0.76f;
+        float halfWidth = 0.0f;
+        float verticalPosition = 0.0f;
+        float wipeBoundary = 1.0f;
+
+        if (cycleProgress < riseEnd) {
+            const float rise = smoothEase(cycleProgress / riseEnd);
+            const float peakY = 1.0f - rise;
+            if (motionY < peakY)
+                return 0.0f;
+            verticalPosition = clamp01(
+                (motionY - peakY) / std::max(0.0001f, 1.0f - peakY));
+            halfWidth = 0.5f * verticalPosition;
+        } else if (cycleProgress < fillEnd) {
+            // Keep the fully raised peak visible while the two mountain
+            // slopes widen out to the left and right edges.
+            const float expand = smoothEase(
+                (cycleProgress - riseEnd) / (fillEnd - riseEnd));
+            verticalPosition = motionY;
+            halfWidth = 0.5f * (verticalPosition +
+                (1.0f - verticalPosition) * expand);
+        } else {
+            verticalPosition = motionY;
+            const float wipeProgress = smoothEase(
+                (cycleProgress - fillEnd) / (1.0f - fillEnd));
+            if (wipeProgress >= 1.0f)
+                return 0.0f;
+            wipeBoundary = 1.0f - wipeProgress;
+        }
+
+        if (std::fabs(x - 0.5f) > halfWidth)
             return 0.0f;
 
-        // A broad, readable triangular mountain built from hard checker cells.
-        // The sides widen continuously from a single apex to a full-width base.
-        const float verticalPosition = clamp01(fromPeak / verticalSpan);
-        const float halfWidth = 0.49f * verticalPosition;
-        const float insideMountain =
-            (std::fabs(x - 0.5f) <= halfWidth) ? 1.0f : 0.0f;
-        if (insideMountain <= 0.0f)
-            return 0.0f;
+        // Use panel-aware tile widths rather than alternating individual LEDs.
+        // This keeps checker squares visible on narrow 3/5/7-panel canvases.
+        const uint16_t panelCount =
+            (stroboPanelCount == 3u || stroboPanelCount == 5u ||
+             stroboPanelCount == 7u) ? stroboPanelCount : 5u;
+        const uint16_t safeColumns = std::max<uint16_t>(1u, columns);
+        const uint16_t safeRows = std::max<uint16_t>(1u, rows);
+        const uint16_t checkerCellWidth = std::max<uint16_t>(
+            1u, static_cast<uint16_t>((safeColumns +
+                static_cast<uint16_t>(panelCount * 2u) - 1u) /
+                static_cast<uint16_t>(panelCount * 2u)));
+        const uint16_t checkerCellHeight = std::max<uint16_t>(
+            1u, static_cast<uint16_t>((safeRows + 3u) / 4u));
+        const int checkerColumn = static_cast<int>(column / checkerCellWidth);
+        const int checkerRow = static_cast<int>(row / checkerCellHeight);
+        const float checker = ((checkerColumn + checkerRow) & 1) == 0
+            ? 1.0f : 0.28f;
 
-        const int cellX = static_cast<int>(
-            std::floor(x * static_cast<float>(std::max<uint16_t>(1u, columns))));
-        const int cellY = static_cast<int>(
-            std::floor(y * static_cast<float>(std::max<uint16_t>(1u, rows))));
-        const float checker = ((cellX + cellY) & 1) == 0 ? 1.0f : 0.72f;
-
-        // The dissolve front travels from the apex toward the base, so the
-        // formed checkerboard visibly disappears in a progressive sequence.
-        const float dissolveFront = smoothEase(std::max(0.0f,
-            std::min(1.0f, (dissolveProgress - verticalPosition * 0.85f) / 0.15f)));
-        const float dissolve = 1.0f - dissolveFront;
-        const float emergence = smoothEase(std::min(1.0f,
-            (verticalPosition * mountainHeight + 0.04f) * 5.0f));
-        return clamp01(insideMountain * checker * dissolve * emergence);
+        // The final wipe starts at the bottom of the filled checkerboard.
+        // A one-row soft edge prevents a harsh pop while preserving the
+        // clearly visible upward-moving disappearance front.
+        float wipe = 1.0f;
+        if (cycleProgress >= fillEnd) {
+            wipe = clamp01((wipeBoundary - motionY) *
+                static_cast<float>(safeRows) + 0.5f);
+        }
+        return clamp01(checker * wipe);
     }
     case LedMotionPattern::BlackHole: {
         // PIXEL CONFETTI: falling particles have independent event lifetimes,
