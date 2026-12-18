@@ -2303,68 +2303,104 @@ inline float EvaluateMotionIntensity(
 
         float intensity = 0.0f;
         if (mode == 0) {
-            // SLIDE: long horizontal travel, a slight vertical bow and
-            // two delayed echoes. This is not the scroll's repeating train.
-            const float travel = 0.43f * sine;
-            const float centerX = 0.5f + travel;
-            const float centerY = 0.5f + 0.075f * std::sin(angle * 2.0f);
-            intensity = std::max(
-                drawShape(centerX, centerY, 1.0f, 1.0f, 1.0f),
-                std::max(
-                    drawShape(centerX - 0.17f * sine, centerY - 0.08f,
-                        0.86f, 0.88f, 0.34f),
-                    drawShape(centerX - 0.31f * sine, centerY - 0.14f,
-                        0.72f, 0.76f, 0.16f)));
-        } else if (mode == 1) {
-            // SCROLL: a continuous diagonal procession of three copies.
-            // Periodic copies guarantee that no shape pops at the wrap.
-            const float travelX = cycle * 2.0f - 0.5f;
-            const float travelY = 0.5f + 0.16f * std::sin(angle);
-            for (int copy = -1; copy <= 1; ++copy) {
-                const float cx = travelX + static_cast<float>(copy);
-                const float candidate = drawShape(cx, travelY,
-                    0.94f, 0.90f, 1.0f);
-                intensity = std::max(intensity, candidate);
+            // SLIDE: each geometry follows its own path.
+            if (shape == 0) { // W: horizontal elastic bounce
+                const float cx = 0.5f + 0.43f * sine;
+                const float cy = 0.5f + 0.06f * std::sin(angle * 2.0f);
+                intensity = std::max(drawShape(cx,cy,1.0f,1.0f,1.0f),
+                    drawShape(cx-0.18f*sine,cy-0.10f,0.82f,0.84f,0.30f));
+            } else if (shape == 1) { // 《》: both brackets travel inward/outward
+                const float spread = 0.08f + 0.36f *
+                    (0.5f - 0.5f * cosine);
+                intensity = std::max(
+                    drawShape(0.5f-spread,0.5f,0.82f,0.94f,1.0f),
+                    drawShape(0.5f+spread,0.5f,0.82f,0.94f,1.0f));
+            } else if (shape == 2) { // []: vertical elevator slide with a diagonal echo
+                const float cy = 0.5f + 0.40f * sine;
+                intensity = std::max(
+                    drawShape(0.5f,cy,1.0f,0.92f,1.0f),
+                    drawShape(0.5f-0.13f*sine,cy-0.16f,0.78f,0.78f,0.28f));
+            } else { // ◇: breathing scale while drifting diagonally
+                const float scale = 0.62f + 0.38f *
+                    (0.5f - 0.5f * cosine);
+                intensity = drawShape(0.5f+0.13f*sine,
+                    0.5f-0.11f*std::sin(angle),scale,scale,1.0f);
             }
-            const float counterEcho = drawShape(
-                1.0f - travelX, 0.5f - 0.13f * std::sin(angle),
-                0.66f, 0.70f, 0.22f);
-            intensity = std::max(intensity, counterEcho);
+        } else if (mode == 1) {
+            // SCROLL: different transport axes keep each shape family distinct.
+            if (shape == 1) { // 《》 descend in a repeated vertical queue
+                const float travel = cycle * 2.0f - 0.5f;
+                for (int copy=-1; copy<=1; ++copy)
+                    intensity = std::max(intensity,drawShape(0.5f,
+                        travel+static_cast<float>(copy),0.92f,0.90f,1.0f));
+            } else if (shape == 2) { // [] scroll horizontally as linked panels
+                const float travel = cycle * 2.0f - 0.5f;
+                for (int copy=-1; copy<=1; ++copy)
+                    intensity = std::max(intensity,drawShape(
+                        travel+static_cast<float>(copy),0.5f+0.12f*sine,
+                        0.96f,0.90f,1.0f));
+            } else {
+                const float travelX = cycle * 2.0f - 0.5f;
+                const float travelY = shape == 0
+                    ? 0.5f + 0.16f * std::sin(angle)
+                    : 0.5f - 0.20f * std::sin(angle);
+                for (int copy=-1; copy<=1; ++copy) {
+                    const float cx = travelX + static_cast<float>(copy);
+                    intensity = std::max(intensity,drawShape(cx,travelY,
+                        shape == 3 ? 0.82f : 0.94f,
+                        shape == 3 ? 0.82f : 0.90f,1.0f));
+                }
+            }
+            if (shape == 0 || shape == 3)
+                intensity = std::max(intensity,drawShape(
+                    1.0f-(cycle*2.0f-0.5f),0.5f-0.12f*sine,
+                    0.62f,0.68f,0.20f));
         } else if (mode == 2) {
-            // WIPE: stationary geometry is progressively traced along a
-            // shape-specific axis; the moving edge is a separate bright front.
+            // WIPE: the reveal direction is unique to each geometry.
             const float edge = 0.5f - 0.5f * cosine;
-            const float axis = shape == 0 ? (x * 0.72f + y * 0.28f) :
-                (shape == 1 ? y : (shape == 2 ? x : (x * 0.5f + y * 0.5f)));
+            float axis = x;
+            if (shape == 0) axis = x * 0.72f + y * 0.28f;
+            else if (shape == 1) axis = y;
+            else if (shape == 2) axis = std::fabs(x - 0.5f) * 2.0f;
+            else axis = std::fabs(x - 0.5f) + std::fabs(y - 0.5f);
             const float feather = std::max(0.035f, cellStep * 1.8f);
-            const float glyph = drawShape(0.5f, 0.5f, 1.0f, 1.0f, 1.0f);
+            const float glyph = drawShape(0.5f,0.5f,1.0f,1.0f,1.0f);
             const float reveal = glyph * clamp01(
                 (edge - axis + feather) / (2.0f * feather));
             const float frontier = clamp01(1.0f -
                 std::fabs(axis - edge) / feather);
-            const float trailingTrace = drawShape(0.5f, 0.5f,
-                1.0f, 1.0f, 0.0f);
-            (void)trailingTrace;
-            intensity = std::max(reveal, frontier * 0.92f);
+            intensity = std::max(reveal,frontier*0.92f);
         } else {
-            // MIRROR: two halves separate from the center, tilt in opposite
-            // vertical directions, then return and cross. Faint inner echoes
-            // make the symmetry and depth easy to read.
+            // MIRROR: W splits left/right, brackets split top/bottom,
+            // frames form four corners, and diamonds pulse in four directions.
             const float spread = 0.045f + 0.34f *
                 (0.5f - 0.5f * cosine);
             const float tilt = 0.12f * sine;
             const float scale = 0.90f + 0.10f *
                 (0.5f - 0.5f * std::cos(angle * 2.0f));
-            const float left = drawShape(0.5f - spread, 0.5f + tilt,
-                scale, 0.96f, 1.0f);
-            const float right = drawShape(0.5f + spread, 0.5f - tilt,
-                scale, 0.96f, 1.0f);
-            const float inner = std::max(
-                drawShape(0.5f - spread * 0.55f, 0.5f - tilt,
-                    0.64f, 0.70f, 0.30f),
-                drawShape(0.5f + spread * 0.55f, 0.5f + tilt,
-                    0.64f, 0.70f, 0.30f));
-            intensity = std::max(std::max(left, right), inner);
+            if (shape == 1) {
+                intensity = std::max(
+                    drawShape(0.5f,0.5f-spread,0.92f,0.82f,1.0f),
+                    drawShape(0.5f,0.5f+spread,0.92f,0.82f,1.0f));
+            } else if (shape == 2) {
+                for (int sx=-1; sx<=1; sx+=2)
+                    for (int sy=-1; sy<=1; sy+=2)
+                        intensity = std::max(intensity,drawShape(
+                            0.5f+static_cast<float>(sx)*spread*0.55f,
+                            0.5f+static_cast<float>(sy)*spread*0.55f,
+                            0.62f,0.62f,0.92f));
+            } else if (shape == 3) {
+                const float diamondScale = 0.52f + 0.48f *
+                    (0.5f - 0.5f * cosine);
+                intensity = drawShape(0.5f,0.5f,diamondScale,
+                    diamondScale,1.0f);
+            } else {
+                const float left = drawShape(0.5f-spread,0.5f+tilt,
+                    scale,0.96f,1.0f);
+                const float right = drawShape(0.5f+spread,0.5f-tilt,
+                    scale,0.96f,1.0f);
+                intensity = std::max(left,right);
+            }
         }
         return clamp01(intensity);
     }
