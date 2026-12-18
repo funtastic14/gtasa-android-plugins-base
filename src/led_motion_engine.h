@@ -2188,12 +2188,12 @@ inline float EvaluateMotionIntensity(
         const float p = mirrored ? (phase - 0.5f) * 2.0f : phase * 2.0f;
         const uint16_t safeRows = std::max<uint16_t>(1u, rows);
         const uint16_t safeCols = std::max<uint16_t>(1u, columns);
+        // sourceRow=0 is the active base: bottom on cycle one, top on
+        // cycle two. This makes the second pass a true vertical mirror.
         const uint16_t sourceRow = mirrored
-            ? static_cast<uint16_t>(safeRows - 1u - row) : row;
-        const float rowFromBase = mirrored
-            ? static_cast<float>(sourceRow) / std::max(1.0f, static_cast<float>(safeRows - 1u))
-            : static_cast<float>(safeRows - 1u - sourceRow) /
-                std::max(1.0f, static_cast<float>(safeRows - 1u));
+            ? row : static_cast<uint16_t>(safeRows - 1u - row);
+        const float rowFromBase = static_cast<float>(sourceRow) /
+            std::max(1.0f, static_cast<float>(safeRows - 1u));
         const uint16_t panelCount = (stroboPanelCount == 3u ||
             stroboPanelCount == 5u || stroboPanelCount == 7u)
             ? stroboPanelCount : 5u;
