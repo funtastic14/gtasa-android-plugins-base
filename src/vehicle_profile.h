@@ -240,7 +240,12 @@ enum class LedMotionPattern : uint8_t {
     PrismKaleidoMatrix, MirrorFacetCascade, InfiniteMirrorRecursion,
     KaleidoMirrorFolding, HolographicTessellation, GeometricFractalBloom,
     // Five genuinely new procedural motion patterns appended to preserve all existing IDs.
-    TwinCrescentSweep, SpiralFreeMirrorFlip, DiamondChainRelay, ShutterBloom, WaveformBridge
+    TwinCrescentSweep, SpiralFreeMirrorFlip, DiamondChainRelay, ShutterBloom, WaveformBridge,
+    // Slide / Scroll / Wipe / Mirror geometric family (append-only IDs).
+    WSlide, WScroll, WWipe, WMirror,
+    BracketSlide, BracketScroll, BracketWipe, BracketMirror,
+    FrameSlide, FrameScroll, FrameWipe, FrameMirror,
+    DiamondSlide, DiamondScroll, DiamondWipe, DiamondMirror
 };
 
 
