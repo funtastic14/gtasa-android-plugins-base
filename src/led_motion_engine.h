@@ -2318,7 +2318,10 @@ inline float EvaluateMotionIntensity(
             halfWidth = 0.5f * (verticalPosition +
                 (1.0f - verticalPosition) * expand);
         } else {
+            // The complete checkerboard now spans the whole canvas; only
+            // its lower boundary moves upward during the disappearance pass.
             verticalPosition = motionY;
+            halfWidth = 0.5f;
             const float wipeProgress = smoothEase(
                 (cycleProgress - fillEnd) / (1.0f - fillEnd));
             if (wipeProgress >= 1.0f)
