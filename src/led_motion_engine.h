@@ -2205,9 +2205,9 @@ inline float EvaluateMotionIntensity(
         const uint16_t checkerRow = sourceRow / tileH;
         const float checker = ((checkerCol + checkerRow) & 1u) ? 0.30f : 1.0f;
 
-        constexpr float riseEnd = 0.54f;
-        constexpr float widenEnd = 0.72f;
-        constexpr float clearStart = 0.72f;
+        constexpr float riseEnd = 0.50f;
+        constexpr float widenEnd = 0.68f;
+        constexpr float clearStart = 0.80f;
         float active = 0.0f;
         if (p < riseEnd) {
             // Growing height: each newly reached row reveals its own cells.
@@ -2234,8 +2234,12 @@ inline float EvaluateMotionIntensity(
                 halfSpan * static_cast<float>(safeCols))
                 return 0.0f;
             active = 1.0f;
+        } else if (p < clearStart) {
+            // Keep the complete checker mountain visible at its peak before
+            // the final disassembly phase begins.
+            active = 1.0f;
         } else {
-            // Once the full checker matrix is visible, clear it from its base
+            // Once the full checker matrix has held, clear it from its base
             // toward the peak, one row of cells after another.
             const float clear = smoothEase((p - clearStart) / (1.0f - clearStart));
             const float remainingRows = (1.0f - clear) * static_cast<float>(safeRows);
