@@ -610,7 +610,10 @@ inline float EvaluateMotionIntensity(
         // slopes and travel in the same continuous cycle; each has a strong
         // compact head and a bright, clearly traceable linear tail.
         const float cx = (x - 0.35f) / 0.30f;
-        const float centerMask = (x >= 0.35f && x <= 0.65f) ? 1.0f : 0.0f;
+        // Restrict center-column motion to the central 20% of the global canvas.
+        // This narrower hard gate prevents diagonal comet tails from visually
+        // spilling into either side column on sparse/non-square LED layouts.
+        const float centerMask = (x >= 0.40f && x <= 0.60f) ? 1.0f : 0.0f;
         const float rainPhase = wrap01(cycle / 0.58f);
         float rainLeftToRight = 0.0f;
         float rainRightToLeft = 0.0f;
@@ -679,10 +682,11 @@ inline float EvaluateMotionIntensity(
         // Hard spatial routing: side columns are exclusively Sliding Panel
         // Exchange; rainfall and Comet/Meteor Chase are evaluated only in
         // the center column. Never max/blend center motion over side panels.
-        if (x <= 0.30f || x >= 0.70f)
+        if (x < 0.35f || x > 0.65f)
             return 0.025f + 0.975f * sidePanels;
-        if (x >= 0.35f && x <= 0.65f)
+        if (x >= 0.40f && x <= 0.60f)
             return 0.025f + 0.975f * centerEffect;
+        return 0.025f;
         return 0.025f;
     }
     case LedMotionPattern::DiamondChainRelay: { // Mirror Split Passage
