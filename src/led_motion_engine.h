@@ -2280,145 +2280,53 @@ inline float EvaluateMotionIntensity(
             std::max(armB * 0.40f, orbitRing * 0.30f))) + starTwinkle);
     }
 
-    case LedMotionPattern::DragonOrbitFlutter: {
-        // Side dragons make one uninterrupted vertical pass. The head and
-        // complete tail leave the canvas before the next-cycle re-entry.
-        // No triangular bounce and no wrapped tail across the cycle boundary.
-        constexpr float TAU = 6.28318530717958647692f;
-        constexpr int TAIL_SAMPLES = 32;
-        constexpr float SIDE_TAIL_TIME = 0.18f;
-        constexpr float CENTER_TAIL_TIME = 0.42f;
-        constexpr float SIDE_OVERSCAN = 1.20f;
-        const float localColumns = static_cast<float>(
-            std::max<uint16_t>(1u, columns / 3u));
-        const float rowScale = static_cast<float>(
-            std::max<uint16_t>(1u, rows));
-        const float bodyWidth = 1.48f;
-        const float headWidth = 2.18f;
-        const float tailFadePower = 0.88f;
-        const auto fract01 = [](float value) {
-            return value - std::floor(value);
-        };
+    case LedMotionPattern::DragonOrbitFlutter: { // Checkerboard Mountain Rise
+        // One global triangular checkerboard grows from the bottom edge,
+        // dissolves cell-by-cell, then repeats inverted from the top edge.
+        // Shared-canvas coordinates keep the mountain continuous across panels.
+        const float cycle = phase;
+        const bool reverse = cycle >= 0.5f;
+        const float halfPhase = reverse
+            ? (cycle - 0.5f) * 2.0f
+            : cycle * 2.0f;
+        const float growEnd = 0.76f;
+        const float growProgress = smoothEase(
+            std::min(1.0f, halfPhase / growEnd));
+        const float dissolveProgress = smoothEase(
+            std::max(0.0f, (halfPhase - growEnd) / (1.0f - growEnd)));
+        const float mountainHeight = growProgress;
+        const float peakY = reverse ? 0.0f : 1.0f - mountainHeight;
+        const float baseY = reverse ? mountainHeight : 1.0f;
+        const float verticalSpan = std::max(0.0001f,
+            std::fabs(baseY - peakY));
+        const float fromPeak = reverse ? (y - peakY) : (peakY - y);
+        const float withinHeight = reverse
+            ? (y >= peakY && y <= baseY)
+            : (y <= peakY + verticalSpan && y >= peakY);
+        if (!withinHeight || mountainHeight <= 0.001f)
+            return 0.0f;
 
-        if (x < (1.0f / 3.0f) || x >= (2.0f / 3.0f)) {
-            const bool leftSide = x < (1.0f / 3.0f);
-            const float localX = leftSide
-                ? x * 3.0f : (x - (2.0f / 3.0f)) * 3.0f;
-            constexpr float SIDE_SPEED = 0.72f;
-            float result = 0.0f;
+        // A broad, readable triangular mountain built from hard checker cells.
+        // The sides widen continuously from a single apex to a full-width base.
+        const float verticalPosition = clamp01(fromPeak / verticalSpan);
+        const float halfWidth = 0.49f * verticalPosition;
+        const float insideMountain =
+            (std::fabs(x - 0.5f) <= halfWidth) ? 1.0f : 0.0f;
+        if (insideMountain <= 0.0f)
+            return 0.0f;
 
-            // Two independent dragons occupy each side column. The second
-            // dragon travels in the opposite vertical direction and is
-            // phase-staggered so both heads remain visually separated.
-            // Use elapsedCycles (not wrapped phase) to keep the slower travel
-            // continuous across animation-frame boundaries.
-            for (int dragon = 0; dragon < 2; ++dragon) {
-                const bool reverseDirection = dragon == 1;
-                const float direction = leftSide ? 1.0f : -1.0f;
-                const float sideSign = reverseDirection ? -direction : direction;
-                const float sidePhase = (leftSide ? 0.0f : 0.85f) +
-                    (reverseDirection ? 1.15f : 0.0f);
-                const float dragonClock =
-                    elapsedCycles * patternRate * SIDE_SPEED +
-                    panelPhaseOffset + (reverseDirection ? 0.12f : 0.0f);
-                const float dragonCycle = std::floor(dragonClock);
-                const float progress = fract01(dragonClock);
+        const int cellX = static_cast<int>(
+            std::floor(x * static_cast<float>(std::max<uint16_t>(1u, columns))));
+        const int cellY = static_cast<int>(
+            std::floor(y * static_cast<float>(std::max<uint16_t>(1u, rows))));
+        const float checker = ((cellX + cellY) & 1) == 0 ? 1.0f : 0.72f;
 
-                const auto sideHeadY = [&](float travelProgress) {
-                    const float travel = std::max(
-                        0.0f, std::min(1.0f, travelProgress));
-                    const float yDown = -SIDE_OVERSCAN +
-                        travel * (1.0f + 2.0f * SIDE_OVERSCAN);
-                    const float primaryY = leftSide ? yDown : 1.0f - yDown;
-                    return reverseDirection ? 1.0f - primaryY : primaryY;
-                };
-                const auto sideHeadX = [&](float travelProgress) {
-                    const float travelY = sideHeadY(travelProgress);
-                    return 0.5f + sideSign * 0.19f *
-                        std::sin(travelY * TAU * 2.15f +
-                                 longClock * 0.10f + sidePhase);
-                };
-
-                const float headX = sideHeadX(progress);
-                const float headY = sideHeadY(progress);
-                const float headDx = (localX - headX) * localColumns;
-                const float headDy = (y - headY) * rowScale;
-                const float headDistance = std::sqrt(
-                    headDx * headDx + headDy * headDy);
-                result = std::max(result,
-                    clamp01(1.0f - headDistance / headWidth));
-
-                for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
-                    const float age = SIDE_TAIL_TIME *
-                        static_cast<float>(sample) /
-                        static_cast<float>(TAIL_SAMPLES);
-                    const float pastClock = dragonClock - age;
-                    // Do not wrap the previous trail onto a new entry edge.
-                    if (std::floor(pastClock) != dragonCycle)
-                        continue;
-                    const float pastProgress = fract01(pastClock);
-                    const float bodyX = sideHeadX(pastProgress);
-                    const float bodyY = sideHeadY(pastProgress);
-                    const float dx = (localX - bodyX) * localColumns;
-                    const float dy = (y - bodyY) * rowScale;
-                    const float distance = std::sqrt(dx * dx + dy * dy);
-                    const float fade = std::pow(
-                        clamp01(1.0f - age / SIDE_TAIL_TIME), tailFadePower);
-                    result = std::max(result,
-                        clamp01(1.0f - distance / bodyWidth) * fade);
-                }
-            }
-            return result;
-        }
-
-        // Center dragons retain their distinct counter-rotating orbits.
-        const float localX = (x - (1.0f / 3.0f)) * 3.0f;
-        const float dxPixelScale = localColumns;
-        const float dyPixelScale = rowScale;
-        const float portalX = 0.5f;
-        const float portalY = 0.5f;
-        float result = 0.0f;
-        for (int dragon = 0; dragon < 2; ++dragon) {
-            const float sign = dragon == 0 ? 1.0f : -1.0f;
-            const float startAngle = dragon == 0
-                ? -1.57079632679f : 1.57079632679f;
-            const float dragonPhase = dragon == 0 ? 0.0f : 0.72f;
-            const float orbitRadius = dragon == 0 ? 0.295f : 0.425f;
-            const auto orbitPoint = [&](float progress,
-                                        float& outX, float& outY) {
-                const float q = fract01(progress);
-                const float angle = startAngle + sign * TAU * q;
-                const float radialFlutter = 0.018f *
-                    std::sin(q * TAU * 2.25f +
-                             longClock * 0.10f + dragonPhase);
-                const float radius = orbitRadius + radialFlutter;
-                outX = portalX + std::cos(angle) * radius;
-                outY = portalY + std::sin(angle) * radius;
-            };
-            float headX = 0.0f, headY = 0.0f;
-            orbitPoint(phase, headX, headY);
-            const float hdx = (localX - headX) * dxPixelScale;
-            const float hdy = (y - headY) * dyPixelScale;
-            const float headDistance = std::sqrt(hdx * hdx + hdy * hdy);
-            result = std::max(result,
-                clamp01(1.0f - headDistance / headWidth));
-            for (int sample = 1; sample <= TAIL_SAMPLES; ++sample) {
-                const float age = CENTER_TAIL_TIME *
-                    static_cast<float>(sample) /
-                    static_cast<float>(TAIL_SAMPLES);
-                const float pastProgress = fract01(phase - age);
-                float bodyX = 0.0f, bodyY = 0.0f;
-                orbitPoint(pastProgress, bodyX, bodyY);
-                const float dx = (localX - bodyX) * dxPixelScale;
-                const float dy = (y - bodyY) * dyPixelScale;
-                const float distance = std::sqrt(dx * dx + dy * dy);
-                const float fade = std::pow(
-                    clamp01(1.0f - age / CENTER_TAIL_TIME), tailFadePower);
-                result = std::max(result,
-                    clamp01(1.0f - distance / bodyWidth) * fade);
-            }
-        }
-        return result;
+        // Fade the entire formed mountain from its base toward its peak,
+        // preserving the checkerboard geometry until each cell disappears.
+        const float dissolve = 1.0f - dissolveProgress;
+        const float emergence = smoothEase(std::min(1.0f,
+            (verticalPosition * mountainHeight + 0.04f) * 5.0f));
+        return clamp01(insideMountain * checker * dissolve * emergence);
     }
     case LedMotionPattern::BlackHole: {
         // PIXEL CONFETTI: falling particles have independent event lifetimes,
