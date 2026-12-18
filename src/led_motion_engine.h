@@ -355,6 +355,23 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::ShutterBloom: patternRate = 0.174f; break;
     case LedMotionPattern::WaveformBridge: patternRate = 0.168f; break;
     case LedMotionPattern::DragonOrbitFlutter: patternRate = 0.18f; break;
+    case LedMotionPattern::WSlide:
+    case LedMotionPattern::WScroll:
+    case LedMotionPattern::WWipe:
+    case LedMotionPattern::WMirror:
+    case LedMotionPattern::BracketSlide:
+    case LedMotionPattern::BracketScroll:
+    case LedMotionPattern::BracketWipe:
+    case LedMotionPattern::BracketMirror:
+    case LedMotionPattern::FrameSlide:
+    case LedMotionPattern::FrameScroll:
+    case LedMotionPattern::FrameWipe:
+    case LedMotionPattern::FrameMirror:
+    case LedMotionPattern::DiamondSlide:
+    case LedMotionPattern::DiamondScroll:
+    case LedMotionPattern::DiamondWipe:
+    case LedMotionPattern::DiamondMirror:
+        patternRate = 0.5f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -374,6 +391,22 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::DragonOrbitFlutter ||
         pattern == LedMotionPattern::DoubleCoreDotVortex ||
         pattern == LedMotionPattern::KineticFan ||
+        pattern == LedMotionPattern::WSlide ||
+        pattern == LedMotionPattern::WScroll ||
+        pattern == LedMotionPattern::WWipe ||
+        pattern == LedMotionPattern::WMirror ||
+        pattern == LedMotionPattern::BracketSlide ||
+        pattern == LedMotionPattern::BracketScroll ||
+        pattern == LedMotionPattern::BracketWipe ||
+        pattern == LedMotionPattern::BracketMirror ||
+        pattern == LedMotionPattern::FrameSlide ||
+        pattern == LedMotionPattern::FrameScroll ||
+        pattern == LedMotionPattern::FrameWipe ||
+        pattern == LedMotionPattern::FrameMirror ||
+        pattern == LedMotionPattern::DiamondSlide ||
+        pattern == LedMotionPattern::DiamondScroll ||
+        pattern == LedMotionPattern::DiamondWipe ||
+        pattern == LedMotionPattern::DiamondMirror ||
         pattern == LedMotionPattern::BlackHole ||
         pattern == LedMotionPattern::MeteorGalaxy;
     float panelPhaseOffset = phase - motionFract(elapsedCycles);
