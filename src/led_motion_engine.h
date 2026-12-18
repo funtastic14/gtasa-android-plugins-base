@@ -2176,66 +2176,140 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::FrameWipe: case LedMotionPattern::FrameMirror:
     case LedMotionPattern::DiamondSlide: case LedMotionPattern::DiamondScroll:
     case LedMotionPattern::DiamondWipe: case LedMotionPattern::DiamondMirror: {
-        // Procedural pixel geometry: W zigzag, opposed 《》 chevrons,
-        // rectangular brackets, or diamond outline. Motion modes are distinct.
-        const int id = static_cast<int>(pattern) - static_cast<int>(LedMotionPattern::WSlide);
-        const int shape = id / 4;       // W, opposed angles, brackets, diamond
-        const int mode = id % 4;        // slide, scroll, wipe, mirror
-        const float t = 0.5f - 0.5f * std::cos(wavePhase); // smooth closed cycle
-        const float stroke = std::max<float>(0.055f, 1.2f / std::max<uint16_t>(std::min(columns, rows), 1u));
-        const auto segDist = [&](float px,float py,float ax,float ay,float bx,float by) {
-            const float vx=bx-ax,vy=by-ay,wx=px-ax,wy=py-ay,len=vx*vx+vy*vy;
-            const float q=len>0.00001f?clamp01((wx*vx+wy*vy)/len):0.0f;
-            const float dx=px-(ax+q*vx),dy=py-(ay+q*vy); return std::sqrt(dx*dx+dy*dy);
+        // All 16 variants sample the same normalized shared-canvas coordinates.
+        // A 3.6-second base cycle is derived from the placement clock, not a
+        // per-pixel timer, so split physical panels remain phase-locked.
+        const int id = static_cast<int>(pattern) -
+            static_cast<int>(LedMotionPattern::WSlide);
+        const int shape = id / 4; // W, opposed angles, square brackets, diamond
+        const int mode = id % 4;  // slide, scroll, wipe, mirror
+        const auto fract = [](float value) {
+            return value - std::floor(value);
         };
-        float intensity=0.0f;
-        const auto drawShape=[&](float ox,float oy,float sx,float sy,float opacity) {
-            float d=1.0f;
-            if(shape==0) { // W polyline, cells trace the five vertices
-                const float ax=ox-0.42f*sx, bx=ox-0.21f*sx, cx=ox, dx=ox+0.21f*sx, ex=ox+0.42f*sx;
-                const float top=oy-0.26f*sy, bottom=oy+0.26f*sy;
-                d=std::min(std::min(segDist(x,y,ax,top,bx,bottom),segDist(x,y,bx,bottom,cx,top)),
-                    std::min(segDist(x,y,cx,top,dx,bottom),segDist(x,y,dx,bottom,ex,top)));
-            } else if(shape==1) { // opposed 《 》
-                d=std::min(std::min(segDist(x,y,ox-0.34f*sx,oy-0.28f*sy,ox-0.12f*sx,oy),
-                    segDist(x,y,ox-0.12f*sx,oy,ox-0.34f*sx,oy+0.28f*sy)),
-                    std::min(segDist(x,y,ox+0.34f*sx,oy-0.28f*sy,ox+0.12f*sx,oy),
-                    segDist(x,y,ox+0.12f*sx,oy,ox+0.34f*sx,oy+0.28f*sy)));
-            } else if(shape==2) { // two square brackets [ ]
-                d=std::min(std::min(segDist(x,y,ox-0.36f*sx,oy-0.30f*sy,ox-0.36f*sx,oy+0.30f*sy),
-                    segDist(x,y,ox-0.36f*sx,oy-0.30f*sy,ox-0.16f*sx,oy-0.30f*sy)),
-                    std::min(std::min(segDist(x,y,ox-0.36f*sx,oy+0.30f*sy,ox-0.16f*sx,oy+0.30f*sy),
-                    segDist(x,y,ox+0.36f*sx,oy-0.30f*sy,ox+0.36f*sx,oy+0.30f*sy)),
-                    std::min(segDist(x,y,ox+0.36f*sx,oy-0.30f*sy,ox+0.16f*sx,oy-0.30f*sy),
-                    segDist(x,y,ox+0.36f*sx,oy+0.30f*sy,ox+0.16f*sx,oy+0.30f*sy))));
+        const auto smooth = [](float value) {
+            const float t = clamp01(value);
+            return t * t * (3.0f - 2.0f * t);
+        };
+        const float cycle = fract(elapsedCycles * 0.5f);
+        const float angle = cycle * PI2;
+        const float sine = std::sin(angle);
+        const float cosine = std::cos(angle);
+        const float stroke = std::max(0.025f,
+            std::min(0.090f, 1.25f /
+                static_cast<float>(std::max<uint16_t>(
+                    1u, std::max(columns, rows)))));
+        const auto segDist = [&](float px, float py,
+            float ax, float ay, float bx, float by) {
+            const float vx = bx - ax, vy = by - ay;
+            const float wx = px - ax, wy = py - ay;
+            const float len = vx * vx + vy * vy;
+            const float q = len > 0.00001f
+                ? clamp01((wx * vx + wy * vy) / len) : 0.0f;
+            const float dx = px - (ax + q * vx);
+            const float dy = py - (ay + q * vy);
+            return std::sqrt(dx * dx + dy * dy);
+        };
+        const auto drawShape = [&](float ox, float oy,
+            float sx, float sy, float opacity) {
+            float d = 1.0f;
+            if (shape == 0) { // W: four connected diagonal strokes
+                const float left = ox - 0.42f * sx;
+                const float q1 = ox - 0.21f * sx;
+                const float mid = ox;
+                const float q3 = ox + 0.21f * sx;
+                const float right = ox + 0.42f * sx;
+                const float top = oy - 0.27f * sy;
+                const float bottom = oy + 0.27f * sy;
+                d = std::min(std::min(
+                    segDist(x,y,left,top,q1,bottom),
+                    segDist(x,y,q1,bottom,mid,top)),
+                    std::min(segDist(x,y,mid,top,q3,bottom),
+                        segDist(x,y,q3,bottom,right,top)));
+            } else if (shape == 1) { // opposed 《 》
+                d = std::min(std::min(
+                    segDist(x,y,ox-0.35f*sx,oy-0.29f*sy,
+                        ox-0.12f*sx,oy),
+                    segDist(x,y,ox-0.12f*sx,oy,
+                        ox-0.35f*sx,oy+0.29f*sy)),
+                    std::min(
+                    segDist(x,y,ox+0.35f*sx,oy-0.29f*sy,
+                        ox+0.12f*sx,oy),
+                    segDist(x,y,ox+0.12f*sx,oy,
+                        ox+0.35f*sx,oy+0.29f*sy)));
+            } else if (shape == 2) { // paired square brackets [ ]
+                d = std::min(std::min(
+                    segDist(x,y,ox-0.36f*sx,oy-0.30f*sy,
+                        ox-0.36f*sx,oy+0.30f*sy),
+                    segDist(x,y,ox-0.36f*sx,oy-0.30f*sy,
+                        ox-0.15f*sx,oy-0.30f*sy)),
+                    std::min(std::min(
+                    segDist(x,y,ox-0.36f*sx,oy+0.30f*sy,
+                        ox-0.15f*sx,oy+0.30f*sy),
+                    segDist(x,y,ox+0.36f*sx,oy-0.30f*sy,
+                        ox+0.36f*sx,oy+0.30f*sy)),
+                    std::min(
+                    segDist(x,y,ox+0.36f*sx,oy-0.30f*sy,
+                        ox+0.15f*sx,oy-0.30f*sy),
+                    segDist(x,y,ox+0.36f*sx,oy+0.30f*sy,
+                        ox+0.15f*sx,oy+0.30f*sy))));
             } else { // diamond outline
-                d=std::min(std::min(segDist(x,y,ox,oy-0.38f*sy,ox+0.34f*sx,oy),
-                    segDist(x,y,ox+0.34f*sx,oy,ox,oy+0.38f*sy)),
-                    std::min(segDist(x,y,ox,oy+0.38f*sy,ox-0.34f*sx,oy),
-                    segDist(x,y,ox-0.34f*sx,oy,ox,oy-0.38f*sy)));
+                d = std::min(std::min(
+                    segDist(x,y,ox,oy-0.38f*sy,
+                        ox+0.34f*sx,oy),
+                    segDist(x,y,ox+0.34f*sx,oy,
+                        ox,oy+0.38f*sy)),
+                    std::min(
+                    segDist(x,y,ox,oy+0.38f*sy,
+                        ox-0.34f*sx,oy),
+                    segDist(x,y,ox-0.34f*sx,oy,
+                        ox,oy-0.38f*sy)));
             }
-            return clamp01(1.0f-d/stroke)*opacity;
+            return clamp01(1.0f - d / stroke) * clamp01(opacity);
         };
-        if(mode==0) { // Slide: the complete glyph translates left/right with a gentle counter-slide duplicate
-            const float cx=0.12f+0.76f*t;
-            intensity=std::max(drawShape(cx,0.5f,1.0f,1.0f,1.0f),
-                drawShape(1.12f-0.76f*t,0.5f,0.72f,0.72f,0.62f));
-        } else if(mode==1) { // Scroll: glyph travels continuously through a wrap-around field
-            const float cx=-0.42f+1.84f*fract(phase);
-            intensity=std::max(drawShape(cx,0.5f,1.0f,1.0f,1.0f),
-                drawShape(cx-1.0f,0.5f,1.0f,1.0f,0.72f));
-        } else if(mode==2) { // Wipe: moving sweep reveals geometry behind a clean traveling edge
-            const float edge=fract(phase);
-            const float glyph=drawShape(0.5f,0.5f,1.0f,1.0f,1.0f);
-            const float reveal=x<=edge?glyph:0.0f;
-            const float frontier=clamp01(1.0f-std::fabs(x-edge)*std::max<float>(8.0f,columns*0.8f));
-            intensity=std::max(reveal,frontier*0.95f);
-        } else { // Mirror: symmetric copies approach center, reflect, and return
-            const float spread=0.06f+0.40f*t;
-            intensity=std::max(drawShape(0.5f-spread,0.5f,0.82f,0.92f,1.0f),
-                drawShape(0.5f+spread,0.5f,0.82f,0.92f,1.0f));
+
+        float intensity = 0.0f;
+        if (mode == 0) { // Slide: smooth left-right travel and a fading lagging copy
+            const float center = 0.5f - 0.98f * cosine;
+            const float trail = 0.30f * sine;
+            intensity = std::max(
+                drawShape(center, 0.5f, 1.0f, 1.0f, 1.0f),
+                drawShape(center - trail, 0.5f, 0.86f, 0.86f,
+                    0.38f * std::fabs(sine)));
+        } else if (mode == 1) { // Scroll: periodic copies make the wrap seamless
+            const float center = cycle - 0.5f;
+            intensity = std::max(
+                drawShape(center - 1.0f, 0.5f, 1.0f, 1.0f, 1.0f),
+                std::max(
+                    drawShape(center, 0.5f, 1.0f, 1.0f, 1.0f),
+                    drawShape(center + 1.0f, 0.5f, 1.0f, 1.0f, 1.0f)));
+        } else if (mode == 2) { // Wipe: reveal then reverse-wipe, with a soft moving edge
+            const float edge = 0.5f - 0.5f * cosine;
+            const float feather = std::max(0.025f,
+                1.5f / static_cast<float>(std::max<uint16_t>(1u, columns)));
+            const float glyph = drawShape(0.5f, 0.5f, 1.0f, 1.0f, 1.0f);
+            const float reveal = glyph * smooth((edge - x + feather) /
+                (2.0f * feather));
+            const float frontier = 1.0f - smooth(
+                std::fabs(x - edge) / feather);
+            intensity = std::max(reveal, frontier * 0.82f);
+        } else { // Mirror: two copies approach, meet, separate and return
+            const float spread = 0.045f + 0.405f *
+                (0.5f - 0.5f * cosine);
+            const float pulseScale = 0.92f + 0.08f *
+                (0.5f - 0.5f * std::cos(angle * 2.0f));
+            const float left = drawShape(0.5f - spread, 0.5f,
+                pulseScale, 0.94f, 1.0f);
+            const float right = drawShape(0.5f + spread, 0.5f,
+                pulseScale, 0.94f, 1.0f);
+            const float echo = std::max(
+                drawShape(0.5f - spread * 0.62f, 0.5f,
+                    0.70f, 0.72f, 0.24f),
+                drawShape(0.5f + spread * 0.62f, 0.5f,
+                    0.70f, 0.72f, 0.24f));
+            intensity = std::max(std::max(left, right), echo);
         }
-        return 0.018f+0.982f*intensity;
+        // No artificial full-canvas glow: unoccupied cells remain truly dark.
+        return clamp01(intensity);
     }
 
     case LedMotionPattern::DragonOrbitFlutter: { // Checkerboard Mountain Rise
