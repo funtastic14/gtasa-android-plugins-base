@@ -2764,6 +2764,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
     // panel index from the shared-canvas row, not the local row of each piece.
     const uint32_t panelCanvasRows = matrix.canvasEnabled ? canvasRows : matrix.rows;
     const uint32_t panelCanvasColumns = matrix.canvasEnabled ? canvasColumns : matrix.columns;
+    const uint32_t panelCanvasColumn = matrix.canvasEnabled ? canvasColumn : column;
     const uint32_t panelCanvasRow = matrix.canvasEnabled ? canvasRow : row;
     const bool hasConfiguredPanelStack =
         effect.type == LedEffectType::StroboWave &&
@@ -2779,7 +2780,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
         if (panelIndex >= effect.stroboPanelCount ||
             panelIndex >= effect.stroboPanels.size() ||
             localRow >= effect.stroboPanelRows ||
-            column >= effect.stroboPanelColumns ||
+            panelCanvasColumn >= effect.stroboPanelColumns ||
             !effect.stroboPanels[panelIndex].enabled) {
             intensity = 0.0f;
         } else {
@@ -2795,7 +2796,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
                 flash = phaseMs < period / 2u ? 1.0f : 0.0f;
             }
             intensity *= flash * EvaluatePanelMotion(
-                effect, panel, column, static_cast<uint16_t>(panelIndex),
+                effect, panel, static_cast<uint16_t>(panelCanvasColumn), static_cast<uint16_t>(panelIndex),
                 static_cast<uint16_t>(localRow), localMotionFrame
             );
         }
