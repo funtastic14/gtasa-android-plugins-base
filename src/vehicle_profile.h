@@ -293,6 +293,8 @@ enum class MotionPlaybackMode : uint8_t {
 
 using ColorPlaybackMode = MotionPlaybackMode;
 
+enum class ColorDirectionPlayback : uint8_t { Manual, Automatic, Sequential, Random };
+
 // Spermatozoa Formation has two continuous travel behaviors.
 enum class SpermatozoaMotionMode : uint8_t {
     Bounce,
@@ -504,6 +506,7 @@ struct LedEffectConfig {
     uint8_t tertiaryGreen = 80;
     uint8_t tertiaryBlue = 255;
     LedColorDirection colorDirection = LedColorDirection::LeftToRight;
+    ColorDirectionPlayback colorDirectionPlayback = ColorDirectionPlayback::Manual;
     float colorSpread = 1.0f;
 
     // Strobo Eyes: three silhouettes, independent gaze motion and palettes.
