@@ -916,6 +916,14 @@ static bool ReadEffect(
         return false;
     }
     effect.colorMode = static_cast<LedColorMode>(colorMode);
+    int colorPlayback = static_cast<int>(effect.colorPlayback);
+    if (Find(value, "colorPlayback") &&
+        (!ReadInt(value, "colorPlayback", colorPlayback) || colorPlayback < 0 ||
+         colorPlayback > static_cast<int>(ColorPlaybackMode::Random))) return false;
+    effect.colorPlayback = static_cast<ColorPlaybackMode>(colorPlayback);
+    if (Find(value, "colorIntervalMs") &&
+        (!ReadUInt32(value, "colorIntervalMs", effect.colorIntervalMs) ||
+         effect.colorIntervalMs < 500u || effect.colorIntervalMs > 30000u)) return false;
     const JsonValue* tertiaryRedValue = Find(value, "tertiaryRed");
     const JsonValue* tertiaryGreenValue = Find(value, "tertiaryGreen");
     const JsonValue* tertiaryBlueValue = Find(value, "tertiaryBlue");
@@ -925,7 +933,7 @@ static bool ReadEffect(
     int colorDirection = static_cast<int>(effect.colorDirection);
     if (Find(value, "colorDirection") &&
         (!ReadInt(value, "colorDirection", colorDirection) || colorDirection < 0 ||
-         colorDirection > static_cast<int>(LedColorDirection::EdgeToCenter))) return false;
+         colorDirection > static_cast<int>(LedColorDirection::BackToFront))) return false;
     effect.colorDirection = static_cast<LedColorDirection>(colorDirection);
     if (!ReadOptionalFloat(value, "colorSpread", effect.colorSpread) ||
         !std::isfinite(effect.colorSpread) || effect.colorSpread < 0.1f || effect.colorSpread > 8.0f)
@@ -1484,7 +1492,10 @@ static bool ValidateProfileReferences(
                 static_cast<int>(effect.colorMode) < 0 ||
                 static_cast<int>(effect.colorMode) > static_cast<int>(LedColorMode::Alternating) ||
                 static_cast<int>(effect.colorDirection) < 0 ||
-                static_cast<int>(effect.colorDirection) > static_cast<int>(LedColorDirection::EdgeToCenter) ||
+                static_cast<int>(effect.colorDirection) > static_cast<int>(LedColorDirection::BackToFront) ||
+                static_cast<int>(effect.colorPlayback) < 0 ||
+                static_cast<int>(effect.colorPlayback) > static_cast<int>(ColorPlaybackMode::Random) ||
+                effect.colorIntervalMs < 500u || effect.colorIntervalMs > 30000u ||
                 static_cast<int>(effect.blendMode) < 0 ||
                 static_cast<int>(effect.blendMode) > static_cast<int>(LedLayerBlendMode::Additive) ||
                 !std::isfinite(effect.colorSpread) ||
@@ -1819,6 +1830,10 @@ static bool AppendEffect(
 
     output += ",\"colorMode\":";
     AppendInt(output, static_cast<int>(effect.colorMode));
+    output += ",\"colorPlayback\":";
+    AppendInt(output, static_cast<int>(effect.colorPlayback));
+    output += ",\"colorIntervalMs\":";
+    AppendUInt(output, effect.colorIntervalMs);
     output += ",\"motionPattern\":";
     AppendInt(output, static_cast<int>(effect.motionPattern));
     output += ",\"motionPlayback\":";
@@ -2316,9 +2331,9 @@ bool Deserialize(
             (Find(*nativeLights, "headColorMode") && (!ReadInt(*nativeLights, "headColorMode", headColorMode) || headColorMode < 0 || headColorMode > 1)) ||
             (Find(*nativeLights, "tailColorMode") && (!ReadInt(*nativeLights, "tailColorMode", tailColorMode) || tailColorMode < 0 || tailColorMode > 1)) ||
             (Find(*nativeLights, "interiorColorMode") && (!ReadInt(*nativeLights, "interiorColorMode", interiorColorMode) || interiorColorMode < 0 || interiorColorMode > 1)) ||
-            (Find(*nativeLights, "headDirection") && (!ReadInt(*nativeLights, "headDirection", headDirection) || headDirection < 0 || headDirection > 9)) ||
-            (Find(*nativeLights, "tailDirection") && (!ReadInt(*nativeLights, "tailDirection", tailDirection) || tailDirection < 0 || tailDirection > 9)) ||
-            (Find(*nativeLights, "interiorDirection") && (!ReadInt(*nativeLights, "interiorDirection", interiorDirection) || interiorDirection < 0 || interiorDirection > 9)) ||
+            (Find(*nativeLights, "headDirection") && (!ReadInt(*nativeLights, "headDirection", headDirection) || headDirection < 0 || headDirection > 11)) ||
+            (Find(*nativeLights, "tailDirection") && (!ReadInt(*nativeLights, "tailDirection", tailDirection) || tailDirection < 0 || tailDirection > 11)) ||
+            (Find(*nativeLights, "interiorDirection") && (!ReadInt(*nativeLights, "interiorDirection", interiorDirection) || interiorDirection < 0 || interiorDirection > 11)) ||
             (Find(*nativeLights, "headRed") && (!ReadInt(*nativeLights, "headRed", headRed) || headRed < 0 || headRed > 255)) ||
             (Find(*nativeLights, "headGreen") && (!ReadInt(*nativeLights, "headGreen", headGreen) || headGreen < 0 || headGreen > 255)) ||
             (Find(*nativeLights, "headBlue") && (!ReadInt(*nativeLights, "headBlue", headBlue) || headBlue < 0 || headBlue > 255)) ||
@@ -2364,7 +2379,7 @@ bool Deserialize(
         result.nativeLights.headRed = static_cast<uint8_t>(headRed); result.nativeLights.headGreen = static_cast<uint8_t>(headGreen); result.nativeLights.headBlue = static_cast<uint8_t>(headBlue);
         result.nativeLights.tailRed = static_cast<uint8_t>(tailRed); result.nativeLights.tailGreen = static_cast<uint8_t>(tailGreen); result.nativeLights.tailBlue = static_cast<uint8_t>(tailBlue);
         result.nativeLights.interiorRed = static_cast<uint8_t>(interiorRed); result.nativeLights.interiorGreen = static_cast<uint8_t>(interiorGreen); result.nativeLights.interiorBlue = static_cast<uint8_t>(interiorBlue);
-        const auto readGroups=[](const JsonValue& parent,const char* key,std::array<NativeRgbGroupConfig,NATIVE_RGB_NUMBERED_GROUP_COUNT>& groups){const JsonValue* value=Find(parent,key);if(!value)return true;if(value->type!=JsonValue::Array||value->array.size()>groups.size())return false;for(size_t i=0;i<value->array.size();++i){const JsonValue& item=value->array[i];if(item.type!=JsonValue::Object)return false;auto& g=groups[i];int mode=static_cast<int>(g.colorMode),dir=static_cast<int>(g.direction),r=g.red,gr=g.green,b=g.blue;if(!ReadBool(item,"enabled",g.enabled)||!ReadInt(item,"colorMode",mode)||mode<0||mode>1||!ReadInt(item,"direction",dir)||dir<0||dir>9||!ReadInt(item,"red",r)||r<0||r>255||!ReadInt(item,"green",gr)||gr<0||gr>255||!ReadInt(item,"blue",b)||b<0||b>255||!ReadOptionalFloat(item,"speed",g.speed)||!ReadOptionalFloat(item,"saturation",g.saturation)||!std::isfinite(g.speed)||g.speed<0.1f||g.speed>4.0f||!std::isfinite(g.saturation)||g.saturation<0.0f||g.saturation>1.0f)return false;g.colorMode=static_cast<NativeRgbColorMode>(mode);g.direction=static_cast<LedColorDirection>(dir);g.red=static_cast<uint8_t>(r);g.green=static_cast<uint8_t>(gr);g.blue=static_cast<uint8_t>(b);}return true;};
+        const auto readGroups=[](const JsonValue& parent,const char* key,std::array<NativeRgbGroupConfig,NATIVE_RGB_NUMBERED_GROUP_COUNT>& groups){const JsonValue* value=Find(parent,key);if(!value)return true;if(value->type!=JsonValue::Array||value->array.size()>groups.size())return false;for(size_t i=0;i<value->array.size();++i){const JsonValue& item=value->array[i];if(item.type!=JsonValue::Object)return false;auto& g=groups[i];int mode=static_cast<int>(g.colorMode),dir=static_cast<int>(g.direction),r=g.red,gr=g.green,b=g.blue;if(!ReadBool(item,"enabled",g.enabled)||!ReadInt(item,"colorMode",mode)||mode<0||mode>1||!ReadInt(item,"direction",dir)||dir<0||dir>11||!ReadInt(item,"red",r)||r<0||r>255||!ReadInt(item,"green",gr)||gr<0||gr>255||!ReadInt(item,"blue",b)||b<0||b>255||!ReadOptionalFloat(item,"speed",g.speed)||!ReadOptionalFloat(item,"saturation",g.saturation)||!std::isfinite(g.speed)||g.speed<0.1f||g.speed>4.0f||!std::isfinite(g.saturation)||g.saturation<0.0f||g.saturation>1.0f)return false;g.colorMode=static_cast<NativeRgbColorMode>(mode);g.direction=static_cast<LedColorDirection>(dir);g.red=static_cast<uint8_t>(r);g.green=static_cast<uint8_t>(gr);g.blue=static_cast<uint8_t>(b);}return true;};
         if(!readGroups(*nativeLights,"headGroups",result.nativeLights.headGroups)||!readGroups(*nativeLights,"tailGroups",result.nativeLights.tailGroups)||!readGroups(*nativeLights,"interiorGroups",result.nativeLights.interiorGroups))return false;
         if (Find(*nativeLights, "headSpeed") == nullptr) result.nativeLights.headSpeed = result.nativeLights.rgbFlowSpeed;
         if (Find(*nativeLights, "tailSpeed") == nullptr) result.nativeLights.tailSpeed = result.nativeLights.rgbFlowSpeed;
