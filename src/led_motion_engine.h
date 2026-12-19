@@ -302,9 +302,7 @@ inline LedColorMode ResolveLedColorMode(const LedEffectConfig& effect, uint32_t 
         return effect.colorMode;
 
     static const LedColorMode eligibleModes[] = {
-        LedColorMode::Solid, LedColorMode::Gradient,
-        LedColorMode::ThreeColorGradient, LedColorMode::Rainbow,
-        LedColorMode::ColorCycle
+        LedColorMode::Rainbow, LedColorMode::ColorCycle
     };
     constexpr uint32_t count = static_cast<uint32_t>(
         sizeof(eligibleModes) / sizeof(eligibleModes[0]));
@@ -335,6 +333,33 @@ inline LedColorMode ResolveLedColorMode(const LedEffectConfig& effect, uint32_t 
         }
     }
     return eligibleModes[(start + step) % count];
+}
+
+inline LedColorDirection ResolveLedColorDirection(const LedEffectConfig& effect, uint32_t timeMs) {
+    if (effect.colorDirectionPlayback == ColorDirectionPlayback::Manual)
+        return effect.colorDirection;
+    static const LedColorDirection directions[] = {
+        LedColorDirection::LeftToRight, LedColorDirection::RightToLeft,
+        LedColorDirection::TopToBottom, LedColorDirection::BottomToTop,
+        LedColorDirection::DiagonalDown, LedColorDirection::DiagonalUp,
+        LedColorDirection::CenterOut, LedColorDirection::EdgeToCenter,
+        LedColorDirection::FrontToBack, LedColorDirection::BackToFront
+    };
+    constexpr uint32_t count = sizeof(directions) / sizeof(directions[0]);
+    const uint32_t interval = effect.colorIntervalMs < 500u ? 500u :
+        (effect.colorIntervalMs > 30000u ? 30000u : effect.colorIntervalMs);
+    const uint32_t step = timeMs / interval;
+    if (effect.colorDirectionPlayback == ColorDirectionPlayback::Random) {
+        uint32_t value = step ^ (static_cast<uint32_t>(effect.red) << 24) ^
+            (static_cast<uint32_t>(effect.blue) << 8) ^ static_cast<uint32_t>(effect.motionPattern);
+        value ^= value >> 16; value *= 0x7FEB352Du; value ^= value >> 15;
+        value *= 0x846CA68Bu; value ^= value >> 16;
+        return directions[value % count];
+    }
+    uint32_t start = 0;
+    for (uint32_t i = 0; i < count; ++i)
+        if (directions[i] == effect.colorDirection) { start = i; break; }
+    return directions[(start + step) % count];
 }
 
 inline float GetMotionPhase(uint32_t timeMs, float speed) {
