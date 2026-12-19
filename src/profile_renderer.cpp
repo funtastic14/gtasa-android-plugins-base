@@ -1681,7 +1681,7 @@ static bool RenderEffect(
 
         case LedEffectType::RGB: {
             float colorPosition = nx;
-            switch (ResolveLedColorDirection(effect, frameTimeMs)) {
+            switch (ResolveLedColorDirection(effect, motionTimeMs)) {
             case LedColorDirection::RightToLeft:
             case LedColorDirection::BottomToTop:
             case LedColorDirection::DiagonalUp:
@@ -1725,7 +1725,7 @@ static bool RenderEffect(
 
         if (effect.type != LedEffectType::RGB) {
             float position = nx;
-            switch (ResolveLedColorDirection(effect, frameTimeMs)) {
+            switch (ResolveLedColorDirection(effect, motionTimeMs)) {
             case LedColorDirection::RightToLeft:
             case LedColorDirection::BottomToTop:
             case LedColorDirection::DiagonalUp:
