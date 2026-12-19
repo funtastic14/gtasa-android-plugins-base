@@ -921,6 +921,12 @@ static bool ReadEffect(
         (!ReadInt(value, "colorPlayback", colorPlayback) || colorPlayback < 0 ||
          colorPlayback > static_cast<int>(ColorPlaybackMode::Random))) return false;
     effect.colorPlayback = static_cast<ColorPlaybackMode>(colorPlayback);
+    int colorDirectionPlayback = static_cast<int>(effect.colorDirectionPlayback);
+    if (Find(value, "colorDirectionPlayback") &&
+        (!ReadInt(value, "colorDirectionPlayback", colorDirectionPlayback) ||
+         colorDirectionPlayback < 0 ||
+         colorDirectionPlayback > static_cast<int>(ColorDirectionPlayback::Random))) return false;
+    effect.colorDirectionPlayback = static_cast<ColorDirectionPlayback>(colorDirectionPlayback);
     if (Find(value, "colorIntervalMs") &&
         (!ReadUInt32(value, "colorIntervalMs", effect.colorIntervalMs) ||
          effect.colorIntervalMs < 500u || effect.colorIntervalMs > 30000u)) return false;
@@ -1908,6 +1914,8 @@ static bool AppendEffect(
     AppendUInt(output, effect.tertiaryBlue);
     output += ",\"colorDirection\":";
     AppendInt(output, static_cast<int>(effect.colorDirection));
+    output += ",\"colorDirectionPlayback\":";
+    AppendInt(output, static_cast<int>(effect.colorDirectionPlayback));
     output += ",\"colorSpread\":";
     if (!AppendFloat(output, effect.colorSpread)) return false;
     output += ",\"eyeShapeVersion\":3";
