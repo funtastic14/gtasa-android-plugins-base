@@ -298,10 +298,8 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::DiamondChainRelay:
     case LedMotionPattern::ShutterBloom:
     case LedMotionPattern::WaveformBridge:
-    // W / bracket / frame / diamond motion families must sample one
-    // continuous coordinate field in coordinated panel composition too.
-    // Without these IDs, each panel restarts the shape at its own origin,
-    // producing stationary texture fragments instead of a full-matrix flow.
+    // Diamond Ripple remains a shared-canvas effect; the W ripple and
+    // slide/scroll/wipe/mirror families intentionally use panel-local fields.
     case LedMotionPattern::DiamondRipple:
         return true;
     default:
