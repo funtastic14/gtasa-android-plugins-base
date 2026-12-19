@@ -29,6 +29,9 @@ inline float GetColorPosition(
     case LedColorDirection::DiagonalUp: position = (x + (1.0f - y)) * 0.5f; break;
     case LedColorDirection::CenterOut: position = std::fabs(x - 0.5f) * 2.0f; break;
     case LedColorDirection::EdgeToCenter: position = 1.0f - std::fabs(x - 0.5f) * 2.0f; break;
+    case LedColorDirection::FrontToBack: position = y; break;
+    case LedColorDirection::BackToFront: position = 1.0f - y; break;
+    default: break;
     }
     (void)spread;
     return clamp01(position);
