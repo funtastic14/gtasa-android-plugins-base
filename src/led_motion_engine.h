@@ -294,6 +294,46 @@ inline LedMotionPattern ResolveMotionPattern(
     return LedMotionPattern::LeftToRight;
 }
 
+inline LedColorMode ResolveLedColorMode(const LedEffectConfig& effect, uint32_t timeMs) {
+    if (effect.colorPlayback == ColorPlaybackMode::Manual)
+        return effect.colorMode;
+
+    static const LedColorMode eligibleModes[] = {
+        LedColorMode::Solid, LedColorMode::Gradient,
+        LedColorMode::ThreeColorGradient, LedColorMode::Rainbow,
+        LedColorMode::ColorCycle
+    };
+    constexpr uint32_t count = static_cast<uint32_t>(
+        sizeof(eligibleModes) / sizeof(eligibleModes[0]));
+    const uint32_t interval = effect.colorIntervalMs < 500u
+        ? 500u : (effect.colorIntervalMs > 30000u ? 30000u : effect.colorIntervalMs);
+    const uint32_t step = timeMs / interval;
+
+    if (effect.colorPlayback == ColorPlaybackMode::Random) {
+        uint32_t value = step ^ (static_cast<uint32_t>(effect.red) << 24) ^
+            (static_cast<uint32_t>(effect.green) << 16) ^
+            (static_cast<uint32_t>(effect.blue) << 8) ^
+            static_cast<uint32_t>(effect.motionPattern);
+        value ^= value >> 16;
+        value *= 0x7FEB352Du;
+        value ^= value >> 15;
+        value *= 0x846CA68Bu;
+        value ^= value >> 16;
+        return eligibleModes[value % count];
+    }
+
+    uint32_t start = 0u;
+    if (effect.colorPlayback == ColorPlaybackMode::Sequential) {
+        for (uint32_t i = 0; i < count; ++i) {
+            if (eligibleModes[i] == effect.colorMode) {
+                start = i;
+                break;
+            }
+        }
+    }
+    return eligibleModes[(start + step) % count];
+}
+
 inline float GetMotionPhase(uint32_t timeMs, float speed) {
     const double cycles = static_cast<double>(timeMs) *
         static_cast<double>(speed) / 1800.0;
