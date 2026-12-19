@@ -1725,7 +1725,7 @@ static bool RenderEffect(
 
         if (effect.type != LedEffectType::RGB) {
             float position = nx;
-            switch (effect.colorDirection) {
+            switch (ResolveLedColorDirection(effect, frameTimeMs)) {
             case LedColorDirection::RightToLeft:
             case LedColorDirection::BottomToTop:
             case LedColorDirection::DiagonalUp:
@@ -2440,14 +2440,17 @@ static uint32_t RenderNativeLightsBatched(
                         position = 1.0f - std::max(dx, dz); break;
                     }
                     case LedColorDirection::FrontToBack:
+                        // Use whole-vehicle Y bounds, not each lighting patch's
+                        // local bounds; otherwise each separate lamp mesh restarts
+                        // the rainbow and front-to-back becomes fragmented.
                         position = profile.nativeLights.frontAxisPositive
-                            ? (patch.maxBounds.y - local.y) / std::max(0.001f, patch.maxBounds.y - patch.minBounds.y)
-                            : (local.y - patch.minBounds.y) / std::max(0.001f, patch.maxBounds.y - patch.minBounds.y);
+                            ? (vehicleMaxY - local.y) / std::max(0.001f, vehicleLength)
+                            : (local.y - vehicleMinY) / std::max(0.001f, vehicleLength);
                         break;
                     case LedColorDirection::BackToFront:
                         position = profile.nativeLights.frontAxisPositive
-                            ? (local.y - patch.minBounds.y) / std::max(0.001f, patch.maxBounds.y - patch.minBounds.y)
-                            : (patch.maxBounds.y - local.y) / std::max(0.001f, patch.maxBounds.y - patch.minBounds.y);
+                            ? (local.y - vehicleMinY) / std::max(0.001f, vehicleLength)
+                            : (vehicleMaxY - local.y) / std::max(0.001f, vehicleLength);
                         break;
                     case LedColorDirection::RotateClockwise:
                     case LedColorDirection::RotateCounterClockwise:
