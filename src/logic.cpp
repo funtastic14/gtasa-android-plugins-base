@@ -2622,6 +2622,13 @@ static void RenderEditor() {
             effect.colorDirection = static_cast<VLS::LedColorDirection>(direction);
             changed = true;
         }
+        const char* rgbDirectionPlaybackNames[] = { "Manual", "Automatic", "Sequence", "Random" };
+        int rgbDirectionPlayback = static_cast<int>(effect.colorDirectionPlayback);
+        if (ImGui::Combo("RGB Color Direction Playback", &rgbDirectionPlayback,
+                rgbDirectionPlaybackNames, IM_ARRAYSIZE(rgbDirectionPlaybackNames))) {
+            effect.colorDirectionPlayback = static_cast<VLS::ColorDirectionPlayback>(rgbDirectionPlayback);
+            changed = true;
+        }
         float spread = effect.colorSpread;
         if (ImGui::SliderFloat("RGB Color Spread", &spread, 0.25f, 4.0f)) {
             effect.colorSpread = spread;
