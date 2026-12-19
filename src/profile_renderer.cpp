@@ -1746,7 +1746,7 @@ static bool RenderEffect(
             const float spread = effect.colorSpread < 0.1f ? 0.1f : effect.colorSpread;
             const float rawPosition = position * spread;
             const float blend = rawPosition - std::floor(rawPosition);
-            switch (effect.colorMode) {
+            switch (ResolveLedColorMode(effect, motionFrame.timeMs)) {
             case LedColorMode::Gradient:
                 red = ClampColor(static_cast<float>(red) * (1.0f - blend) + effect.secondaryRed * blend);
                 green = ClampColor(static_cast<float>(green) * (1.0f - blend) + effect.secondaryGreen * blend);
@@ -2439,6 +2439,16 @@ static uint32_t RenderNativeLightsBatched(
                         const float dz = std::fabs((local.z - minZ) / depth - 0.5f) * 2.0f;
                         position = 1.0f - std::max(dx, dz); break;
                     }
+                    case LedColorDirection::FrontToBack:
+                        position = profile.nativeLights.frontAxisPositive
+                            ? (patch.maxBounds.y - local.y) / std::max(0.001f, patch.maxBounds.y - patch.minBounds.y)
+                            : (local.y - patch.minBounds.y) / std::max(0.001f, patch.maxBounds.y - patch.minBounds.y);
+                        break;
+                    case LedColorDirection::BackToFront:
+                        position = profile.nativeLights.frontAxisPositive
+                            ? (local.y - patch.minBounds.y) / std::max(0.001f, patch.maxBounds.y - patch.minBounds.y)
+                            : (patch.maxBounds.y - local.y) / std::max(0.001f, patch.maxBounds.y - patch.minBounds.y);
+                        break;
                     case LedColorDirection::RotateClockwise:
                     case LedColorDirection::RotateCounterClockwise:
                         position = rotationRegion != nullptr
