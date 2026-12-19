@@ -2256,6 +2256,9 @@ inline float EvaluateMotionIntensity(
                 std::max(0.0f,d-stroke*0.60f)/(stroke*1.65f));
             return std::max(core,feather*0.22f);
         };
+        const auto fract = [](float value) {
+            return value - std::floor(value);
+        };
         const float p = fract(phase);
         float sampleX = x, sampleY = y;
         float reveal = 1.0f;
