@@ -228,7 +228,6 @@ static bool UsesPanelLocalGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::DiamondScroll:
     case LedMotionPattern::DiamondWipe:
     case LedMotionPattern::DiamondMirror:
-    case LedMotionPattern::WRipple:
         return true;
     default:
         return false;
@@ -298,9 +297,10 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::DiamondChainRelay:
     case LedMotionPattern::ShutterBloom:
     case LedMotionPattern::WaveformBridge:
-    // Diamond Ripple remains a shared-canvas effect; the W ripple and
-    // slide/scroll/wipe/mirror families intentionally use panel-local fields.
+    // Diamond Ripple and Eight-Point Crystal Ripple use one shared canvas;
+    // the slide/scroll/wipe/mirror families intentionally use panel-local fields.
     case LedMotionPattern::DiamondRipple:
+    case LedMotionPattern::WRipple:
         return true;
     default:
         return false;
