@@ -104,6 +104,23 @@ void ResolvePanelDensity(
         case LedMotionPattern::PairedPanelSegmentedFlutterWaveV4:
         case LedMotionPattern::SinglePanelFlutterWave:
         case LedMotionPattern::PairPanelFlutterWave:
+    case LedMotionPattern::WSlide:
+    case LedMotionPattern::WScroll:
+    case LedMotionPattern::WWipe:
+    case LedMotionPattern::WMirror:
+    case LedMotionPattern::BracketSlide:
+    case LedMotionPattern::BracketScroll:
+    case LedMotionPattern::BracketWipe:
+    case LedMotionPattern::BracketMirror:
+    case LedMotionPattern::FrameSlide:
+    case LedMotionPattern::FrameScroll:
+    case LedMotionPattern::FrameWipe:
+    case LedMotionPattern::FrameMirror:
+    case LedMotionPattern::DiamondSlide:
+    case LedMotionPattern::DiamondScroll:
+    case LedMotionPattern::DiamondWipe:
+    case LedMotionPattern::DiamondMirror:
+    case LedMotionPattern::WRipple:
     case LedMotionPattern::DragonOrbitFlutter:
         case LedMotionPattern::DualCounterRotatingWindmills:
         case LedMotionPattern::CenterClashDispersion:
@@ -268,24 +285,7 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     // continuous coordinate field in coordinated panel composition too.
     // Without these IDs, each panel restarts the shape at its own origin,
     // producing stationary texture fragments instead of a full-matrix flow.
-    case LedMotionPattern::WSlide:
-    case LedMotionPattern::WScroll:
-    case LedMotionPattern::WWipe:
-    case LedMotionPattern::WMirror:
-    case LedMotionPattern::BracketSlide:
-    case LedMotionPattern::BracketScroll:
-    case LedMotionPattern::BracketWipe:
-    case LedMotionPattern::BracketMirror:
-    case LedMotionPattern::FrameSlide:
-    case LedMotionPattern::FrameScroll:
-    case LedMotionPattern::FrameWipe:
-    case LedMotionPattern::FrameMirror:
-    case LedMotionPattern::DiamondSlide:
-    case LedMotionPattern::DiamondScroll:
-    case LedMotionPattern::DiamondWipe:
-    case LedMotionPattern::DiamondMirror:
     case LedMotionPattern::DiamondRipple:
-    case LedMotionPattern::WRipple:
         return true;
     default:
         return false;
