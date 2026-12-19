@@ -1681,7 +1681,7 @@ static bool RenderEffect(
 
         case LedEffectType::RGB: {
             float colorPosition = nx;
-            switch (effect.colorDirection) {
+            switch (ResolveLedColorDirection(effect, frameTimeMs)) {
             case LedColorDirection::RightToLeft:
             case LedColorDirection::BottomToTop:
             case LedColorDirection::DiagonalUp:
@@ -1985,14 +1985,14 @@ static uint32_t RenderNativeLightsBatched(
         meshByAtomic[mesh.atomicIndex] = &mesh;
         // Dedicated DFF nodes already carry their exact front/rear/interior
         // side. Whole-mesh bounds are needed only by legacy material patches.
-        if (!patches.empty()) for (const GeometryVertex& vertex : mesh.vehicleSpaceVertices) {
+        for (const GeometryVertex& vertex : mesh.vehicleSpaceVertices) {
             if (!std::isfinite(vertex.y))
                 continue;
             vehicleMinY = std::min(vehicleMinY, vertex.y);
             vehicleMaxY = std::max(vehicleMaxY, vertex.y);
         }
     }
-    const float vehicleLength = patches.empty() ? 0.0f :
+    const float vehicleLength =
         std::max(0.0f, vehicleMaxY - vehicleMinY);
     const float vehicleCenterY = vehicleLength > 0.01f
         ? (vehicleMinY + vehicleMaxY) * 0.5f : 0.0f;
