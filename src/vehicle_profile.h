@@ -55,7 +55,9 @@ enum class LedColorDirection : uint8_t {
     EdgeToCenter,
     // Appended native RGB directions; existing profile IDs remain unchanged.
     RotateClockwise,
-    RotateCounterClockwise
+    RotateCounterClockwise,
+    FrontToBack,
+    BackToFront
 };
 
 enum class LedLayerBlendMode : uint8_t {
@@ -289,6 +291,8 @@ enum class MotionPlaybackMode : uint8_t {
     Random
 };
 
+using ColorPlaybackMode = MotionPlaybackMode;
+
 // Spermatozoa Formation has two continuous travel behaviors.
 enum class SpermatozoaMotionMode : uint8_t {
     Bounce,
@@ -488,6 +492,8 @@ struct LedEffectConfig {
     uint32_t durationMs = 1000; // Per-step duration for this LED's Custom sequence.
 
     LedColorMode colorMode = LedColorMode::Solid;
+    ColorPlaybackMode colorPlayback = ColorPlaybackMode::Manual;
+    uint32_t colorIntervalMs = 3000;
     LedMotionPattern motionPattern = LedMotionPattern::LeftToRight;
     MotionPlaybackMode motionPlayback = MotionPlaybackMode::Manual;
     uint32_t motionIntervalMs = 3000;
