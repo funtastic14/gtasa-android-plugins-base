@@ -393,24 +393,7 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::DragonOrbitFlutter ||
         pattern == LedMotionPattern::DoubleCoreDotVortex ||
         pattern == LedMotionPattern::KineticFan ||
-        pattern == LedMotionPattern::WSlide ||
-        pattern == LedMotionPattern::WScroll ||
-        pattern == LedMotionPattern::WWipe ||
-        pattern == LedMotionPattern::WMirror ||
-        pattern == LedMotionPattern::BracketSlide ||
-        pattern == LedMotionPattern::BracketScroll ||
-        pattern == LedMotionPattern::BracketWipe ||
-        pattern == LedMotionPattern::BracketMirror ||
-        pattern == LedMotionPattern::FrameSlide ||
-        pattern == LedMotionPattern::FrameScroll ||
-        pattern == LedMotionPattern::FrameWipe ||
-        pattern == LedMotionPattern::FrameMirror ||
-        pattern == LedMotionPattern::DiamondSlide ||
-        pattern == LedMotionPattern::DiamondScroll ||
-        pattern == LedMotionPattern::DiamondWipe ||
-        pattern == LedMotionPattern::DiamondMirror ||
         pattern == LedMotionPattern::DiamondRipple ||
-        pattern == LedMotionPattern::WRipple ||
         pattern == LedMotionPattern::BlackHole ||
         pattern == LedMotionPattern::MeteorGalaxy;
     float panelPhaseOffset = phase - motionFract(elapsedCycles);
@@ -2343,22 +2326,23 @@ inline float EvaluateMotionIntensity(
             fieldDistance = std::fabs(x - 0.5f) * 0.90f +
                 std::fabs(y - 0.5f) * 0.96f;
         } else {
-            // Static W-shaped source line; ripple bands propagate away
-            // from the line without changing its size or silhouette.
-            const float d0 = segDist(x,y,0.08f,0.24f,0.29f,0.78f);
-            const float d1 = segDist(x,y,0.29f,0.78f,0.50f,0.24f);
-            const float d2 = segDist(x,y,0.50f,0.24f,0.71f,0.78f);
-            const float d3 = segDist(x,y,0.71f,0.78f,0.92f,0.24f);
-            fieldDistance = std::min(std::min(d0,d1),std::min(d2,d3));
+            // Eight-point crystal/star source contour. Its silhouette stays
+            // fixed; only concentric wavefronts travel outward from its facets.
+            const float dx = x - 0.5f;
+            const float dy = y - 0.5f;
+            const float radius = std::sqrt(dx * dx + dy * dy);
+            const float angle = std::atan2(dy, dx);
+            const float crystalEdge = 0.345f + 0.105f * std::cos(4.0f * angle);
+            fieldDistance = std::fabs(radius - crystalEdge);
         }
 
         // The wave phase advances linearly and wraps seamlessly. Each band
         // fades as it passes; geometry itself never expands or contracts.
         const float waveTravel = fract(phase) *
-            (diamond ? 0.90f : 0.42f);
+            (diamond ? 0.90f : 0.78f);
         float result = 0.0f;
-        const int ringCount = diamond ? 4 : 3;
-        const float ringSpacing = diamond ? 0.19f : 0.11f;
+        const int ringCount = 4;
+        const float ringSpacing = diamond ? 0.19f : 0.17f;
         for (int ring = 0; ring < ringCount; ++ring) {
             const float radius = waveTravel -
                 static_cast<float>(ring) * ringSpacing;
@@ -2369,7 +2353,7 @@ inline float EvaluateMotionIntensity(
             const float halo = clamp01(1.0f -
                 distance / (stroke * 2.8f)) * 0.25f;
             const float fade = 1.0f - static_cast<float>(ring) *
-                (diamond ? 0.14f : 0.20f);
+                (diamond ? 0.14f : 0.16f);
             result = std::max(result, (core + halo) * fade);
         }
         return clamp01(result);
