@@ -2495,26 +2495,15 @@ static void RenderEditor() {
             "Three-Color Gradient", "Color Cycle", "Color Wave",
             "Color Pulse", "Alternating Colors"
         };
-        const char* automaticColorModeNames[] = {
-            "Solid Color", "Two-Color Gradient", "Three-Color Gradient",
-            "Rainbow", "Color Cycle"
-        };
+        const char* automaticColorModeNames[] = { "Rainbow", "Color Cycle" };
         const bool cyclingColors = effect.colorPlayback != VLS::ColorPlaybackMode::Manual;
         if (cyclingColors) {
             int selected = 0;
-            switch (effect.colorMode) {
-                case VLS::LedColorMode::Gradient: selected = 1; break;
-                case VLS::LedColorMode::ThreeColorGradient: selected = 2; break;
-                case VLS::LedColorMode::Rainbow: selected = 3; break;
-                case VLS::LedColorMode::ColorCycle: selected = 4; break;
-                default: selected = 0; break;
-            }
+            selected = effect.colorMode == VLS::LedColorMode::ColorCycle ? 1 : 0;
             if (ImGui::Combo("Color Style Pool / Sequence Start", &selected,
                     automaticColorModeNames, IM_ARRAYSIZE(automaticColorModeNames))) {
                 static const VLS::LedColorMode modes[] = {
-                    VLS::LedColorMode::Solid, VLS::LedColorMode::Gradient,
-                    VLS::LedColorMode::ThreeColorGradient, VLS::LedColorMode::Rainbow,
-                    VLS::LedColorMode::ColorCycle
+                    VLS::LedColorMode::Rainbow, VLS::LedColorMode::ColorCycle
                 };
                 effect.colorMode = modes[selected];
                 changed = true;
@@ -2607,6 +2596,13 @@ static void RenderEditor() {
                 if (colorDirections[i] == effect.colorDirection) direction = i;
             if (ImGui::Combo("Color Direction", &direction, colorDirectionNames, IM_ARRAYSIZE(colorDirectionNames))) {
                 effect.colorDirection = colorDirections[direction];
+                changed = true;
+            }
+            const char* colorDirectionPlaybackNames[] = { "Manual", "Automatic", "Sequence", "Random" };
+            int directionPlayback = static_cast<int>(effect.colorDirectionPlayback);
+            if (ImGui::Combo("Color Direction Playback", &directionPlayback,
+                    colorDirectionPlaybackNames, IM_ARRAYSIZE(colorDirectionPlaybackNames))) {
+                effect.colorDirectionPlayback = static_cast<VLS::ColorDirectionPlayback>(directionPlayback);
                 changed = true;
             }
             float spread = effect.colorSpread;
