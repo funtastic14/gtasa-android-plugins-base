@@ -2556,7 +2556,8 @@ static void RenderEditor() {
         }
 
 
-        if (effect.colorMode == VLS::LedColorMode::Gradient ||
+        if (cyclingColors ||
+            effect.colorMode == VLS::LedColorMode::Gradient ||
             effect.colorMode == VLS::LedColorMode::ThreeColorGradient ||
             effect.colorMode == VLS::LedColorMode::ColorPulse ||
             effect.colorMode == VLS::LedColorMode::Alternating) {
@@ -2572,7 +2573,7 @@ static void RenderEditor() {
                 changed = true;
             }
         }
-        if (effect.colorMode == VLS::LedColorMode::ThreeColorGradient) {
+        if (cyclingColors || effect.colorMode == VLS::LedColorMode::ThreeColorGradient) {
             float tertiaryColor[3] = {
                 effect.tertiaryRed / 255.0f,
                 effect.tertiaryGreen / 255.0f,
@@ -2585,7 +2586,8 @@ static void RenderEditor() {
                 changed = true;
             }
         }
-        if (effect.colorMode == VLS::LedColorMode::Rainbow ||
+        if (cyclingColors ||
+            effect.colorMode == VLS::LedColorMode::Rainbow ||
             effect.colorMode == VLS::LedColorMode::Gradient ||
             effect.colorMode == VLS::LedColorMode::ThreeColorGradient) {
             const char* colorDirectionNames[] = {
