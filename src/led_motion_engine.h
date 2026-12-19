@@ -2407,14 +2407,12 @@ inline float EvaluateMotionIntensity(
 
     case LedMotionPattern::DiamondRipple:
     case LedMotionPattern::WRipple: {
-        // Water-like wavefronts: a clear leading contour travels outward
-        // from a compact center and returns inward. Secondary contours trail
-        // behind it, so the motion reads as ripples rather than a rigid zoom.
+        // Continuous traveling water ripples only: fixed wave geometry,
+        // with several moving wavefronts and no breathing/zoom effect.
         const bool diamond = pattern == LedMotionPattern::DiamondRipple;
-        const float cycle = phase < 0.5f ? phase * 2.0f : (1.0f - phase) * 2.0f;
-        const float expand = smoothEase(cycle);
-        const float maxTravel = diamond ? 0.78f : 0.30f;
-        const float front = 0.025f + maxTravel * expand;
+        const auto fract = [](float value) {
+            return value - std::floor(value);
+        };
         const float cellStep = 1.0f / static_cast<float>(
             std::max<uint16_t>(1u, std::max(columns, rows)));
         const float stroke = std::max(0.045f,
@@ -2433,49 +2431,40 @@ inline float EvaluateMotionIntensity(
 
         float fieldDistance = 0.0f;
         if (diamond) {
-            // Manhattan distance produces expanding diamond-shaped wavefronts.
+            // Static diamond distance field; wave rings travel through it.
             fieldDistance = std::fabs(x - 0.5f) * 0.90f +
                 std::fabs(y - 0.5f) * 0.96f;
         } else {
-            // W-shaped source line; its surrounding wavefronts spread
-            // perpendicular to the line instead of scaling one W outline.
-            const float wobble = 0.025f * std::sin(phase * PI2);
-            const float d0 = segDist(x,y,0.08f,0.24f+wobble,
-                0.29f,0.78f-wobble);
-            const float d1 = segDist(x,y,0.29f,0.78f-wobble,
-                0.50f,0.24f+wobble);
-            const float d2 = segDist(x,y,0.50f,0.24f+wobble,
-                0.71f,0.78f-wobble);
-            const float d3 = segDist(x,y,0.71f,0.78f-wobble,
-                0.92f,0.24f+wobble);
+            // Static W-shaped source line; ripple bands propagate away
+            // from the line without changing its size or silhouette.
+            const float d0 = segDist(x,y,0.08f,0.24f,0.29f,0.78f);
+            const float d1 = segDist(x,y,0.29f,0.78f,0.50f,0.24f);
+            const float d2 = segDist(x,y,0.50f,0.24f,0.71f,0.78f);
+            const float d3 = segDist(x,y,0.71f,0.78f,0.92f,0.24f);
             fieldDistance = std::min(std::min(d0,d1),std::min(d2,d3));
         }
 
+        // The wave phase advances linearly and wraps seamlessly. Each band
+        // fades as it passes; geometry itself never expands or contracts.
+        const float waveTravel = fract(phase) *
+            (diamond ? 0.90f : 0.42f);
         float result = 0.0f;
         const int ringCount = diamond ? 4 : 3;
-        const float ringSpacing = diamond ? 0.17f : 0.085f;
+        const float ringSpacing = diamond ? 0.19f : 0.11f;
         for (int ring = 0; ring < ringCount; ++ring) {
-            const float ringRadius = front - static_cast<float>(ring) * ringSpacing;
-            if (ringRadius <= 0.0f)
+            const float radius = waveTravel -
+                static_cast<float>(ring) * ringSpacing;
+            if (radius < 0.0f)
                 continue;
-            const float distance = std::fabs(fieldDistance - ringRadius);
+            const float distance = std::fabs(fieldDistance - radius);
             const float core = clamp01(1.0f - distance / stroke);
-            const float soft = clamp01(1.0f -
-                distance / (stroke * 2.8f)) * 0.28f;
-            const float trailFade = 1.0f - static_cast<float>(ring) *
-                (diamond ? 0.13f : 0.18f);
-            result = std::max(result, (core + soft) * trailFade);
+            const float halo = clamp01(1.0f -
+                distance / (stroke * 2.8f)) * 0.25f;
+            const float fade = 1.0f - static_cast<float>(ring) *
+                (diamond ? 0.14f : 0.20f);
+            result = std::max(result, (core + halo) * fade);
         }
-
-        // A subtle source pulse remains visible as the wavefront collapses,
-        // making the expand/contract cycle unmistakable on small matrices.
-        const float sourceRadius = diamond
-            ? fieldDistance
-            : fieldDistance;
-        const float source = clamp01(1.0f -
-            sourceRadius / (diamond ? 0.10f : 0.075f)) *
-            (1.0f - expand) * 0.42f;
-        return clamp01(std::max(result, source));
+        return clamp01(result);
     }
 
     case LedMotionPattern::DragonOrbitFlutter: { // Checkerboard Mountain Rise
