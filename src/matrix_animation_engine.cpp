@@ -2390,6 +2390,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
     // Per-pixel speed must not create a second clock that drifts from the
     // shared pattern/background field.
     const float colorPhase = localMotionFrame.phase;
+    const LedColorMode activeColorMode = ResolveLedColorMode(effect, timeMs);
 
     // Motion is evaluated once below from the selected LedMotionPattern.
     // Do not retain the legacy per-effect directional sweep here.
@@ -2901,7 +2902,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
         const float spread = effect.colorSpread < 0.1f ? 0.1f : effect.colorSpread;
         const float rawPosition = colorPosition * spread;
         const float blend = rawPosition - std::floor(rawPosition);
-        switch (effect.colorMode) {
+        switch (activeColorMode) {
         case LedColorMode::Gradient:
             red = ClampColor(static_cast<float>(red) * (1.0f - blend) + effect.secondaryRed * blend);
             green = ClampColor(static_cast<float>(green) * (1.0f - blend) + effect.secondaryGreen * blend);
