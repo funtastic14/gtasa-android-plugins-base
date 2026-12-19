@@ -2384,7 +2384,7 @@ bool MatrixAnimationEngine::EvaluatePixel(
         ? *motionFrame
         : BuildMotionFrameState(effect, timeMs, playback, motionIntervalMs);
     const float colorPosition = GetColorPosition(
-        effect.colorDirection, x, y, effect.colorSpread
+        ResolveLedColorDirection(effect, motionFrame.timeMs), x, y, effect.colorSpread
     );
     // Color and brightness sample the same placement-level phase.
     // Per-pixel speed must not create a second clock that drifts from the
