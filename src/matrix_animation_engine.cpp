@@ -212,6 +212,23 @@ static bool UsesPanelLocalGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::BoxSplitBurst:
     case LedMotionPattern::SinglePanelFlutterWave:
     case LedMotionPattern::PairPanelFlutterWave:
+    case LedMotionPattern::WSlide:
+    case LedMotionPattern::WScroll:
+    case LedMotionPattern::WWipe:
+    case LedMotionPattern::WMirror:
+    case LedMotionPattern::BracketSlide:
+    case LedMotionPattern::BracketScroll:
+    case LedMotionPattern::BracketWipe:
+    case LedMotionPattern::BracketMirror:
+    case LedMotionPattern::FrameSlide:
+    case LedMotionPattern::FrameScroll:
+    case LedMotionPattern::FrameWipe:
+    case LedMotionPattern::FrameMirror:
+    case LedMotionPattern::DiamondSlide:
+    case LedMotionPattern::DiamondScroll:
+    case LedMotionPattern::DiamondWipe:
+    case LedMotionPattern::DiamondMirror:
+    case LedMotionPattern::WRipple:
         return true;
     default:
         return false;
