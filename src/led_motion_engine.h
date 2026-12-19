@@ -2213,19 +2213,15 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::FrameWipe: case LedMotionPattern::FrameMirror:
     case LedMotionPattern::DiamondSlide: case LedMotionPattern::DiamondScroll:
     case LedMotionPattern::DiamondWipe: case LedMotionPattern::DiamondMirror: {
-        // One global canvas clock drives all physical panel slices.
+        // Matrix-native motion: evaluate the source geometry at a moving
+        // logical pixel coordinate. The shape is not a pre-rendered texture
+        // and its individual LED cells genuinely translate/reveal/reflect.
         const int id = static_cast<int>(pattern) -
             static_cast<int>(LedMotionPattern::WSlide);
-        const int shape = id / 4; // W, 《》, [], diamond
+        const int shape = id / 4; // W, brackets, open frames, diamond
         const int mode = id % 4;  // slide, scroll, wipe, mirror
-        const float cycle = phase;
-        const float angle = cycle * PI2;
-        const float sine = std::sin(angle);
-        const float cosine = std::cos(angle);
         const float cellStep = 1.0f / static_cast<float>(
             std::max<uint16_t>(1u, std::max(columns, rows)));
-        // Wider than a mathematical hairline so every shape survives a
-        // low-resolution 24x7 matrix and remains readable at a distance.
         const float stroke = std::max(0.052f,
             std::min(0.115f, cellStep * 2.35f));
         const auto segDist = [&](float px, float py,
@@ -2235,174 +2231,86 @@ inline float EvaluateMotionIntensity(
             const float len = vx * vx + vy * vy;
             const float q = len > 0.00001f
                 ? clamp01((wx * vx + wy * vy) / len) : 0.0f;
-            const float dx = px - (ax + q * vx);
-            const float dy = py - (ay + q * vy);
-            return std::sqrt(dx * dx + dy * dy);
+            const float ex = px - (ax + q * vx);
+            const float ey = py - (ay + q * vy);
+            return std::sqrt(ex * ex + ey * ey);
         };
-        const auto drawShape = [&](float ox, float oy,
-            float sx, float sy, float opacity) {
+        const auto sourceShape = [&](float px, float py) {
             float d = 1.0f;
-            if (shape == 0) { // W: deep, broad four-stroke zig-zag
-                const float left = ox - 0.44f * sx;
-                const float q1 = ox - 0.22f * sx;
-                const float mid = ox;
-                const float q3 = ox + 0.22f * sx;
-                const float right = ox + 0.44f * sx;
-                const float top = oy - 0.31f * sy;
-                const float bottom = oy + 0.31f * sy;
+            if (shape == 0) {
                 d = std::min(std::min(
-                    segDist(x,y,left,top,q1,bottom),
-                    segDist(x,y,q1,bottom,mid,top)),
-                    std::min(segDist(x,y,mid,top,q3,bottom),
-                        segDist(x,y,q3,bottom,right,top)));
-            } else if (shape == 1) { // opposed angle brackets 《 》
+                    segDist(px,py,0.06f,0.19f,0.28f,0.81f),
+                    segDist(px,py,0.28f,0.81f,0.50f,0.19f)),
+                    std::min(segDist(px,py,0.50f,0.19f,0.72f,0.81f),
+                        segDist(px,py,0.72f,0.81f,0.94f,0.19f)));
+            } else if (shape == 1) {
                 d = std::min(std::min(
-                    segDist(x,y,ox-0.40f*sx,oy-0.31f*sy,
-                        ox-0.12f*sx,oy),
-                    segDist(x,y,ox-0.12f*sx,oy,
-                        ox-0.40f*sx,oy+0.31f*sy)),
+                    segDist(px,py,0.12f,0.18f,0.34f,0.50f),
+                    segDist(px,py,0.34f,0.50f,0.12f,0.82f)),
                     std::min(
-                    segDist(x,y,ox+0.40f*sx,oy-0.31f*sy,
-                        ox+0.12f*sx,oy),
-                    segDist(x,y,ox+0.12f*sx,oy,
-                        ox+0.40f*sx,oy+0.31f*sy)));
-            } else if (shape == 2) { // two open rectangular frames [ ]
+                    segDist(px,py,0.88f,0.18f,0.66f,0.50f),
+                    segDist(px,py,0.66f,0.50f,0.88f,0.82f)));
+            } else if (shape == 2) {
                 d = std::min(std::min(
-                    segDist(x,y,ox-0.39f*sx,oy-0.33f*sy,
-                        ox-0.39f*sx,oy+0.33f*sy),
-                    segDist(x,y,ox-0.39f*sx,oy-0.33f*sy,
-                        ox-0.13f*sx,oy-0.33f*sy)),
+                    segDist(px,py,0.16f,0.20f,0.16f,0.80f),
+                    segDist(px,py,0.16f,0.20f,0.38f,0.20f)),
                     std::min(std::min(
-                    segDist(x,y,ox-0.39f*sx,oy+0.33f*sy,
-                        ox-0.13f*sx,oy+0.33f*sy),
-                    segDist(x,y,ox+0.39f*sx,oy-0.33f*sy,
-                        ox+0.39f*sx,oy+0.33f*sy)),
+                    segDist(px,py,0.16f,0.80f,0.38f,0.80f),
+                    segDist(px,py,0.84f,0.20f,0.84f,0.80f)),
                     std::min(
-                    segDist(x,y,ox+0.39f*sx,oy-0.33f*sy,
-                        ox+0.13f*sx,oy-0.33f*sy),
-                    segDist(x,y,ox+0.39f*sx,oy+0.33f*sy,
-                        ox+0.13f*sx,oy+0.33f*sy))));
-            } else { // diamond outline
+                    segDist(px,py,0.84f,0.20f,0.62f,0.20f),
+                    segDist(px,py,0.84f,0.80f,0.62f,0.80f))));
+            } else {
                 d = std::min(std::min(
-                    segDist(x,y,ox,oy-0.42f*sy,
-                        ox+0.39f*sx,oy),
-                    segDist(x,y,ox+0.39f*sx,oy,
-                        ox,oy+0.42f*sy)),
+                    segDist(px,py,0.50f,0.10f,0.88f,0.50f),
+                    segDist(px,py,0.88f,0.50f,0.50f,0.90f)),
                     std::min(
-                    segDist(x,y,ox,oy+0.42f*sy,
-                        ox-0.39f*sx,oy),
-                    segDist(x,y,ox-0.39f*sx,oy,
-                        ox,oy-0.42f*sy)));
+                    segDist(px,py,0.50f,0.90f,0.12f,0.50f),
+                    segDist(px,py,0.12f,0.50f,0.50f,0.10f)));
             }
             const float core = clamp01(1.0f - d / stroke);
-            const float softEdge = clamp01(1.0f -
-                std::max(0.0f, d - stroke * 0.55f) / (stroke * 1.8f));
-            return std::max(core, softEdge * 0.28f) *
-                clamp01(opacity);
+            const float feather = clamp01(1.0f -
+                std::max(0.0f,d-stroke*0.60f)/(stroke*1.65f));
+            return std::max(core,feather*0.22f);
         };
-
-        float intensity = 0.0f;
+        const float p = fract(phase);
+        float sampleX = x, sampleY = y;
+        float reveal = 1.0f;
         if (mode == 0) {
-            // SLIDE: each geometry follows its own path.
-            if (shape == 0) { // W: horizontal elastic bounce
-                const float cx = 0.5f + 0.43f * sine;
-                const float cy = 0.5f + 0.06f * std::sin(angle * 2.0f);
-                intensity = std::max(drawShape(cx,cy,1.0f,1.0f,1.0f),
-                    drawShape(cx-0.18f*sine,cy-0.10f,0.82f,0.84f,0.30f));
-            } else if (shape == 1) { // 《》: both brackets travel inward/outward
-                const float spread = 0.08f + 0.36f *
-                    (0.5f - 0.5f * cosine);
-                intensity = std::max(
-                    drawShape(0.5f-spread,0.5f,0.82f,0.94f,1.0f),
-                    drawShape(0.5f+spread,0.5f,0.82f,0.94f,1.0f));
-            } else if (shape == 2) { // []: vertical elevator slide with a diagonal echo
-                const float cy = 0.5f + 0.40f * sine;
-                intensity = std::max(
-                    drawShape(0.5f,cy,1.0f,0.92f,1.0f),
-                    drawShape(0.5f-0.13f*sine,cy-0.16f,0.78f,0.78f,0.28f));
-            } else { // ◇: breathing scale while drifting diagonally
-                const float scale = 0.62f + 0.38f *
-                    (0.5f - 0.5f * cosine);
-                intensity = drawShape(0.5f+0.13f*sine,
-                    0.5f-0.11f*std::sin(angle),scale,scale,1.0f);
-            }
+            // SLIDE: smooth back-and-forth pixel translation; source is
+            // sampled at inverse offset, so matrix cells actually travel.
+            const float travel = 0.5f - 0.5f * std::cos(p * PI2);
+            const float offset = (travel - 0.5f) * 1.16f;
+            sampleX = fract(x - offset);
+            if (shape == 1 || shape == 2)
+                sampleY = fract(y - offset * 0.72f);
         } else if (mode == 1) {
-            // SCROLL: different transport axes keep each shape family distinct.
-            if (shape == 1) { // 《》 descend in a repeated vertical queue
-                const float travel = cycle * 2.0f - 0.5f;
-                for (int copy=-1; copy<=1; ++copy)
-                    intensity = std::max(intensity,drawShape(0.5f,
-                        travel+static_cast<float>(copy),0.92f,0.90f,1.0f));
-            } else if (shape == 2) { // [] scroll horizontally as linked panels
-                const float travel = cycle * 2.0f - 0.5f;
-                for (int copy=-1; copy<=1; ++copy)
-                    intensity = std::max(intensity,drawShape(
-                        travel+static_cast<float>(copy),0.5f+0.12f*sine,
-                        0.96f,0.90f,1.0f));
-            } else {
-                const float travelX = cycle * 2.0f - 0.5f;
-                const float travelY = shape == 0
-                    ? 0.5f + 0.16f * std::sin(angle)
-                    : 0.5f - 0.20f * std::sin(angle);
-                for (int copy=-1; copy<=1; ++copy) {
-                    const float cx = travelX + static_cast<float>(copy);
-                    intensity = std::max(intensity,drawShape(cx,travelY,
-                        shape == 3 ? 0.82f : 0.94f,
-                        shape == 3 ? 0.82f : 0.90f,1.0f));
-                }
-            }
-            if (shape == 0 || shape == 3)
-                intensity = std::max(intensity,drawShape(
-                    1.0f-(cycle*2.0f-0.5f),0.5f-0.12f*sine,
-                    0.62f,0.68f,0.20f));
+            // SCROLL: unidirectional seamless wrap with repeated source
+            // geometry, unlike Slide's reversing path.
+            sampleX = fract(x - p);
+            sampleY = shape == 1 ? fract(y - p) : y;
+            if (shape == 2) sampleX = fract(x - p * 0.82f);
         } else if (mode == 2) {
-            // WIPE: the reveal direction is unique to each geometry.
-            const float edge = 0.5f - 0.5f * cosine;
-            float axis = x;
-            if (shape == 0) axis = x * 0.72f + y * 0.28f;
-            else if (shape == 1) axis = y;
-            else if (shape == 2) axis = std::fabs(x - 0.5f) * 2.0f;
-            else axis = std::fabs(x - 0.5f) + std::fabs(y - 0.5f);
-            const float feather = std::max(0.035f, cellStep * 1.8f);
-            const float glyph = drawShape(0.5f,0.5f,1.0f,1.0f,1.0f);
-            const float reveal = glyph * clamp01(
-                (edge - axis + feather) / (2.0f * feather));
-            const float frontier = clamp01(1.0f -
-                std::fabs(axis - edge) / feather);
-            intensity = std::max(reveal,frontier*0.92f);
+            // WIPE: source pixels remain in place; a travelling matrix
+            // frontier progressively uncovers then clears the full glyph.
+            const float front = p;
+            const float axis = shape == 1 ? y :
+                (shape == 3 ? std::fabs(x-0.5f)*2.0f : x);
+            const float feather = std::max(0.025f,cellStep*1.7f);
+            reveal = clamp01((front-axis+feather)/(2.0f*feather));
+            const float edge = clamp01(1.0f-
+                std::fabs(axis-front)/feather);
+            reveal = std::max(reveal,edge);
         } else {
-            // MIRROR: W splits left/right, brackets split top/bottom,
-            // frames form four corners, and diamonds pulse in four directions.
-            const float spread = 0.045f + 0.34f *
-                (0.5f - 0.5f * cosine);
-            const float tilt = 0.12f * sine;
-            const float scale = 0.90f + 0.10f *
-                (0.5f - 0.5f * std::cos(angle * 2.0f));
-            if (shape == 1) {
-                intensity = std::max(
-                    drawShape(0.5f,0.5f-spread,0.92f,0.82f,1.0f),
-                    drawShape(0.5f,0.5f+spread,0.92f,0.82f,1.0f));
-            } else if (shape == 2) {
-                for (int sx=-1; sx<=1; sx+=2)
-                    for (int sy=-1; sy<=1; sy+=2)
-                        intensity = std::max(intensity,drawShape(
-                            0.5f+static_cast<float>(sx)*spread*0.55f,
-                            0.5f+static_cast<float>(sy)*spread*0.55f,
-                            0.62f,0.62f,0.92f));
-            } else if (shape == 3) {
-                const float diamondScale = 0.52f + 0.48f *
-                    (0.5f - 0.5f * cosine);
-                intensity = drawShape(0.5f,0.5f,diamondScale,
-                    diamondScale,1.0f);
-            } else {
-                const float left = drawShape(0.5f-spread,0.5f+tilt,
-                    scale,0.96f,1.0f);
-                const float right = drawShape(0.5f+spread,0.5f-tilt,
-                    scale,0.96f,1.0f);
-                intensity = std::max(left,right);
-            }
+            // MIRROR: two independently sampled reflected halves converge
+            // and diverge around the center seam; no shape scaling.
+            const float fold = 0.5f - 0.5f * std::cos(p * PI2);
+            if (x < 0.5f) sampleX = fract(x + fold * 0.5f);
+            else sampleX = fract(1.0f-x + fold * 0.5f);
+            sampleY = shape == 1 ? (y < 0.5f ? y*2.0f : (1.0f-y)*2.0f) : y;
         }
-        return clamp01(intensity);
+        const float glyph = sourceShape(sampleX,sampleY);
+        return clamp01(glyph * reveal);
     }
 
     case LedMotionPattern::DiamondRipple:
