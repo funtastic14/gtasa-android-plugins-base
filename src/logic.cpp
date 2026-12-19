@@ -1065,7 +1065,8 @@ static void RenderEditor() {
         static const char* nativeRgbDirectionNames[] = {
             "Left to Right", "Right to Left", "Top to Bottom", "Bottom to Top",
             "Diagonal Down", "Diagonal Up", "Center to Out", "Out to Center",
-            "Rotate Clockwise", "Rotate Counterclockwise"
+            "Rotate Clockwise", "Rotate Counterclockwise",
+            "Front to Back", "Back to Front"
         };
         auto drawNativeRgbControls = [&](const char* label, VLS::NativeRgbColorMode& mode,
                                          VLS::LedColorDirection& direction,
@@ -1089,10 +1090,12 @@ static void RenderEditor() {
                     nativeLightsChanged = true;
                 }
             }
-            int dir = static_cast<int>(direction);
-            const std::string dirLabel = std::string(label) + " Direction";
-            if (ImGui::Combo(dirLabel.c_str(), &dir, nativeRgbDirectionNames, IM_ARRAYSIZE(nativeRgbDirectionNames))) {
-                direction = static_cast<VLS::LedColorDirection>(dir); nativeLightsChanged = true;
+            if (mode == VLS::NativeRgbColorMode::Rainbow) {
+                int dir = static_cast<int>(direction);
+                const std::string dirLabel = std::string(label) + " Direction";
+                if (ImGui::Combo(dirLabel.c_str(), &dir, nativeRgbDirectionNames, IM_ARRAYSIZE(nativeRgbDirectionNames))) {
+                    direction = static_cast<VLS::LedColorDirection>(dir); nativeLightsChanged = true;
+                }
             }
             const std::string speedLabel = std::string(label) + " Speed";
             const std::string satLabel = std::string(label) + " Saturation";
@@ -2487,15 +2490,54 @@ static void RenderEditor() {
         effect.type == VLS::LedEffectType::StroboWave ||
         effect.type == VLS::LedEffectType::StroboEyes;
     if (supportsPalette) {
-        const char* colorModeNames[] = {
+        const char* manualColorModeNames[] = {
             "Solid Color", "Two-Color Gradient", "Rainbow",
             "Three-Color Gradient", "Color Cycle", "Color Wave",
             "Color Pulse", "Alternating Colors"
         };
-        int colorMode = static_cast<int>(effect.colorMode);
-        if (ImGui::Combo("Color Style", &colorMode, colorModeNames, 8)) {
-            effect.colorMode = static_cast<VLS::LedColorMode>(colorMode);
+        const char* automaticColorModeNames[] = {
+            "Solid Color", "Two-Color Gradient", "Three-Color Gradient",
+            "Rainbow", "Color Cycle"
+        };
+        const bool cyclingColors = effect.colorPlayback != VLS::ColorPlaybackMode::Manual;
+        if (cyclingColors) {
+            int selected = 0;
+            switch (effect.colorMode) {
+                case VLS::LedColorMode::Gradient: selected = 1; break;
+                case VLS::LedColorMode::ThreeColorGradient: selected = 2; break;
+                case VLS::LedColorMode::Rainbow: selected = 3; break;
+                case VLS::LedColorMode::ColorCycle: selected = 4; break;
+                default: selected = 0; break;
+            }
+            if (ImGui::Combo("Color Style Pool / Sequence Start", &selected,
+                    automaticColorModeNames, IM_ARRAYSIZE(automaticColorModeNames))) {
+                static const VLS::LedColorMode modes[] = {
+                    VLS::LedColorMode::Solid, VLS::LedColorMode::Gradient,
+                    VLS::LedColorMode::ThreeColorGradient, VLS::LedColorMode::Rainbow,
+                    VLS::LedColorMode::ColorCycle
+                };
+                effect.colorMode = modes[selected];
+                changed = true;
+            }
+        } else {
+            int colorMode = static_cast<int>(effect.colorMode);
+            if (ImGui::Combo("Color Style", &colorMode, manualColorModeNames, IM_ARRAYSIZE(manualColorModeNames))) {
+                effect.colorMode = static_cast<VLS::LedColorMode>(colorMode);
+                changed = true;
+            }
+        }
+        const char* colorPlaybackNames[] = { "Manual", "Automatic", "Sequence", "Random" };
+        int colorPlayback = static_cast<int>(effect.colorPlayback);
+        if (ImGui::Combo("Color Playback", &colorPlayback, colorPlaybackNames, IM_ARRAYSIZE(colorPlaybackNames))) {
+            effect.colorPlayback = static_cast<VLS::ColorPlaybackMode>(colorPlayback);
             changed = true;
+        }
+        if (effect.colorPlayback != VLS::ColorPlaybackMode::Manual) {
+            int interval = static_cast<int>(effect.colorIntervalMs);
+            if (ImGui::SliderInt("Color Change Interval (ms)", &interval, 500, 30000)) {
+                effect.colorIntervalMs = static_cast<uint32_t>(interval);
+                changed = true;
+            }
         }
 
         if (effect.type == VLS::LedEffectType::StroboEyes &&
@@ -2543,16 +2585,26 @@ static void RenderEditor() {
                 changed = true;
             }
         }
-        if (effect.colorMode != VLS::LedColorMode::Solid &&
-            effect.colorMode != VLS::LedColorMode::ColorCycle &&
-            effect.colorMode != VLS::LedColorMode::ColorPulse) {
+        if (effect.colorMode == VLS::LedColorMode::Rainbow ||
+            effect.colorMode == VLS::LedColorMode::Gradient ||
+            effect.colorMode == VLS::LedColorMode::ThreeColorGradient) {
             const char* colorDirectionNames[] = {
                 "Left to Right", "Right to Left", "Top to Bottom", "Bottom to Top",
-                "Diagonal Down", "Diagonal Up", "Center Out", "Edges to Center"
+                "Diagonal Down", "Diagonal Up", "Center Out", "Edges to Center",
+                "Front to Back", "Back to Front"
             };
-            int direction = static_cast<int>(effect.colorDirection);
-            if (ImGui::Combo("Color Direction", &direction, colorDirectionNames, 8)) {
-                effect.colorDirection = static_cast<VLS::LedColorDirection>(direction);
+            static const VLS::LedColorDirection colorDirections[] = {
+                VLS::LedColorDirection::LeftToRight, VLS::LedColorDirection::RightToLeft,
+                VLS::LedColorDirection::TopToBottom, VLS::LedColorDirection::BottomToTop,
+                VLS::LedColorDirection::DiagonalDown, VLS::LedColorDirection::DiagonalUp,
+                VLS::LedColorDirection::CenterOut, VLS::LedColorDirection::EdgeToCenter,
+                VLS::LedColorDirection::FrontToBack, VLS::LedColorDirection::BackToFront
+            };
+            int direction = 0;
+            for (int i = 0; i < IM_ARRAYSIZE(colorDirections); ++i)
+                if (colorDirections[i] == effect.colorDirection) direction = i;
+            if (ImGui::Combo("Color Direction", &direction, colorDirectionNames, IM_ARRAYSIZE(colorDirectionNames))) {
+                effect.colorDirection = colorDirections[direction];
                 changed = true;
             }
             float spread = effect.colorSpread;
