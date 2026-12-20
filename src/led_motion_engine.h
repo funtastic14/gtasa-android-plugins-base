@@ -454,6 +454,22 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::DragonOrbitFlutter ||
         pattern == LedMotionPattern::DoubleCoreDotVortex ||
         pattern == LedMotionPattern::KineticFan ||
+        pattern == LedMotionPattern::WSlide ||
+        pattern == LedMotionPattern::WScroll ||
+        pattern == LedMotionPattern::WWipe ||
+        pattern == LedMotionPattern::WMirror ||
+        pattern == LedMotionPattern::BracketSlide ||
+        pattern == LedMotionPattern::BracketScroll ||
+        pattern == LedMotionPattern::BracketWipe ||
+        pattern == LedMotionPattern::BracketMirror ||
+        pattern == LedMotionPattern::FrameSlide ||
+        pattern == LedMotionPattern::FrameScroll ||
+        pattern == LedMotionPattern::FrameWipe ||
+        pattern == LedMotionPattern::FrameMirror ||
+        pattern == LedMotionPattern::DiamondSlide ||
+        pattern == LedMotionPattern::DiamondScroll ||
+        pattern == LedMotionPattern::DiamondWipe ||
+        pattern == LedMotionPattern::DiamondMirror ||
         pattern == LedMotionPattern::DiamondRipple ||
         pattern == LedMotionPattern::RippleTopHalfCircle ||
         pattern == LedMotionPattern::RippleBottomHalfCircle ||
@@ -2269,10 +2285,29 @@ inline float EvaluateMotionIntensity(
         // Matrix-native motion: evaluate the source geometry at a moving
         // logical pixel coordinate. The shape is not a pre-rendered texture
         // and its individual LED cells genuinely translate/reveal/reflect.
-        const int id = static_cast<int>(pattern) -
-            static_cast<int>(LedMotionPattern::WSlide);
-        const int shape = id / 4; // W, brackets, open frames, diamond
-        const int mode = id % 4;  // slide, scroll, wipe, mirror
+        // Explicit enum mapping: UI labels and geometry must never depend
+        // on arithmetic offsets between appended enum values.
+        int shape = -1; // 0=W, 1=X, 2=[], 3=diamond
+        int mode = -1;  // 0=slide, 1=scroll, 2=wipe, 3=mirror
+        switch (pattern) {
+        case LedMotionPattern::WSlide: shape=0; mode=0; break;
+        case LedMotionPattern::WScroll: shape=0; mode=1; break;
+        case LedMotionPattern::WWipe: shape=0; mode=2; break;
+        case LedMotionPattern::WMirror: shape=0; mode=3; break;
+        case LedMotionPattern::BracketSlide: shape=1; mode=0; break;
+        case LedMotionPattern::BracketScroll: shape=1; mode=1; break;
+        case LedMotionPattern::BracketWipe: shape=1; mode=2; break;
+        case LedMotionPattern::BracketMirror: shape=1; mode=3; break;
+        case LedMotionPattern::FrameSlide: shape=2; mode=0; break;
+        case LedMotionPattern::FrameScroll: shape=2; mode=1; break;
+        case LedMotionPattern::FrameWipe: shape=2; mode=2; break;
+        case LedMotionPattern::FrameMirror: shape=2; mode=3; break;
+        case LedMotionPattern::DiamondSlide: shape=3; mode=0; break;
+        case LedMotionPattern::DiamondScroll: shape=3; mode=1; break;
+        case LedMotionPattern::DiamondWipe: shape=3; mode=2; break;
+        case LedMotionPattern::DiamondMirror: shape=3; mode=3; break;
+        default: return 0.025f;
+        }
         const float cellStep = 1.0f / static_cast<float>(
             std::max<uint16_t>(1u, std::max(columns, rows)));
         const float stroke = std::max(0.052f,
@@ -2371,41 +2406,45 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::RippleBottomHalfCircle:
     case LedMotionPattern::RippleLeftHalfCircle:
     case LedMotionPattern::RippleRightHalfCircle: {
-        // Semicircular wavefronts start along one edge and advance across
-        // the matrix; only the inward-facing half of each circle is visible.
-        const float wave = fract(phase) * 1.12f;
+        // Four independent wavefronts travel from one edge toward the
+        // opposite side. Each front is a true 180-degree radial arc; staggered
+        // phase offsets keep several clean arcs visible without a hard reset.
         const float dx = x - 0.5f, dy = y - 0.5f;
         float radius = 0.0f;
         bool visible = false;
         switch (pattern) {
         case LedMotionPattern::RippleTopHalfCircle:
-            radius = std::sqrt(dx * dx + (y - 0.02f) * (y - 0.02f));
-            visible = y >= 0.02f; break;
+            radius = std::sqrt(dx * dx + y * y);
+            visible = y >= 0.0f; break;
         case LedMotionPattern::RippleBottomHalfCircle:
-            radius = std::sqrt(dx * dx + (y - 0.98f) * (y - 0.98f));
-            visible = y <= 0.98f; break;
+            radius = std::sqrt(dx * dx + (1.0f-y) * (1.0f-y));
+            visible = y <= 1.0f; break;
         case LedMotionPattern::RippleLeftHalfCircle:
-            radius = std::sqrt((x - 0.02f) * (x - 0.02f) + dy * dy);
-            visible = x >= 0.02f; break;
+            radius = std::sqrt(x * x + dy * dy);
+            visible = x >= 0.0f; break;
         case LedMotionPattern::RippleRightHalfCircle:
-            radius = std::sqrt((x - 0.98f) * (x - 0.98f) + dy * dy);
-            visible = x <= 0.98f; break;
+            radius = std::sqrt((1.0f-x) * (1.0f-x) + dy * dy);
+            visible = x <= 1.0f; break;
         default: break;
         }
         if (!visible) return 0.025f;
-        const float spacing = 0.22f;
+        const float maxRadius = 1.12f;
+        const float cellStep = 1.0f / static_cast<float>(
+            std::max<uint16_t>(1u, std::max(columns, rows)));
+        const float width = std::max(0.032f, std::min(0.075f, cellStep * 1.35f));
         float intensity = 0.0f;
         for (int ring = 0; ring < 4; ++ring) {
-            const float front = wave - static_cast<float>(ring) * spacing;
-            if (front < 0.0f) continue;
-            const float width = std::max(0.045f,
-                1.55f / static_cast<float>(std::max<uint16_t>(1u,
-                    std::max(columns, rows))));
-            const float band = clamp01(1.0f - std::fabs(radius - front) / width);
-            const float fade = 1.0f - static_cast<float>(ring) * 0.16f;
-            intensity = std::max(intensity, band * fade);
+            const float ringPhase = fract(phase +
+                static_cast<float>(ring) * 0.195f);
+            const float front = ringPhase * maxRadius;
+            const float distance = std::fabs(radius - front);
+            const float core = clamp01(1.0f - distance / width);
+            const float softEdge = clamp01(1.0f -
+                distance / (width * 2.2f)) * 0.18f;
+            const float fade = 1.0f - static_cast<float>(ring) * 0.13f;
+            intensity = std::max(intensity, (core + softEdge) * fade);
         }
-        return std::max(0.025f, intensity);
+        return std::max(0.025f, clamp01(intensity));
     }
     case LedMotionPattern::DiamondRipple:
     case LedMotionPattern::WRipple: {
