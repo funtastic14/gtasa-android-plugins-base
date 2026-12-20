@@ -212,22 +212,6 @@ static bool UsesPanelLocalGeometry(LedMotionPattern pattern) {
     case LedMotionPattern::BoxSplitBurst:
     case LedMotionPattern::SinglePanelFlutterWave:
     case LedMotionPattern::PairPanelFlutterWave:
-    case LedMotionPattern::WSlide:
-    case LedMotionPattern::WScroll:
-    case LedMotionPattern::WWipe:
-    case LedMotionPattern::WMirror:
-    case LedMotionPattern::BracketSlide:
-    case LedMotionPattern::BracketScroll:
-    case LedMotionPattern::BracketWipe:
-    case LedMotionPattern::BracketMirror:
-    case LedMotionPattern::FrameSlide:
-    case LedMotionPattern::FrameScroll:
-    case LedMotionPattern::FrameWipe:
-    case LedMotionPattern::FrameMirror:
-    case LedMotionPattern::DiamondSlide:
-    case LedMotionPattern::DiamondScroll:
-    case LedMotionPattern::DiamondWipe:
-    case LedMotionPattern::DiamondMirror:
         return true;
     default:
         return false;
@@ -297,10 +281,30 @@ bool UsesSharedCanvasMotion(LedMotionPattern pattern) {
     case LedMotionPattern::DiamondChainRelay:
     case LedMotionPattern::ShutterBloom:
     case LedMotionPattern::WaveformBridge:
-    // Diamond Ripple and Eight-Point Crystal Ripple use one shared canvas;
-    // the slide/scroll/wipe/mirror families intentionally use panel-local fields.
+    // Geometric slide/scroll/wipe/mirror patterns and all ripple variants
+    // are continuous fields across the complete panel stack.
+    case LedMotionPattern::WSlide:
+    case LedMotionPattern::WScroll:
+    case LedMotionPattern::WWipe:
+    case LedMotionPattern::WMirror:
+    case LedMotionPattern::BracketSlide:
+    case LedMotionPattern::BracketScroll:
+    case LedMotionPattern::BracketWipe:
+    case LedMotionPattern::BracketMirror:
+    case LedMotionPattern::FrameSlide:
+    case LedMotionPattern::FrameScroll:
+    case LedMotionPattern::FrameWipe:
+    case LedMotionPattern::FrameMirror:
+    case LedMotionPattern::DiamondSlide:
+    case LedMotionPattern::DiamondScroll:
+    case LedMotionPattern::DiamondWipe:
+    case LedMotionPattern::DiamondMirror:
     case LedMotionPattern::DiamondRipple:
     case LedMotionPattern::WRipple:
+    case LedMotionPattern::RippleTopHalfCircle:
+    case LedMotionPattern::RippleBottomHalfCircle:
+    case LedMotionPattern::RippleLeftHalfCircle:
+    case LedMotionPattern::RippleRightHalfCircle:
         return true;
     default:
         return false;
