@@ -516,6 +516,10 @@ static bool DrawMotionPatternSelector(
         case static_cast<int>(VLS::LedMotionPattern::DiamondMirror):
         case static_cast<int>(VLS::LedMotionPattern::DiamondRipple):
         case static_cast<int>(VLS::LedMotionPattern::WRipple):
+        case static_cast<int>(VLS::LedMotionPattern::RippleTopHalfCircle):
+        case static_cast<int>(VLS::LedMotionPattern::RippleBottomHalfCircle):
+        case static_cast<int>(VLS::LedMotionPattern::RippleLeftHalfCircle):
+        case static_cast<int>(VLS::LedMotionPattern::RippleRightHalfCircle):
             return 10;
         default:
             return index >= 0 && index < IM_ARRAYSIZE(familyForPattern)
@@ -1863,7 +1867,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Mirror Split Passage: mirrored polygon walls open a central corridor, drift diagonally, then glide back together with a soft elastic return.");
         ImGui::TextWrapped("Shutter Bloom: four broad shutter leaves open in multiple stages, vary their diagonal emphasis, then close with a smooth elastic return.");
         ImGui::TextWrapped("Sliding Panel Exchange: two broad rectangular panels glide on linked diagonal paths, exchange upper/lower positions and return in a seamless loop.");
-        ImGui::TextWrapped("W / 《》 / [] / ◇ Slide: broad geometry travels horizontally with a soft vertical bow and delayed echoes. Scroll sends a continuous diagonal procession of repeated forms. Wipe traces each geometry along its own sweep axis with a visible moving front. Mirror splits the shape into synchronized opposing copies that separate, tilt and return.");
+        ImGui::TextWrapped("W / X / [] / ◇ Slide: broad geometry travels horizontally with a soft vertical bow and delayed echoes. Scroll sends a continuous diagonal procession of repeated forms. Wipe traces each geometry along its own sweep axis with a visible moving front. Mirror splits the shape into synchronized opposing copies that separate, tilt and return.");
         ImGui::TextWrapped("Diamond Ripple expands and contracts three staggered diamond contours from the center. W Ripple does the same with three nested W-shaped contours. Both use a shared canvas clock and smooth, seamless breathing cycles.");
         ImGui::TextWrapped("Checkerboard Mountain Rise now builds a filled mountain silhouette with four moving checkerboard terraces, a visible summit and mirrored upward/downward travel.");
         ImGui::TextWrapped("Dragon Orbit Flutter divides each panel into three virtual columns: opposing vertical dragons on the sides and two counter-rotating, fading spiral dragons emerging from the center.");
