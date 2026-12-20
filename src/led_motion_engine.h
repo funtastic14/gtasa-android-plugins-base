@@ -87,8 +87,8 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::EdgeToCenter,
         LedMotionPattern::ZoomIn,
         LedMotionPattern::ZoomOut,
-        LedMotionPattern::FadeIn,
-        LedMotionPattern::FadeOut,
+        
+        
         LedMotionPattern::Flow,
         LedMotionPattern::Wave,
         LedMotionPattern::Diagonal,
@@ -99,7 +99,7 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::Spiral,
         LedMotionPattern::Starburst,
         LedMotionPattern::LaserWrite,
-        LedMotionPattern::LaserWeld,
+        
         LedMotionPattern::ArrowLeft,
         LedMotionPattern::ArrowRight,
         LedMotionPattern::ArrowUp,
@@ -129,7 +129,7 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::CometChase,
         LedMotionPattern::KnightScanner,
         LedMotionPattern::AuroraFlow,
-        LedMotionPattern::FlameFlicker,
+        
         LedMotionPattern::Waterfall,
         LedMotionPattern::Vortex,
         LedMotionPattern::SinglePanelFlutterWave,
@@ -225,7 +225,11 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::DiamondWipe,
         LedMotionPattern::DiamondMirror,
         LedMotionPattern::DiamondRipple,
-        LedMotionPattern::WRipple
+        LedMotionPattern::WRipple,
+        LedMotionPattern::RippleTopHalfCircle,
+        LedMotionPattern::RippleBottomHalfCircle,
+        LedMotionPattern::RippleLeftHalfCircle,
+        LedMotionPattern::RippleRightHalfCircle
     };
     constexpr uint32_t count = static_cast<uint32_t>(
         sizeof(activeOrder) / sizeof(activeOrder[0]));
@@ -426,6 +430,10 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::DiamondMirror:
     case LedMotionPattern::DiamondRipple:
     case LedMotionPattern::WRipple:
+    case LedMotionPattern::RippleTopHalfCircle:
+    case LedMotionPattern::RippleBottomHalfCircle:
+    case LedMotionPattern::RippleLeftHalfCircle:
+    case LedMotionPattern::RippleRightHalfCircle:
         patternRate = 0.5f; break;
     default: break;
     }
@@ -447,6 +455,10 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::DoubleCoreDotVortex ||
         pattern == LedMotionPattern::KineticFan ||
         pattern == LedMotionPattern::DiamondRipple ||
+        pattern == LedMotionPattern::RippleTopHalfCircle ||
+        pattern == LedMotionPattern::RippleBottomHalfCircle ||
+        pattern == LedMotionPattern::RippleLeftHalfCircle ||
+        pattern == LedMotionPattern::RippleRightHalfCircle ||
         pattern == LedMotionPattern::BlackHole ||
         pattern == LedMotionPattern::MeteorGalaxy;
     float panelPhaseOffset = phase - motionFract(elapsedCycles);
@@ -890,16 +902,21 @@ inline float EvaluateMotionIntensity(
     };
 
     switch (pattern) {
-    case LedMotionPattern::LeftToRight: {
-        const float d = fract(phase - x);
-        const float head = softLine(d - 0.105f, 0.0f, 0.105f);
-        const float tail = softLine(d - 0.29f, 0.0f, 0.24f) * 0.42f;
-        return std::max(0.025f, std::max(head, tail));
-    }
+    case LedMotionPattern::LeftToRight:
     case LedMotionPattern::RightToLeft: {
-        const float d = fract(phase - (1.0f - x));
-        const float head = softLine(d - 0.105f, 0.0f, 0.105f);
-        const float tail = softLine(d - 0.29f, 0.0f, 0.24f) * 0.42f;
+        // Crisp, full-height matrix runner: narrow bright front plus a short
+        // discrete tail. Avoid the broad feathered bands that blurred at distance.
+        const bool reverse = pattern == LedMotionPattern::RightToLeft;
+        const float travel = fract(phase);
+        const float headX = reverse ? 1.08f - travel * 1.16f : -0.08f + travel * 1.16f;
+        const float dx = reverse ? headX - x : x - headX;
+        const float cellWidth = 1.0f / static_cast<float>(
+            std::max<uint16_t>(1u, columns));
+        const float head = clamp01(1.0f - std::fabs(dx) /
+            std::max(0.035f, cellWidth * 0.72f));
+        const float tailDistance = reverse ? x - headX : headX - x;
+        const float tail = tailDistance > 0.0f && tailDistance < 0.20f
+            ? 0.58f * (1.0f - tailDistance / 0.20f) : 0.0f;
         return std::max(0.025f, std::max(head, tail));
     }
     case LedMotionPattern::CenterOut: {
@@ -2280,12 +2297,10 @@ inline float EvaluateMotionIntensity(
                     std::min(segDist(px,py,0.50f,0.19f,0.72f,0.81f),
                         segDist(px,py,0.72f,0.81f,0.94f,0.19f)));
             } else if (shape == 1) {
-                d = std::min(std::min(
-                    segDist(px,py,0.12f,0.18f,0.34f,0.50f),
-                    segDist(px,py,0.34f,0.50f,0.12f,0.82f)),
-                    std::min(
-                    segDist(px,py,0.88f,0.18f,0.66f,0.50f),
-                    segDist(px,py,0.66f,0.50f,0.88f,0.82f)));
+                // X glyph: two long diagonals cross through the matrix center.
+                d = std::min(
+                    segDist(px,py,0.12f,0.16f,0.88f,0.84f),
+                    segDist(px,py,0.88f,0.16f,0.12f,0.84f));
             } else if (shape == 2) {
                 d = std::min(std::min(
                     segDist(px,py,0.16f,0.20f,0.16f,0.80f),
@@ -2352,6 +2367,46 @@ inline float EvaluateMotionIntensity(
         return clamp01(glyph * reveal);
     }
 
+    case LedMotionPattern::RippleTopHalfCircle:
+    case LedMotionPattern::RippleBottomHalfCircle:
+    case LedMotionPattern::RippleLeftHalfCircle:
+    case LedMotionPattern::RippleRightHalfCircle: {
+        // Semicircular wavefronts start along one edge and advance across
+        // the matrix; only the inward-facing half of each circle is visible.
+        const float wave = fract(phase) * 1.12f;
+        const float dx = x - 0.5f, dy = y - 0.5f;
+        float radius = 0.0f;
+        bool visible = false;
+        switch (pattern) {
+        case LedMotionPattern::RippleTopHalfCircle:
+            radius = std::sqrt(dx * dx + (y - 0.02f) * (y - 0.02f));
+            visible = y >= 0.02f; break;
+        case LedMotionPattern::RippleBottomHalfCircle:
+            radius = std::sqrt(dx * dx + (y - 0.98f) * (y - 0.98f));
+            visible = y <= 0.98f; break;
+        case LedMotionPattern::RippleLeftHalfCircle:
+            radius = std::sqrt((x - 0.02f) * (x - 0.02f) + dy * dy);
+            visible = x >= 0.02f; break;
+        case LedMotionPattern::RippleRightHalfCircle:
+            radius = std::sqrt((x - 0.98f) * (x - 0.98f) + dy * dy);
+            visible = x <= 0.98f; break;
+        default: break;
+        }
+        if (!visible) return 0.025f;
+        const float spacing = 0.22f;
+        float intensity = 0.0f;
+        for (int ring = 0; ring < 4; ++ring) {
+            const float front = wave - static_cast<float>(ring) * spacing;
+            if (front < 0.0f) continue;
+            const float width = std::max(0.045f,
+                1.55f / static_cast<float>(std::max<uint16_t>(1u,
+                    std::max(columns, rows))));
+            const float band = clamp01(1.0f - std::fabs(radius - front) / width);
+            const float fade = 1.0f - static_cast<float>(ring) * 0.16f;
+            intensity = std::max(intensity, band * fade);
+        }
+        return std::max(0.025f, intensity);
+    }
     case LedMotionPattern::DiamondRipple:
     case LedMotionPattern::WRipple: {
         // Continuous traveling water ripples only: fixed wave geometry,
