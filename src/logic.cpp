@@ -1782,10 +1782,10 @@ static void RenderEditor() {
         effect.type != VLS::LedEffectType::RunningText) {
         static const char* motionNames[] = {
             "Left to Right", "Right to Left", "Center Out", "Edges to Center",
-            "Zoom In", "Zoom Out", "Rolling",
+            "Zoom In", "Zoom Out", "Fade In", "Fade Out", "Rolling",
             "Flow", "Wave", "Diagonal", "Ripple", "Pulse",
             "Alternate Rows", "Alternate Columns", "Checkerboard",
-            "Windmill", "Spiral", "Starburst", "Laser Write",
+            "Windmill", "Spiral", "Starburst", "Laser Write", "Laser Weld",
             "Chevron Runner - Left", "Chevron Runner - Right", "Chevron Runner - Up", "Chevron Runner - Down", "Chevron Opposing Pair",
             "Center Collision", "Center Burst", "Diagonal + Collision", "Diagonal + Center Burst",
             "Multi Collision", "Cross Burst", "Radial Burst", "Ping-Pong",
@@ -1794,7 +1794,7 @@ static void RenderEditor() {
             "Vertical Sweep", "Side Collision", "Corner Burst",
             "Twin Spiral", "Orbit Ring",
             "Meteor Shower", "Comet Chase", "Knight Scanner", "Heartbeat",
-            "Aurora Flow", "Prism Pulse", "Waterfall",
+            "Aurora Flow", "Prism Pulse", "Flame Flicker", "Waterfall",
             "Vortex", "Single Panel Flutter Wave",
             "Orbiting Beacons", "Curved Sweep", "Square Expand", "Square Collapse",
             "Circle Expand", "Circle Collapse", "Triangle Converge", "Comet Orbit",
