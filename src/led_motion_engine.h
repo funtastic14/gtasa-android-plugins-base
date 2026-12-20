@@ -45,7 +45,7 @@ inline LedMotionPattern ResolveMotionPattern(
     MotionPlaybackMode playback,
     uint32_t intervalMs
 ) {
-    const auto isRemovedPattern = [](LedMotionPattern pattern) {
+    const auto isUnavailablePattern = [](LedMotionPattern pattern) {
         switch (pattern) {
         case LedMotionPattern::AccumulateLeftToRight:
         case LedMotionPattern::AccumulateRightToLeft:
@@ -63,89 +63,151 @@ inline LedMotionPattern ResolveMotionPattern(
         case LedMotionPattern::QuadStreamCurvedPull:
         case LedMotionPattern::ChevronSpiralVortex:
         case LedMotionPattern::ChevronTeleportBurst:
+        case LedMotionPattern::Rolling:
+        case LedMotionPattern::AlternateRows:
+        case LedMotionPattern::AlternateColumns:
+        case LedMotionPattern::MultiAxisCenterBurst:
+        case LedMotionPattern::MirrorDiagonalDiverge:
+        case LedMotionPattern::RetiredAdvancedMotionSlot:
             return true;
         default:
-            return pattern == LedMotionPattern::Rolling ||
-                pattern == LedMotionPattern::AlternateRows ||
-                pattern == LedMotionPattern::AlternateColumns ||
-                pattern == LedMotionPattern::MultiAxisCenterBurst ||
-                pattern == LedMotionPattern::MirrorDiagonalDiverge;
+            return false;
         }
     };
     if (playback == MotionPlaybackMode::Manual)
-        return (effect.motionPattern == LedMotionPattern::RetiredAdvancedMotionSlot ||
-                isRemovedPattern(effect.motionPattern))
+        return isUnavailablePattern(effect.motionPattern)
             ? LedMotionPattern::LeftToRight : effect.motionPattern;
-    const uint32_t interval = intervalMs < 500 ? 500 : intervalMs;
-    const uint32_t step = timeMs / interval;
-    static const LedMotionPattern sequentialOrder[] = {
-        LedMotionPattern::LeftToRight, LedMotionPattern::RightToLeft,
-        LedMotionPattern::CenterOut, LedMotionPattern::EdgeToCenter,
-        LedMotionPattern::ZoomIn, LedMotionPattern::ZoomOut,
-        LedMotionPattern::FadeIn, LedMotionPattern::FadeOut,
-        LedMotionPattern::Flow, LedMotionPattern::Wave, LedMotionPattern::Diagonal,
-        LedMotionPattern::Ripple, LedMotionPattern::Pulse, LedMotionPattern::Checkerboard,
-        LedMotionPattern::Windmill, LedMotionPattern::Spiral, LedMotionPattern::Starburst,
-        LedMotionPattern::LaserWrite, LedMotionPattern::LaserWeld,
-        LedMotionPattern::ArrowLeft, LedMotionPattern::ArrowRight,
-        LedMotionPattern::ArrowUp, LedMotionPattern::ArrowDown,
-        LedMotionPattern::OpposingArrows, LedMotionPattern::CenterCollision,
-        LedMotionPattern::CenterBurst, LedMotionPattern::DiagonalCollision,
-        LedMotionPattern::DiagonalCenterBurst, LedMotionPattern::MultiCollision,
-        LedMotionPattern::CrossBurst, LedMotionPattern::RadialBurst,
-        LedMotionPattern::PingPong, LedMotionPattern::MirrorReflection,
-        LedMotionPattern::ReflectiveWave, LedMotionPattern::CollisionRebound,
-        LedMotionPattern::CenterSplit, LedMotionPattern::DualFlow,
-        LedMotionPattern::MirroredDiagonal, LedMotionPattern::DoubleRebound,
-        LedMotionPattern::VerticalSweep, LedMotionPattern::SideCollision,
-        LedMotionPattern::CornerBurst, LedMotionPattern::TwinSpiral,
-        LedMotionPattern::OrbitRing, LedMotionPattern::MeteorShower,
-        LedMotionPattern::CometChase, LedMotionPattern::KnightScanner,
-        LedMotionPattern::Heartbeat, LedMotionPattern::AuroraFlow,
-        LedMotionPattern::PrismPulse, LedMotionPattern::FlameFlicker,
-        LedMotionPattern::Waterfall, LedMotionPattern::Vortex,
-        LedMotionPattern::SinglePanelFlutterWave, LedMotionPattern::OrbitingBeacons,
-        LedMotionPattern::CurvedSweep, LedMotionPattern::SquareExpand,
-        LedMotionPattern::SquareCollapse, LedMotionPattern::CircleExpand,
-        LedMotionPattern::CircleCollapse, LedMotionPattern::TriangleConverge,
-        LedMotionPattern::CometOrbit, LedMotionPattern::LadderSweepPulse,
-        LedMotionPattern::ChevronCascade, LedMotionPattern::LadderSweep,
-        LedMotionPattern::TripleMirrorWave, LedMotionPattern::SegmentedCenterExpand,
-        LedMotionPattern::AccumulateLeftToRight, LedMotionPattern::AccumulateRightToLeft,
-        LedMotionPattern::AccumulateCenterOut, LedMotionPattern::AccumulateEdgesToCenter,
-        LedMotionPattern::SideAnchoredCenterSlider, LedMotionPattern::CenterAnchoredSideSlider,
-        LedMotionPattern::TetrisDrop, LedMotionPattern::DnaHelix,
-        LedMotionPattern::MorseSignal, LedMotionPattern::GlyphMorph,
-        LedMotionPattern::PixelShuffle, LedMotionPattern::EqualizerBars,
-        LedMotionPattern::CellularPulse, LedMotionPattern::LadderSweepReverse,
-        LedMotionPattern::LadderSweepCenterOut, LedMotionPattern::LadderSweepCenterIn,
-        LedMotionPattern::LadderSweepDoubleRunner, LedMotionPattern::GatlingGun,
-        LedMotionPattern::LadderSweepDiagonal, LedMotionPattern::LadderSweepVertical,
-        LedMotionPattern::LadderSweepAlternating, LedMotionPattern::MirrorDiagonalCross,
-        LedMotionPattern::MirrorDiagonalConverge, LedMotionPattern::SegmentedFlutterWave,
-        LedMotionPattern::MirrorDiagonalReverse, LedMotionPattern::MirrorDiagonalDouble,
-        LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::BulletBarrage,
-        LedMotionPattern::DualCounterRotatingWindmills, LedMotionPattern::CenterClashDispersion,
-        LedMotionPattern::DoubleSegmentedFlutterWave, LedMotionPattern::TripleSegmentedFlutterWave,
-        LedMotionPattern::FiveDragonsSequential, LedMotionPattern::FiveDragonsTeleport,
-        LedMotionPattern::PanelSegmentedFlutterWave, LedMotionPattern::PairedPanelSegmentedFlutterWave,
+
+    // Canonical active inventory: same enum order and exclusions as the ImGui selector.
+    // Automatic, Random and Sequential all consume this one list.
+    static const LedMotionPattern activeOrder[] = {
+        LedMotionPattern::LeftToRight,
+        LedMotionPattern::RightToLeft,
+        LedMotionPattern::CenterOut,
+        LedMotionPattern::EdgeToCenter,
+        LedMotionPattern::ZoomIn,
+        LedMotionPattern::ZoomOut,
+        LedMotionPattern::FadeIn,
+        LedMotionPattern::FadeOut,
+        LedMotionPattern::Flow,
+        LedMotionPattern::Wave,
+        LedMotionPattern::Diagonal,
+        LedMotionPattern::Ripple,
+        LedMotionPattern::Pulse,
+        LedMotionPattern::Checkerboard,
+        LedMotionPattern::Windmill,
+        LedMotionPattern::Spiral,
+        LedMotionPattern::Starburst,
+        LedMotionPattern::LaserWrite,
+        LedMotionPattern::LaserWeld,
+        LedMotionPattern::ArrowLeft,
+        LedMotionPattern::ArrowRight,
+        LedMotionPattern::ArrowUp,
+        LedMotionPattern::ArrowDown,
+        LedMotionPattern::OpposingArrows,
+        LedMotionPattern::CenterCollision,
+        LedMotionPattern::CenterBurst,
+        LedMotionPattern::DiagonalCollision,
+        LedMotionPattern::DiagonalCenterBurst,
+        LedMotionPattern::MultiCollision,
+        LedMotionPattern::CrossBurst,
+        LedMotionPattern::RadialBurst,
+        LedMotionPattern::PingPong,
+        LedMotionPattern::MirrorReflection,
+        LedMotionPattern::ReflectiveWave,
+        LedMotionPattern::CollisionRebound,
+        LedMotionPattern::CenterSplit,
+        LedMotionPattern::DualFlow,
+        LedMotionPattern::MirroredDiagonal,
+        LedMotionPattern::DoubleRebound,
+        LedMotionPattern::VerticalSweep,
+        LedMotionPattern::SideCollision,
+        LedMotionPattern::CornerBurst,
+        LedMotionPattern::TwinSpiral,
+        LedMotionPattern::OrbitRing,
+        LedMotionPattern::MeteorShower,
+        LedMotionPattern::CometChase,
+        LedMotionPattern::KnightScanner,
+        LedMotionPattern::AuroraFlow,
+        LedMotionPattern::FlameFlicker,
+        LedMotionPattern::Waterfall,
+        LedMotionPattern::Vortex,
+        LedMotionPattern::SinglePanelFlutterWave,
+        LedMotionPattern::OrbitingBeacons,
+        LedMotionPattern::CurvedSweep,
+        LedMotionPattern::SquareExpand,
+        LedMotionPattern::SquareCollapse,
+        LedMotionPattern::CircleExpand,
+        LedMotionPattern::CircleCollapse,
+        LedMotionPattern::LadderSweepPulse,
+        LedMotionPattern::ChevronCascade,
+        LedMotionPattern::LadderSweep,
+        LedMotionPattern::TripleMirrorWave,
+        LedMotionPattern::SegmentedCenterExpand,
+        LedMotionPattern::SideAnchoredCenterSlider,
+        LedMotionPattern::CenterAnchoredSideSlider,
+        LedMotionPattern::DnaHelix,
+        LedMotionPattern::MorseSignal,
+        LedMotionPattern::GlyphMorph,
+        LedMotionPattern::PixelShuffle,
+        LedMotionPattern::EqualizerBars,
+        LedMotionPattern::LadderSweepReverse,
+        LedMotionPattern::LadderSweepCenterOut,
+        LedMotionPattern::LadderSweepCenterIn,
+        LedMotionPattern::LadderSweepDoubleRunner,
+        LedMotionPattern::GatlingGun,
+        LedMotionPattern::LadderSweepDiagonal,
+        LedMotionPattern::LadderSweepVertical,
+        LedMotionPattern::LadderSweepAlternating,
+        LedMotionPattern::MirrorDiagonalCross,
+        LedMotionPattern::MirrorDiagonalConverge,
+        LedMotionPattern::SegmentedFlutterWave,
+        LedMotionPattern::MirrorDiagonalReverse,
+        LedMotionPattern::MirrorDiagonalDouble,
+        LedMotionPattern::MirrorDiagonalDiamond,
+        LedMotionPattern::BulletBarrage,
+        LedMotionPattern::DualCounterRotatingWindmills,
+        LedMotionPattern::CenterClashDispersion,
+        LedMotionPattern::DoubleSegmentedFlutterWave,
+        LedMotionPattern::TripleSegmentedFlutterWave,
+        LedMotionPattern::FiveDragonsSequential,
+        LedMotionPattern::FiveDragonsTeleport,
+        LedMotionPattern::PanelSegmentedFlutterWave,
+        LedMotionPattern::PairedPanelSegmentedFlutterWave,
         LedMotionPattern::PairedPanelSegmentedFlutterWaveV2,
         LedMotionPattern::PairedPanelSegmentedFlutterWaveV3,
         LedMotionPattern::PairedPanelSegmentedFlutterWaveV4,
-        LedMotionPattern::BoxCrossfire, LedMotionPattern::BoxSplitBurst,
-        LedMotionPattern::ChevronDoubleRunner, LedMotionPattern::ChevronTripleRunner,
-        LedMotionPattern::ChevronDoubleOpposingPair, LedMotionPattern::ChevronTripleOpposingPair,
-        LedMotionPattern::ChevronFadeTrail, LedMotionPattern::ChevronDelayedCascade,
-        LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex,
-        LedMotionPattern::DotSpiral, LedMotionPattern::TwinDotVortex,
+        LedMotionPattern::BoxCrossfire,
+        LedMotionPattern::BoxSplitBurst,
+        LedMotionPattern::ChevronDoubleRunner,
+        LedMotionPattern::ChevronTripleRunner,
+        LedMotionPattern::ChevronDoubleOpposingPair,
+        LedMotionPattern::ChevronTripleOpposingPair,
+        LedMotionPattern::ChevronFadeTrail,
+        LedMotionPattern::ChevronDelayedCascade,
+        LedMotionPattern::DotSpiral,
+        LedMotionPattern::TwinDotVortex,
         LedMotionPattern::DoubleCoreDotVortex,
-        LedMotionPattern::TwinStreamSerpentine, LedMotionPattern::QuadStreamSerpentine,
-        LedMotionPattern::TwinStreamCurvedPull, LedMotionPattern::QuadStreamCurvedPull,
-        LedMotionPattern::BlackHole, LedMotionPattern::PinballRicochet,
-        LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
-        LedMotionPattern::HolographicDimension, LedMotionPattern::HolographicKaleidoscope,
+        LedMotionPattern::BlackHole,
+        LedMotionPattern::DragonOrbitFlutter,
+        LedMotionPattern::PinballRicochet,
+        LedMotionPattern::KineticFan,
+        LedMotionPattern::MechanicalIris,
+        LedMotionPattern::HolographicDimension,
+        LedMotionPattern::HolographicKaleidoscope,
         LedMotionPattern::MeteorGalaxy,
         LedMotionPattern::PairPanelFlutterWave,
+        LedMotionPattern::PrismKaleidoMatrix,
+        LedMotionPattern::MirrorFacetCascade,
+        LedMotionPattern::InfiniteMirrorRecursion,
+        LedMotionPattern::KaleidoMirrorFolding,
+        LedMotionPattern::HolographicTessellation,
+        LedMotionPattern::GeometricFractalBloom,
+        LedMotionPattern::TwinCrescentSweep,
+        LedMotionPattern::SpiralFreeMirrorFlip,
+        LedMotionPattern::DiamondChainRelay,
+        LedMotionPattern::ShutterBloom,
+        LedMotionPattern::WaveformBridge,
         LedMotionPattern::WSlide,
         LedMotionPattern::WScroll,
         LedMotionPattern::WWipe,
@@ -162,139 +224,28 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::DiamondScroll,
         LedMotionPattern::DiamondWipe,
         LedMotionPattern::DiamondMirror,
-        LedMotionPattern::WRipple,
-        LedMotionPattern::PrismKaleidoMatrix,
-        LedMotionPattern::MirrorFacetCascade,
-        LedMotionPattern::InfiniteMirrorRecursion,
-        LedMotionPattern::KaleidoMirrorFolding,
-        LedMotionPattern::HolographicTessellation,
-        LedMotionPattern::GeometricFractalBloom
+        LedMotionPattern::DiamondRipple,
+        LedMotionPattern::WRipple
     };
-    const uint32_t count = static_cast<uint32_t>(
-        sizeof(sequentialOrder) / sizeof(sequentialOrder[0]));
-    if (playback == MotionPlaybackMode::Sequential) {
-        for (uint32_t offset = 0; offset < count; ++offset) {
-            const LedMotionPattern candidate = sequentialOrder[(step + offset) % count];
-            if (!isRemovedPattern(candidate)) return candidate;
-        }
-        return LedMotionPattern::LeftToRight;
+    constexpr uint32_t count = static_cast<uint32_t>(
+        sizeof(activeOrder) / sizeof(activeOrder[0]));
+    const uint32_t interval = intervalMs < 500u ? 500u : intervalMs;
+    const uint32_t step = timeMs / interval;
+
+    if (playback == MotionPlaybackMode::Sequential ||
+        playback == MotionPlaybackMode::Automatic) {
+        return activeOrder[step % count];
     }
-    if (playback == MotionPlaybackMode::Automatic) {
-        static const LedMotionPattern automaticOrder[] = {
-            LedMotionPattern::LeftToRight, LedMotionPattern::CenterOut,
-            LedMotionPattern::ZoomIn, LedMotionPattern::Wave,
-            LedMotionPattern::Ripple, LedMotionPattern::Windmill,
-            LedMotionPattern::Spiral, LedMotionPattern::Starburst,
-            LedMotionPattern::LaserWrite, LedMotionPattern::LaserWeld,
-            LedMotionPattern::ArrowLeft, LedMotionPattern::ArrowRight,
-            LedMotionPattern::ArrowUp, LedMotionPattern::ArrowDown,
-            LedMotionPattern::OpposingArrows,
-            LedMotionPattern::CenterCollision, LedMotionPattern::CenterBurst,
-            LedMotionPattern::DiagonalCollision, LedMotionPattern::DiagonalCenterBurst,
-            LedMotionPattern::MultiCollision, LedMotionPattern::CrossBurst,
-            LedMotionPattern::RadialBurst, LedMotionPattern::PingPong,
-            LedMotionPattern::MirrorReflection, LedMotionPattern::ReflectiveWave,
-            LedMotionPattern::CollisionRebound, LedMotionPattern::CenterSplit,
-            LedMotionPattern::DualFlow, LedMotionPattern::MirroredDiagonal,
-            LedMotionPattern::DoubleRebound,
-            LedMotionPattern::VerticalSweep, LedMotionPattern::SideCollision,
-            LedMotionPattern::CornerBurst, LedMotionPattern::TwinSpiral,
-            LedMotionPattern::OrbitRing,
-            LedMotionPattern::MeteorShower, LedMotionPattern::CometChase,
-            LedMotionPattern::KnightScanner, LedMotionPattern::Heartbeat,
-            LedMotionPattern::AuroraFlow, LedMotionPattern::PrismPulse,
-            LedMotionPattern::FlameFlicker, LedMotionPattern::Waterfall,
-            LedMotionPattern::Vortex, LedMotionPattern::SinglePanelFlutterWave,
-            LedMotionPattern::OrbitingBeacons, LedMotionPattern::CurvedSweep,
-            LedMotionPattern::SquareExpand, LedMotionPattern::SquareCollapse,
-            LedMotionPattern::CircleExpand, LedMotionPattern::CircleCollapse,
-            LedMotionPattern::TriangleConverge, LedMotionPattern::CometOrbit,
-            LedMotionPattern::RightToLeft, LedMotionPattern::EdgeToCenter,
-            LedMotionPattern::ZoomOut, LedMotionPattern::Flow,
-            LedMotionPattern::LadderSweepPulse, LedMotionPattern::ChevronCascade,
-            LedMotionPattern::LadderSweep,
-            LedMotionPattern::TripleMirrorWave, LedMotionPattern::SegmentedCenterExpand,
-            LedMotionPattern::AccumulateLeftToRight, LedMotionPattern::AccumulateRightToLeft,
-            LedMotionPattern::AccumulateCenterOut, LedMotionPattern::AccumulateEdgesToCenter,
-            LedMotionPattern::SideAnchoredCenterSlider, LedMotionPattern::CenterAnchoredSideSlider,
-            LedMotionPattern::TetrisDrop, LedMotionPattern::DnaHelix,
-            LedMotionPattern::MorseSignal, LedMotionPattern::GlyphMorph,
-            LedMotionPattern::PixelShuffle, LedMotionPattern::EqualizerBars,
-            LedMotionPattern::CellularPulse,
-            LedMotionPattern::LadderSweepReverse, LedMotionPattern::LadderSweepCenterOut,
-            LedMotionPattern::LadderSweepCenterIn, LedMotionPattern::LadderSweepDoubleRunner,
-            LedMotionPattern::GatlingGun, LedMotionPattern::LadderSweepDiagonal,
-            LedMotionPattern::LadderSweepVertical, LedMotionPattern::LadderSweepAlternating,
-            LedMotionPattern::MirrorDiagonalCross, LedMotionPattern::MirrorDiagonalConverge,
-            LedMotionPattern::SegmentedFlutterWave,
-            LedMotionPattern::MirrorDiagonalReverse, LedMotionPattern::MirrorDiagonalDouble,
-            LedMotionPattern::MirrorDiagonalDiamond, LedMotionPattern::BulletBarrage,
-            LedMotionPattern::DualCounterRotatingWindmills, LedMotionPattern::CenterClashDispersion,
-            LedMotionPattern::DoubleSegmentedFlutterWave,
-            LedMotionPattern::TripleSegmentedFlutterWave,
-            LedMotionPattern::FiveDragonsSequential,
-            LedMotionPattern::FiveDragonsTeleport,
-            LedMotionPattern::PanelSegmentedFlutterWave,
-            LedMotionPattern::PairedPanelSegmentedFlutterWave,
-            LedMotionPattern::PairedPanelSegmentedFlutterWaveV2,
-            LedMotionPattern::PairedPanelSegmentedFlutterWaveV3,
-            LedMotionPattern::PairedPanelSegmentedFlutterWaveV4,
-            LedMotionPattern::BoxCrossfire, LedMotionPattern::BoxSplitBurst,
-            LedMotionPattern::ChevronDoubleRunner, LedMotionPattern::ChevronTripleRunner,
-            LedMotionPattern::ChevronDoubleOpposingPair, LedMotionPattern::ChevronTripleOpposingPair,
-            LedMotionPattern::ChevronFadeTrail, LedMotionPattern::ChevronDelayedCascade,
-            LedMotionPattern::ChevronTeleportBurst, LedMotionPattern::ChevronSpiralVortex,
-            LedMotionPattern::DotSpiral, LedMotionPattern::TwinDotVortex,
-            LedMotionPattern::DoubleCoreDotVortex,
-            LedMotionPattern::TwinStreamSerpentine, LedMotionPattern::QuadStreamSerpentine,
-            LedMotionPattern::TwinStreamCurvedPull, LedMotionPattern::QuadStreamCurvedPull,
-            LedMotionPattern::BlackHole, LedMotionPattern::PinballRicochet,
-            LedMotionPattern::KineticFan, LedMotionPattern::MechanicalIris,
-            LedMotionPattern::HolographicDimension, LedMotionPattern::HolographicKaleidoscope,
-            LedMotionPattern::MeteorGalaxy,
-            LedMotionPattern::PairPanelFlutterWave,
-            LedMotionPattern::WSlide,
-            LedMotionPattern::WScroll,
-            LedMotionPattern::WWipe,
-            LedMotionPattern::WMirror,
-            LedMotionPattern::BracketSlide,
-            LedMotionPattern::BracketScroll,
-            LedMotionPattern::BracketWipe,
-            LedMotionPattern::BracketMirror,
-            LedMotionPattern::FrameSlide,
-            LedMotionPattern::FrameScroll,
-            LedMotionPattern::FrameWipe,
-            LedMotionPattern::FrameMirror,
-            LedMotionPattern::DiamondSlide,
-            LedMotionPattern::DiamondScroll,
-            LedMotionPattern::DiamondWipe,
-            LedMotionPattern::DiamondMirror,
-            LedMotionPattern::WRipple,
-            LedMotionPattern::PrismKaleidoMatrix,
-            LedMotionPattern::MirrorFacetCascade,
-            LedMotionPattern::InfiniteMirrorRecursion,
-            LedMotionPattern::KaleidoMirrorFolding,
-            LedMotionPattern::HolographicTessellation,
-            LedMotionPattern::GeometricFractalBloom
-        };
-        const uint32_t size = static_cast<uint32_t>(sizeof(automaticOrder) / sizeof(automaticOrder[0]));
-        for (uint32_t offset = 0; offset < size; ++offset) {
-            const LedMotionPattern candidate = automaticOrder[(step + offset) % size];
-            if (!isRemovedPattern(candidate)) return candidate;
-        }
-        return LedMotionPattern::LeftToRight;
-    }
-    uint32_t value = step ^ (effect.motionPattern == LedMotionPattern::LeftToRight ? 0x9E3779B9u : 0x85EBCA6Bu);
+
+    // Random selects from exactly the same active inventory.
+    uint32_t value = step ^
+        (static_cast<uint32_t>(effect.motionPattern) * 0x9E3779B9u);
     value ^= value >> 16;
     value *= 0x7FEB352Du;
     value ^= value >> 15;
     value *= 0x846CA68Bu;
     value ^= value >> 16;
-    for (uint32_t offset = 0; offset < count; ++offset) {
-        const LedMotionPattern candidate = sequentialOrder[(value + offset) % count];
-        if (!isRemovedPattern(candidate)) return candidate;
-    }
-    return LedMotionPattern::LeftToRight;
+    return activeOrder[value % count];
 }
 
 inline LedColorMode ResolveLedColorMode(const LedEffectConfig& effect, uint32_t timeMs) {
