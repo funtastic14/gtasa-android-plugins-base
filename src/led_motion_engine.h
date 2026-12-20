@@ -454,22 +454,6 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::DragonOrbitFlutter ||
         pattern == LedMotionPattern::DoubleCoreDotVortex ||
         pattern == LedMotionPattern::KineticFan ||
-        pattern == LedMotionPattern::WSlide ||
-        pattern == LedMotionPattern::WScroll ||
-        pattern == LedMotionPattern::WWipe ||
-        pattern == LedMotionPattern::WMirror ||
-        pattern == LedMotionPattern::BracketSlide ||
-        pattern == LedMotionPattern::BracketScroll ||
-        pattern == LedMotionPattern::BracketWipe ||
-        pattern == LedMotionPattern::BracketMirror ||
-        pattern == LedMotionPattern::FrameSlide ||
-        pattern == LedMotionPattern::FrameScroll ||
-        pattern == LedMotionPattern::FrameWipe ||
-        pattern == LedMotionPattern::FrameMirror ||
-        pattern == LedMotionPattern::DiamondSlide ||
-        pattern == LedMotionPattern::DiamondScroll ||
-        pattern == LedMotionPattern::DiamondWipe ||
-        pattern == LedMotionPattern::DiamondMirror ||
         pattern == LedMotionPattern::DiamondRipple ||
         pattern == LedMotionPattern::RippleTopHalfCircle ||
         pattern == LedMotionPattern::RippleBottomHalfCircle ||
