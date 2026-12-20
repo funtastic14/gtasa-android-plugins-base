@@ -249,7 +249,10 @@ enum class LedMotionPattern : uint8_t {
     FrameSlide, FrameScroll, FrameWipe, FrameMirror,
     DiamondSlide, DiamondScroll, DiamondWipe, DiamondMirror,
     // Expanding / contracting ripple contours; appended to preserve saved IDs.
-    DiamondRipple, WRipple
+    DiamondRipple, WRipple,
+    // Directional half-circle ripples appended to preserve existing saved IDs.
+    RippleTopHalfCircle, RippleBottomHalfCircle,
+    RippleLeftHalfCircle, RippleRightHalfCircle
 };
 
 
