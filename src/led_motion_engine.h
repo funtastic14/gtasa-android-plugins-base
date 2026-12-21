@@ -2377,12 +2377,10 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::FrameWipe: case LedMotionPattern::FrameMirror:
     case LedMotionPattern::DiamondSlide: case LedMotionPattern::DiamondScroll:
     case LedMotionPattern::DiamondWipe: case LedMotionPattern::DiamondMirror: {
-        // Matrix-native motion: evaluate the source geometry at a moving
-        // logical pixel coordinate. The shape is not a pre-rendered texture
-        // and its individual LED cells genuinely translate/reveal/reflect.
-        // Explicit enum mapping: UI labels and geometry must never depend
-        // on arithmetic offsets between appended enum values.
-        int shape = -1; // 0=W, 1=X, 2=[], 3=diamond
+        // Each panel owns a complete, independent geometric field. Motion is
+        // evaluated in that panel's local LED grid; no shared-canvas centering,
+        // diagonal orbit, vertical drift or texture-like 2-axis sampling.
+        int shape = -1; // 0=W, 1=X, 2=frame [], 3=diamond
         int mode = -1;  // 0=slide, 1=scroll, 2=wipe, 3=mirror
         switch (pattern) {
         case LedMotionPattern::WSlide: shape=0; mode=0; break;
@@ -2403,110 +2401,104 @@ inline float EvaluateMotionIntensity(
         case LedMotionPattern::DiamondMirror: shape=3; mode=3; break;
         default: return 0.025f;
         }
-        const float cellStep = 1.0f / static_cast<float>(
-            std::max<uint16_t>(1u, std::max(columns, rows)));
-        const float stroke = std::max(0.052f,
-            std::min(0.115f, cellStep * 2.35f));
-        const auto segDist = [&](float px, float py,
+
+        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float rws = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float cellX = 1.0f / cols;
+        const float cellY = 1.0f / rws;
+        const float cellDiagonal = std::sqrt(cellX * cellX + cellY * cellY);
+        // Keep the stroke close to one LED cell. No broad feather or glow:
+        // the shape must read as a crisp matrix drawing from a distance.
+        const float stroke = std::max(0.006f, cellDiagonal * 0.48f);
+
+        const auto segmentDistance = [&](float px, float py,
             float ax, float ay, float bx, float by) {
             const float vx = bx - ax, vy = by - ay;
             const float wx = px - ax, wy = py - ay;
             const float len = vx * vx + vy * vy;
-            const float q = len > 0.00001f
+            const float t = len > 0.000001f
                 ? clamp01((wx * vx + wy * vy) / len) : 0.0f;
-            const float ex = px - (ax + q * vx);
-            const float ey = py - (ay + q * vy);
+            const float ex = px - (ax + t * vx);
+            const float ey = py - (ay + t * vy);
             return std::sqrt(ex * ex + ey * ey);
         };
+
         const auto sourceShape = [&](float px, float py) {
-            float d = 1.0f;
+            float distance = 1.0f;
             if (shape == 0) {
-                d = std::min(std::min(
-                    segDist(px,py,0.06f,0.19f,0.28f,0.81f),
-                    segDist(px,py,0.28f,0.81f,0.50f,0.19f)),
-                    std::min(segDist(px,py,0.50f,0.19f,0.72f,0.81f),
-                        segDist(px,py,0.72f,0.81f,0.94f,0.19f)));
+                // Broad W uses almost the entire panel width and height.
+                distance = std::min(std::min(
+                    segmentDistance(px,py,0.035f,0.10f,0.27f,0.90f),
+                    segmentDistance(px,py,0.27f,0.90f,0.50f,0.10f)),
+                    std::min(
+                    segmentDistance(px,py,0.50f,0.10f,0.73f,0.90f),
+                    segmentDistance(px,py,0.73f,0.90f,0.965f,0.10f)));
             } else if (shape == 1) {
-                // X glyph: two long diagonals cross through the matrix center.
-                d = std::min(
-                    segDist(px,py,0.12f,0.16f,0.88f,0.84f),
-                    segDist(px,py,0.88f,0.16f,0.12f,0.84f));
+                // X spans the panel, rather than being a small central glyph.
+                distance = std::min(
+                    segmentDistance(px,py,0.035f,0.035f,0.965f,0.965f),
+                    segmentDistance(px,py,0.965f,0.035f,0.035f,0.965f));
             } else if (shape == 2) {
-                d = std::min(std::min(
-                    segDist(px,py,0.16f,0.20f,0.16f,0.80f),
-                    segDist(px,py,0.16f,0.20f,0.38f,0.20f)),
+                // Open rectangular frame reaches close to all four panel edges.
+                distance = std::min(std::min(
+                    segmentDistance(px,py,0.045f,0.08f,0.045f,0.92f),
+                    segmentDistance(px,py,0.045f,0.08f,0.34f,0.08f)),
                     std::min(std::min(
-                    segDist(px,py,0.16f,0.80f,0.38f,0.80f),
-                    segDist(px,py,0.84f,0.20f,0.84f,0.80f)),
+                    segmentDistance(px,py,0.045f,0.92f,0.34f,0.92f),
+                    segmentDistance(px,py,0.955f,0.08f,0.955f,0.92f)),
                     std::min(
-                    segDist(px,py,0.84f,0.20f,0.62f,0.20f),
-                    segDist(px,py,0.84f,0.80f,0.62f,0.80f))));
+                    segmentDistance(px,py,0.955f,0.08f,0.66f,0.08f),
+                    segmentDistance(px,py,0.955f,0.92f,0.66f,0.92f))));
             } else {
-                d = std::min(std::min(
-                    segDist(px,py,0.50f,0.10f,0.88f,0.50f),
-                    segDist(px,py,0.88f,0.50f,0.50f,0.90f)),
+                // Diamond nearly fills the panel, with four clean straight sides.
+                distance = std::min(std::min(
+                    segmentDistance(px,py,0.50f,0.035f,0.965f,0.50f),
+                    segmentDistance(px,py,0.965f,0.50f,0.50f,0.965f)),
                     std::min(
-                    segDist(px,py,0.50f,0.90f,0.12f,0.50f),
-                    segDist(px,py,0.12f,0.50f,0.50f,0.10f)));
+                    segmentDistance(px,py,0.50f,0.965f,0.035f,0.50f),
+                    segmentDistance(px,py,0.035f,0.50f,0.50f,0.035f)));
             }
-            const float core = clamp01(1.0f - d / stroke);
-            const float feather = clamp01(1.0f -
-                std::max(0.0f,d-stroke*0.60f)/(stroke*1.65f));
-            return std::max(core,feather*0.22f);
+            return distance <= stroke ? 1.0f : 0.025f;
         };
+
         const auto fract = [](float value) {
             return value - std::floor(value);
         };
         const float p = fract(phase);
-        float sampleX = x, sampleY = y;
+        const float triangle = 1.0f - std::fabs(2.0f * p - 1.0f);
+        float sampleX = x;
+        float sampleY = y;
         float reveal = 1.0f;
-        // Axis-combination motion: all four modes cycle through horizontal,
-        // vertical and diagonal components instead of remaining one-directional.
-        const float cycle = p * PI2;
-        const float diagonalX = 0.58f * std::sin(cycle);
-        const float diagonalY = 0.58f * std::sin(cycle + PI2 * 0.3333333f);
+
         if (mode == 0) {
-            // SLIDE: smooth two-axis orbital translation with a diagonal
-            // crossover; every source LED is sampled at its moving position.
-            sampleX = fract(x - diagonalX * 0.82f);
-            sampleY = fract(y - diagonalY * 0.82f);
+            // SLIDE: translate the complete shape horizontally and return.
+            // Vertical position and geometry are unchanged for the full cycle.
+            const float offset = (triangle - 0.5f) * 0.34f;
+            sampleX = x - offset;
         } else if (mode == 1) {
-            // SCROLL: looping two-axis matrix current. The travel vector
-            // continuously turns through right, down-right, down, left,
-            // up-left and up; both axes reverse naturally during each cycle.
-            const float travelX = 0.62f * std::sin(cycle);
-            const float travelY = 0.62f * std::sin(cycle + PI2 * 0.25f);
-            sampleX = fract(x - travelX);
-            sampleY = fract(y - travelY);
+            // SCROLL: continuous left-to-right horizontal wrap. Unlike Slide,
+            // the pattern does not reverse at the panel edge.
+            sampleX = fract(x - p);
         } else if (mode == 2) {
-            // WIPE: rotating sweep direction with a front that advances and
-            // retreats. It passes through horizontal, vertical and diagonals
-            // in both polarities instead of always revealing from one edge.
-            const float angle = cycle;
-            const float dx = std::cos(angle), dy = std::sin(angle);
-            const float extent = std::max(0.0001f, std::fabs(dx) + std::fabs(dy));
-            const float axis = clamp01(0.5f +
-                ((x - 0.5f) * dx + (y - 0.5f) * dy) / extent);
-            const float front = 0.5f - 0.5f * std::cos(cycle * 2.0f);
-            const float feather = std::max(0.025f,cellStep*1.7f);
-            reveal = clamp01((front-axis+feather)/(2.0f*feather));
-            const float edge = clamp01(1.0f-
-                std::fabs(axis-front)/feather);
-            reveal = std::max(reveal,edge);
+            // WIPE: one clean horizontal reveal, then a clean reverse wipe.
+            // The edge is quantized to the local LED column for a crisp front.
+            const float front = triangle;
+            const float frontColumn = std::floor(front * cols) / cols;
+            const float edgeWidth = std::max(cellX * 0.60f, 0.004f);
+            reveal = p < 0.5f
+                ? (x <= frontColumn + edgeWidth ? 1.0f : 0.025f)
+                : (x >= frontColumn - edgeWidth ? 1.0f : 0.025f);
         } else {
-            // MIRROR: moving fold axis sweeps horizontal, vertical and
-            // diagonal orientations; both sides stay synchronized locally.
-            const float angle = p * PI2;
-            const float c = std::cos(angle), sn = std::sin(angle);
-            const float u = (x - 0.5f) * c + (y - 0.5f) * sn;
-            const float v = -(x - 0.5f) * sn + (y - 0.5f) * c;
-            const float fold = 0.20f + 0.30f *
-                (0.5f - 0.5f * std::cos(p * PI2 * 2.0f));
-            sampleX = clamp01(0.5f + std::fabs(u) * (1.0f + fold));
-            sampleY = clamp01(0.5f + std::fabs(v) * (1.0f + fold));
+            // MIRROR: fixed vertical mirror axis, never rotates. The two
+            // halves reflect toward/away from the center in sync while Y stays
+            // unchanged. The fold line is always vertical in panel-local space.
+            const float foldTravel = 0.18f * triangle;
+            const float localX = std::fabs(x - 0.5f);
+            sampleX = 0.5f + std::max(0.0f, localX - foldTravel);
         }
-        const float glyph = sourceShape(sampleX,sampleY);
-        return clamp01(glyph * reveal);
+
+        const float glyph = sourceShape(sampleX, sampleY);
+        return reveal <= 0.025f ? 0.025f : glyph;
     }
 
     case LedMotionPattern::RippleTopHalfCircle:
