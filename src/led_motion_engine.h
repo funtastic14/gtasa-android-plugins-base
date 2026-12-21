@@ -2349,38 +2349,56 @@ inline float EvaluateMotionIntensity(
         const float p = fract(phase);
         float sampleX = x, sampleY = y;
         float reveal = 1.0f;
+        // Axis-combination motion: all four modes cycle through horizontal,
+        // vertical and diagonal components instead of remaining one-directional.
+        const float cycle = p * PI2;
+        const float diagonalX = 0.58f * std::sin(cycle);
+        const float diagonalY = 0.58f * std::sin(cycle + PI2 * 0.3333333f);
         if (mode == 0) {
-            // SLIDE: smooth back-and-forth pixel translation; source is
-            // sampled at inverse offset, so matrix cells actually travel.
-            const float travel = 0.5f - 0.5f * std::cos(p * PI2);
-            const float offset = (travel - 0.5f) * 1.16f;
-            sampleX = fract(x - offset);
-            if (shape == 1 || shape == 2)
-                sampleY = fract(y - offset * 0.72f);
+            // SLIDE: smooth two-axis orbital translation with a diagonal
+            // crossover; every source LED is sampled at its moving position.
+            sampleX = fract(x - diagonalX * 0.82f);
+            sampleY = fract(y - diagonalY * 0.82f);
         } else if (mode == 1) {
-            // SCROLL: unidirectional seamless wrap with repeated source
-            // geometry, unlike Slide's reversing path.
-            sampleX = fract(x - p);
-            sampleY = shape == 1 ? fract(y - p) : y;
-            if (shape == 2) sampleX = fract(x - p * 0.82f);
+            // SCROLL: continuous wrapped matrix flow with changing vector:
+            // horizontal -> diagonal -> vertical -> opposite diagonal.
+            const float flowX = p;
+            const float flowY = fract(p * 0.73f + 0.11f);
+            sampleX = fract(x - flowX);
+            sampleY = fract(y - flowY);
         } else if (mode == 2) {
-            // WIPE: source pixels remain in place; a travelling matrix
-            // frontier progressively uncovers then clears the full glyph.
-            const float front = p;
-            const float axis = shape == 1 ? y :
-                (shape == 3 ? std::fabs(x-0.5f)*2.0f : x);
+            // WIPE: successive horizontal, vertical and diagonal fronts.
+            // Axis blending is eased, so direction changes don't snap.
+            const float stage = p * 3.0f;
+            const int axisStage = static_cast<int>(stage) % 3;
+            const float blend = stage - std::floor(stage);
+            const float eased = blend * blend * (3.0f - 2.0f * blend);
+            const float horizontal = x;
+            const float vertical = y;
+            const float diagonal = shape == 3
+                ? std::fabs(x - 0.5f) * 2.0f
+                : clamp01((x + y) * 0.5f);
+            float axisA = horizontal, axisB = vertical;
+            if (axisStage == 1) { axisA = vertical; axisB = diagonal; }
+            else if (axisStage == 2) { axisA = diagonal; axisB = horizontal; }
+            const float axis = axisA * (1.0f - eased) + axisB * eased;
+            const float front = fract(p * 1.65f);
             const float feather = std::max(0.025f,cellStep*1.7f);
             reveal = clamp01((front-axis+feather)/(2.0f*feather));
             const float edge = clamp01(1.0f-
                 std::fabs(axis-front)/feather);
             reveal = std::max(reveal,edge);
         } else {
-            // MIRROR: two independently sampled reflected halves converge
-            // and diverge around the center seam; no shape scaling.
-            const float fold = 0.5f - 0.5f * std::cos(p * PI2);
-            if (x < 0.5f) sampleX = fract(x + fold * 0.5f);
-            else sampleX = fract(1.0f-x + fold * 0.5f);
-            sampleY = shape == 1 ? (y < 0.5f ? y*2.0f : (1.0f-y)*2.0f) : y;
+            // MIRROR: moving fold axis sweeps horizontal, vertical and
+            // diagonal orientations; both sides stay synchronized locally.
+            const float angle = p * PI2;
+            const float c = std::cos(angle), sn = std::sin(angle);
+            const float u = (x - 0.5f) * c + (y - 0.5f) * sn;
+            const float v = -(x - 0.5f) * sn + (y - 0.5f) * c;
+            const float fold = 0.20f + 0.30f *
+                (0.5f - 0.5f * std::cos(p * PI2 * 2.0f));
+            sampleX = clamp01(0.5f + std::fabs(u) * (1.0f + fold));
+            sampleY = clamp01(0.5f + std::fabs(v) * (1.0f + fold));
         }
         const float glyph = sourceShape(sampleX,sampleY);
         return clamp01(glyph * reveal);
