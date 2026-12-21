@@ -29,7 +29,9 @@ static std::string g_nativeRgbDirectory;
 static std::string g_nativeRgbTexturesDirectory;
 static bool g_initialized = false;
 
-static const size_t MAX_PROFILE_SIZE = 1024 * 1024;
+// Complex per-vehicle LED matrices can serialize beyond 1 MiB. Keep a
+// bounded but more realistic limit so large active profiles remain loadable.
+static const size_t MAX_PROFILE_SIZE = 8 * 1024 * 1024;
 static const size_t MAX_DIAGNOSTIC_SIZE = 256 * 1024;
 static const size_t MAX_FONT_SIZE = 4096;
 static const size_t MAX_TTF_FONT_SIZE = 2 * 1024 * 1024;
