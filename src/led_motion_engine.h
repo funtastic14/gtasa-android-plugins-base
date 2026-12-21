@@ -441,19 +441,6 @@ inline float EvaluateMotionIntensity(
     const auto motionFract = [](float value) {
         return value - std::floor(value);
     };
-    // Motion patterns that are naturally directional rotate their travel
-    // vector through horizontal, diagonal and vertical axes, then reverse.
-    // One complete orientation cycle is deliberately long to avoid monotony.
-    const float multiAxisAngle = longClock * (PI2 / 8.0f);
-    const float multiAxisDx = std::cos(multiAxisAngle);
-    const float multiAxisDy = std::sin(multiAxisAngle);
-    const float multiAxisNorm = std::max(
-        0.001f, std::fabs(multiAxisDx) + std::fabs(multiAxisDy));
-    const float multiAxisProjection =
-        (x * multiAxisDx + y * multiAxisDy) / multiAxisNorm;
-    const float multiAxisPosition = std::max(
-        0.0f, std::min(1.0f, multiAxisProjection));
-    const float multiAxisReversePosition = 1.0f - multiAxisPosition;
     // New canvas-geometric patterns must share one global clock across all
     // panel regions. Do not apply placement-local phase offsets: they split
     // ribbons, folds and bridges at panel boundaries and make the full design
@@ -485,6 +472,102 @@ inline float EvaluateMotionIntensity(
         // Preserve established panel phase behavior for all existing patterns.
         phase = motionFract(longClock + panelPhaseOffset);
     }
+
+    // Multi-axis is deliberately restricted to genuinely directional patterns.
+    // Radial, rotational, geometric and panel-local families keep their original
+    // coordinate field and phase so their established shape/detail is untouched.
+    const bool supportsMultiAxis =
+        pattern == LedMotionPattern::Flow ||
+        pattern == LedMotionPattern::Wave ||
+        pattern == LedMotionPattern::Diagonal ||
+        pattern == LedMotionPattern::LaserWrite ||
+        pattern == LedMotionPattern::LaserWeld ||
+        pattern == LedMotionPattern::MeteorShower ||
+        pattern == LedMotionPattern::CometChase ||
+        pattern == LedMotionPattern::KnightScanner ||
+        pattern == LedMotionPattern::Waterfall;
+
+    float multiAxisPosition = x;
+    float multiAxisCrossPosition = y;
+    float multiAxisMotionPhase = phase;
+
+    if (supportsMultiAxis) {
+        // Complete each direction leg before changing direction. A leg lasts
+        // three full motion cycles. Global patterns use horizontal, vertical
+        // and diagonal axis pairs; panel-configured motion stays horizontal
+        // only (left-to-right, then right-to-left).
+        const float axisClock = longClock +
+            (sharedCanvasPattern ? 0.0f : panelPhaseOffset);
+        const uint32_t directionLeg = static_cast<uint32_t>(
+            std::floor(std::max(0.0f, axisClock) / 3.0f));
+        const bool reverseLeg = (directionLeg & 1u) != 0u;
+        multiAxisMotionPhase = reverseLeg ? (1.0f - phase) : phase;
+
+        if (stroboPanelCount > 0u) {
+            // Per-panel direction is intentionally limited to the horizontal
+            // axis. Reversing the temporal phase gives a continuous return trip
+            // without rotating through unwanted vertical/diagonal orientations.
+            multiAxisPosition = x;
+            multiAxisCrossPosition = y;
+        } else {
+            // Change axis only after a complete forward-and-return pair:
+            // horizontal, vertical, diagonal-down, diagonal-up, then repeat.
+            // Blend the old and new axes briefly at the boundary instead of
+            // continuously rotating the field or abruptly snapping its shape.
+            const uint32_t axisPair = directionLeg / 2u;
+            const uint32_t axisIndex = axisPair % 4u;
+            const uint32_t previousAxisIndex = (axisIndex + 3u) % 4u;
+            const float axisPairPhase = motionFract(axisClock / 6.0f);
+            const float transitionWindow = 0.10f;
+            float axisBlend = 1.0f;
+            if (axisPair > 0u && axisPairPhase < transitionWindow) {
+                const float t = axisPairPhase / transitionWindow;
+                axisBlend = t * t * (3.0f - 2.0f * t);
+            }
+
+            const float diagonal = 0.70710678118f;
+            const float axisX[4] = {1.0f, 0.0f, diagonal, diagonal};
+            const float axisY[4] = {0.0f, 1.0f, diagonal, -diagonal};
+            float dx = axisX[previousAxisIndex] * (1.0f - axisBlend) +
+                axisX[axisIndex] * axisBlend;
+            float dy = axisY[previousAxisIndex] * (1.0f - axisBlend) +
+                axisY[axisIndex] * axisBlend;
+            const float vectorLength = std::max(
+                0.001f, std::sqrt(dx * dx + dy * dy));
+            dx /= vectorLength;
+            dy /= vectorLength;
+
+            // Normalize against the true minimum/maximum projection of all
+            // four canvas corners. This keeps every axis fully on-canvas and
+            // prevents clipped/washed-out diagonal bands.
+            const float minProjection =
+                std::min(0.0f, dx) + std::min(0.0f, dy);
+            const float maxProjection =
+                std::max(0.0f, dx) + std::max(0.0f, dy);
+            const float projectionRange = std::max(
+                0.001f, maxProjection - minProjection);
+            const float projection = x * dx + y * dy;
+            multiAxisPosition = std::max(0.0f, std::min(1.0f,
+                (projection - minProjection) / projectionRange));
+
+            // Use the perpendicular coordinate for independent lanes. This
+            // keeps meteor and waterfall columns crisp and evenly separated
+            // while their travel direction changes.
+            const float crossX = -dy;
+            const float crossY = dx;
+            const float minCross =
+                std::min(0.0f, crossX) + std::min(0.0f, crossY);
+            const float maxCross =
+                std::max(0.0f, crossX) + std::max(0.0f, crossY);
+            const float crossRange = std::max(0.001f, maxCross - minCross);
+            const float crossProjection = x * crossX + y * crossY;
+            multiAxisCrossPosition = std::max(0.0f, std::min(1.0f,
+                (crossProjection - minCross) / crossRange));
+        }
+    }
+
+    const float multiAxisReversePosition = 1.0f - multiAxisPosition;
+    const float multiAxisWavePhase = PI2 * multiAxisMotionPhase;
     const float wavePhase = PI2 * phase;
     // Six selected procedural patterns plus the appended new patterns use deterministic,
     // low-cost matrix geometry. One window is visible at a time, followed by a
@@ -960,22 +1043,22 @@ inline float EvaluateMotionIntensity(
         // Broad diagonal flow with a gentle cross-current; lower spatial
         // frequency keeps adjacent LEDs and stacked panels visually connected.
         const float travel = multiAxisPosition;
-        const float crossCurrent = std::sin(wavePhase * 0.48f +
-            multiAxisReversePosition * PI2 * 0.62f);
+        const float crossCurrent = std::sin(multiAxisWavePhase * 0.48f +
+            multiAxisCrossPosition * PI2 * 0.62f);
         const float flow = 0.5f + 0.5f * std::sin(
-            wavePhase - travel * PI2 * 1.35f + crossCurrent * 0.24f);
+            multiAxisWavePhase - travel * PI2 * 1.35f + crossCurrent * 0.24f);
         return 0.10f + 0.90f * smooth01(flow);
     }
     case LedMotionPattern::Wave: {
         // A wide traveling crest with a mild vertical bend, not a sharp
         // repeating stripe; the phase remains continuous across the canvas.
         const float travel = multiAxisPosition + 0.16f *
-            std::sin(multiAxisReversePosition * PI2);
+            std::sin(multiAxisCrossPosition * PI2);
         return 0.08f + 0.92f * (0.5f + 0.5f *
-            std::sin(wavePhase - travel * PI2 * 0.92f));
+            std::sin(multiAxisWavePhase - travel * PI2 * 0.92f));
     }
     case LedMotionPattern::Diagonal: {
-        const float d = fract(phase - multiAxisPosition);
+        const float d = fract(multiAxisMotionPhase - multiAxisPosition);
         return std::max(0.025f, softLine(d - 0.105f, 0.0f, 0.15f));
     }
     case LedMotionPattern::CenterCollision:
@@ -1581,7 +1664,7 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::LaserWrite: {
         // A bright writing head leaves a short, fading trail behind it.
-        const float distance = phase - multiAxisPosition;
+        const float distance = multiAxisMotionPhase - multiAxisPosition;
         if (std::fabs(distance) < 0.025f)
             return 1.0f;
         if (distance >= 0.0f && distance < 0.30f)
@@ -1591,31 +1674,30 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::LaserWeld: {
         // A diagonal welding path with a hot core, molten trail and tiny sparks.
         const float path = multiAxisPosition;
-        const float distance = phase - path;
+        const float distance = multiAxisMotionPhase - path;
         if (std::fabs(distance) < 0.035f)
             return 1.0f;
         if (distance >= 0.0f && distance < 0.19f) {
             const float trail = 1.0f - distance / 0.19f;
-            const float spark = fract(x * 37.0f + y * 19.0f + phase * 11.0f);
+            const float spark = fract(x * 37.0f + y * 19.0f + multiAxisMotionPhase * 11.0f);
             return spark > 0.88f ? 1.0f : 0.18f + 0.72f * trail;
         }
         return 0.025f;
     }
     case LedMotionPattern::MeteorShower: {
         // Three diagonal meteor lanes with a bright head and fading tail.
-        const float lane = fract(multiAxisReversePosition * 3.0f +
-            multiAxisPosition * 0.72f);
-        const float head = fract(phase * 1.35f +
-            std::floor(multiAxisReversePosition * 3.0f) * 0.31f);
+        const float lane = fract(multiAxisCrossPosition * 3.0f);
+        const float head = fract(multiAxisMotionPhase * 1.35f +
+            std::floor(multiAxisCrossPosition * 3.0f) * 0.31f);
         const float d = fract(head - multiAxisPosition * 0.82f);
         const float tail = d < 0.34f ? 1.0f - d / 0.34f : 0.0f;
-        const float sparkle = 0.82f + 0.18f * std::sin(wavePhase * 2.0f + lane * PI2);
+        const float sparkle = 0.82f + 0.18f * std::sin(multiAxisWavePhase * 2.0f + lane * PI2);
         return 0.025f + 0.975f * tail * sparkle;
     }
     case LedMotionPattern::CometChase: {
         // Two comet heads chase around the strip with unequal tail lengths.
-        const float a = fract(phase - multiAxisPosition);
-        const float b = fract(phase - multiAxisPosition + 0.5f);
+        const float a = fract(multiAxisMotionPhase - multiAxisPosition);
+        const float b = fract(multiAxisMotionPhase - multiAxisPosition + 0.5f);
         const float ta = a < 0.30f ? 1.0f - a / 0.30f : 0.0f;
         const float tb = b < 0.18f ? 1.0f - b / 0.18f : 0.0f;
         return 0.025f + 0.975f * std::max(ta, tb * 0.78f);
@@ -1672,9 +1754,9 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::Waterfall: {
         // Independent vertical streams fall at staggered speeds.
-        const float column = std::floor(multiAxisReversePosition * 8.0f);
+        const float column = std::floor(multiAxisCrossPosition * 8.0f);
         const float stream = fract(multiAxisPosition * 2.6f -
-            phase * (1.1f + fract(column * 0.37f)));
+            multiAxisMotionPhase * (1.1f + fract(column * 0.37f)));
         const float head = stream < 0.16f ? 1.0f - stream / 0.16f : 0.0f;
         const float tail = stream < 0.48f ? (1.0f - stream / 0.48f) * 0.42f : 0.0f;
         return 0.025f + 0.975f * std::max(head, tail);
