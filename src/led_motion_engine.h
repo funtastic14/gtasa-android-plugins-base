@@ -220,6 +220,22 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::DiamondChainRelay,
         LedMotionPattern::ShutterBloom,
         LedMotionPattern::WaveformBridge,
+        LedMotionPattern::WSlide,
+        LedMotionPattern::WScroll,
+        LedMotionPattern::WWipe,
+        LedMotionPattern::WMirror,
+        LedMotionPattern::BracketSlide,
+        LedMotionPattern::BracketScroll,
+        LedMotionPattern::BracketWipe,
+        LedMotionPattern::BracketMirror,
+        LedMotionPattern::FrameSlide,
+        LedMotionPattern::FrameScroll,
+        LedMotionPattern::FrameWipe,
+        LedMotionPattern::FrameMirror,
+        LedMotionPattern::DiamondSlide,
+        LedMotionPattern::DiamondScroll,
+        LedMotionPattern::DiamondWipe,
+        LedMotionPattern::DiamondMirror,
         LedMotionPattern::WWipe,
         LedMotionPattern::BracketWipe,
         LedMotionPattern::FrameWipe,
@@ -2383,10 +2399,22 @@ inline float EvaluateMotionIntensity(
         int shape = -1; // 0=W, 1=X, 2=frame [], 3=diamond
         int mode = -1;  // 0=slide, 1=scroll, 2=wipe, 3=mirror
         switch (pattern) {
+        case LedMotionPattern::WSlide: shape=0; mode=0; break;
+        case LedMotionPattern::WScroll: shape=0; mode=1; break;
         case LedMotionPattern::WWipe: shape=0; mode=2; break;
+        case LedMotionPattern::WMirror: shape=0; mode=3; break;
+        case LedMotionPattern::BracketSlide: shape=1; mode=0; break;
+        case LedMotionPattern::BracketScroll: shape=1; mode=1; break;
         case LedMotionPattern::BracketWipe: shape=1; mode=2; break;
+        case LedMotionPattern::BracketMirror: shape=1; mode=3; break;
+        case LedMotionPattern::FrameSlide: shape=2; mode=0; break;
+        case LedMotionPattern::FrameScroll: shape=2; mode=1; break;
         case LedMotionPattern::FrameWipe: shape=2; mode=2; break;
+        case LedMotionPattern::FrameMirror: shape=2; mode=3; break;
+        case LedMotionPattern::DiamondSlide: shape=3; mode=0; break;
+        case LedMotionPattern::DiamondScroll: shape=3; mode=1; break;
         case LedMotionPattern::DiamondWipe: shape=3; mode=2; break;
+        case LedMotionPattern::DiamondMirror: shape=3; mode=3; break;
         default: return 0.025f;
         }
 
