@@ -139,9 +139,6 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::SquareCollapse,
         LedMotionPattern::CircleExpand,
         LedMotionPattern::CircleCollapse,
-        LedMotionPattern::LadderSweepPulse,
-        LedMotionPattern::ChevronCascade,
-        LedMotionPattern::LadderSweep,
         LedMotionPattern::TripleMirrorWave,
         LedMotionPattern::SegmentedCenterExpand,
         LedMotionPattern::SideAnchoredCenterSlider,
@@ -150,15 +147,8 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::MorseSignal,
         LedMotionPattern::GlyphMorph,
         LedMotionPattern::PixelShuffle,
-        LedMotionPattern::EqualizerBars,
-        LedMotionPattern::LadderSweepReverse,
-        LedMotionPattern::LadderSweepCenterOut,
-        LedMotionPattern::LadderSweepCenterIn,
-        LedMotionPattern::LadderSweepDoubleRunner,
-        LedMotionPattern::GatlingGun,
-        LedMotionPattern::LadderSweepDiagonal,
-        LedMotionPattern::LadderSweepVertical,
-        LedMotionPattern::LadderSweepAlternating,
+        LedMotionPattern::EqualizerBars,Reverse,CenterOut,CenterIn,DoubleRunner,
+        LedMotionPattern::GatlingGun,Diagonal,Vertical,Alternating,
         LedMotionPattern::MirrorDiagonalCross,
         LedMotionPattern::MirrorDiagonalConverge,
         LedMotionPattern::SegmentedFlutterWave,
@@ -179,12 +169,6 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::PairedPanelSegmentedFlutterWaveV4,
         LedMotionPattern::BoxCrossfire,
         LedMotionPattern::BoxSplitBurst,
-        LedMotionPattern::ChevronDoubleRunner,
-        LedMotionPattern::ChevronTripleRunner,
-        LedMotionPattern::ChevronDoubleOpposingPair,
-        LedMotionPattern::ChevronTripleOpposingPair,
-        LedMotionPattern::ChevronFadeTrail,
-        LedMotionPattern::ChevronDelayedCascade,
         LedMotionPattern::DotSpiral,
         LedMotionPattern::TwinDotVortex,
         LedMotionPattern::DoubleCoreDotVortex,
@@ -193,37 +177,22 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::PinballRicochet,
         LedMotionPattern::KineticFan,
         LedMotionPattern::MechanicalIris,
-        LedMotionPattern::HolographicDimension,
-        LedMotionPattern::HolographicKaleidoscope,
         LedMotionPattern::MeteorGalaxy,
         LedMotionPattern::PairPanelFlutterWave,
         LedMotionPattern::PrismKaleidoMatrix,
         LedMotionPattern::MirrorFacetCascade,
         LedMotionPattern::InfiniteMirrorRecursion,
         LedMotionPattern::KaleidoMirrorFolding,
-        LedMotionPattern::HolographicTessellation,
         LedMotionPattern::GeometricFractalBloom,
         LedMotionPattern::TwinCrescentSweep,
         LedMotionPattern::SpiralFreeMirrorFlip,
         LedMotionPattern::DiamondChainRelay,
         LedMotionPattern::ShutterBloom,
         LedMotionPattern::WaveformBridge,
-        LedMotionPattern::WSlide,
-        LedMotionPattern::WScroll,
         LedMotionPattern::WWipe,
-        LedMotionPattern::WMirror,
-        LedMotionPattern::BracketSlide,
-        LedMotionPattern::BracketScroll,
         LedMotionPattern::BracketWipe,
-        LedMotionPattern::BracketMirror,
-        LedMotionPattern::FrameSlide,
-        LedMotionPattern::FrameScroll,
         LedMotionPattern::FrameWipe,
-        LedMotionPattern::FrameMirror,
-        LedMotionPattern::DiamondSlide,
-        LedMotionPattern::DiamondScroll,
         LedMotionPattern::DiamondWipe,
-        LedMotionPattern::DiamondMirror,
         LedMotionPattern::DiamondRipple,
         LedMotionPattern::WRipple,
         LedMotionPattern::RippleTopHalfCircle,
@@ -2383,22 +2352,10 @@ inline float EvaluateMotionIntensity(
         int shape = -1; // 0=W, 1=X, 2=frame [], 3=diamond
         int mode = -1;  // 0=slide, 1=scroll, 2=wipe, 3=mirror
         switch (pattern) {
-        case LedMotionPattern::WSlide: shape=0; mode=0; break;
-        case LedMotionPattern::WScroll: shape=0; mode=1; break;
         case LedMotionPattern::WWipe: shape=0; mode=2; break;
-        case LedMotionPattern::WMirror: shape=0; mode=3; break;
-        case LedMotionPattern::BracketSlide: shape=1; mode=0; break;
-        case LedMotionPattern::BracketScroll: shape=1; mode=1; break;
         case LedMotionPattern::BracketWipe: shape=1; mode=2; break;
-        case LedMotionPattern::BracketMirror: shape=1; mode=3; break;
-        case LedMotionPattern::FrameSlide: shape=2; mode=0; break;
-        case LedMotionPattern::FrameScroll: shape=2; mode=1; break;
         case LedMotionPattern::FrameWipe: shape=2; mode=2; break;
-        case LedMotionPattern::FrameMirror: shape=2; mode=3; break;
-        case LedMotionPattern::DiamondSlide: shape=3; mode=0; break;
-        case LedMotionPattern::DiamondScroll: shape=3; mode=1; break;
         case LedMotionPattern::DiamondWipe: shape=3; mode=2; break;
-        case LedMotionPattern::DiamondMirror: shape=3; mode=3; break;
         default: return 0.025f;
         }
 
@@ -2480,13 +2437,29 @@ inline float EvaluateMotionIntensity(
             // the pattern does not reverse at the panel edge.
             sampleX = fract(x - p);
         } else if (mode == 2) {
-            // WIPE: one clean horizontal reveal, then a clean reverse wipe.
-            // The edge is quantized to the local LED column for a crisp front.
-            const float front = triangle;
+            // WIPE: five complete directional legs in one long cycle:
+            // left-to-right, right-to-left, center-out, edge-to-center,
+            // then a smooth ping-pong leg. Every leg starts from a fully
+            // concealed canvas and reaches full reveal before changing.
+            const float legClock = p * 5.0f;
+            const int leg = std::min(4, static_cast<int>(std::floor(legClock)));
+            const float legProgress = fract(legClock);
+            float front = legProgress;
+            bool fromCenter = false;
+            bool fromEdges = false;
+            if (leg == 1) front = 1.0f - legProgress;
+            else if (leg == 2) fromCenter = true;
+            else if (leg == 3) fromEdges = true;
+            else if (leg == 4) front = 1.0f - legProgress;
             const float frontColumn = std::floor(front * cols) / cols;
             const float edgeWidth = std::max(cellX * 0.60f, 0.004f);
-            reveal = x <= frontColumn + edgeWidth
-                ? 1.0f : 0.025f;
+            if (fromCenter)
+                reveal = std::fabs(x - 0.5f) <= frontColumn * 0.5f + edgeWidth ? 1.0f : 0.025f;
+            else if (fromEdges)
+                reveal = (x <= frontColumn * 0.5f + edgeWidth || x >= 1.0f - frontColumn * 0.5f - edgeWidth) ? 1.0f : 0.025f;
+            else
+                reveal = (leg == 1 || leg == 4) ? (x >= 1.0f - frontColumn - edgeWidth ? 1.0f : 0.025f)
+                    : (x <= frontColumn + edgeWidth ? 1.0f : 0.025f);
         } else {
             // MIRROR: fixed vertical mirror axis, never rotates. The two
             // halves reflect toward/away from the center in sync while Y stays
