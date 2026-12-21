@@ -84,8 +84,6 @@ inline LedMotionPattern ResolveMotionPattern(
         case LedMotionPattern::ChevronTripleOpposingPair:
         case LedMotionPattern::ChevronFadeTrail:
         case LedMotionPattern::ChevronDelayedCascade:
-        case LedMotionPattern::ChevronTeleportBurst:
-        case LedMotionPattern::ChevronSpiralVortex:
         case LedMotionPattern::HolographicDimension:
         case LedMotionPattern::HolographicKaleidoscope:
         case LedMotionPattern::HolographicTessellation:
@@ -180,8 +178,8 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::MorseSignal,
         LedMotionPattern::GlyphMorph,
         LedMotionPattern::PixelShuffle,
-        LedMotionPattern::EqualizerBars,Reverse,CenterOut,CenterIn,DoubleRunner,
-        LedMotionPattern::GatlingGun,Diagonal,Vertical,Alternating,
+        LedMotionPattern::EqualizerBars,
+        LedMotionPattern::GatlingGun,
         LedMotionPattern::MirrorDiagonalCross,
         LedMotionPattern::MirrorDiagonalConverge,
         LedMotionPattern::SegmentedFlutterWave,
