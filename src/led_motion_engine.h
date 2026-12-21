@@ -449,8 +449,10 @@ inline float EvaluateMotionIntensity(
     const float multiAxisDy = std::sin(multiAxisAngle);
     const float multiAxisNorm = std::max(
         0.001f, std::fabs(multiAxisDx) + std::fabs(multiAxisDy));
-    const float multiAxisPosition = clamp01(
-        (x * multiAxisDx + y * multiAxisDy) / multiAxisNorm);
+    const float multiAxisProjection =
+        (x * multiAxisDx + y * multiAxisDy) / multiAxisNorm;
+    const float multiAxisPosition = std::max(
+        0.0f, std::min(1.0f, multiAxisProjection));
     const float multiAxisReversePosition = 1.0f - multiAxisPosition;
     // New canvas-geometric patterns must share one global clock across all
     // panel regions. Do not apply placement-local phase offsets: they split
