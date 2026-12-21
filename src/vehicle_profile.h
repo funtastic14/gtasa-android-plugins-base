@@ -252,7 +252,8 @@ enum class LedMotionPattern : uint8_t {
     DiamondRipple, WRipple,
     // Directional half-circle ripples appended to preserve existing saved IDs.
     RippleTopHalfCircle, RippleBottomHalfCircle,
-    RippleLeftHalfCircle, RippleRightHalfCircle
+    RippleLeftHalfCircle, RippleRightHalfCircle,
+    RocketWipe, RocketBounce, RocketChase, RocketConvoy
 };
 
 
