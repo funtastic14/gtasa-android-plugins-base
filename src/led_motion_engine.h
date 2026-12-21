@@ -2485,9 +2485,8 @@ inline float EvaluateMotionIntensity(
             const float front = triangle;
             const float frontColumn = std::floor(front * cols) / cols;
             const float edgeWidth = std::max(cellX * 0.60f, 0.004f);
-            reveal = p < 0.5f
-                ? (x <= frontColumn + edgeWidth ? 1.0f : 0.025f)
-                : (x >= frontColumn - edgeWidth ? 1.0f : 0.025f);
+            reveal = x <= frontColumn + edgeWidth
+                ? 1.0f : 0.025f;
         } else {
             // MIRROR: fixed vertical mirror axis, never rotates. The two
             // halves reflect toward/away from the center in sync while Y stays
