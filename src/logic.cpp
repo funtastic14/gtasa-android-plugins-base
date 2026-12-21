@@ -3479,19 +3479,24 @@ static void OnGameProcess() {
         return;
     }
 
-    // A vehicle without a saved profile must receive the same starter
-    // placement/effect that the editor historically creates. This also makes
-    // new vehicles active in-game without requiring the user to open ImGui.
+    // Automatic gameplay activation is opt-in per vehicle: only a profile
+    // that already exists in memory after a successful load may run.
+    // Never create a starter profile/placement here. New or unsupported
+    // vehicles (motorcycles, bicycles, aircraft, etc.) stay untouched until
+    // the player explicitly opens the ImGui editor and creates/saves a profile.
     VLS::VehicleProfile* activeProfile =
         g_profileManager.Find(modelId);
-    if (activeProfile == nullptr || activeProfile->placements.empty())
-        activeProfile = EnsureEditorProfile(modelId);
 
     if (activeProfile == nullptr) {
         g_currentProfile = nullptr;
+        VLS::NativeRgbTextureManager::ResetActiveSelection();
         ResetVehicleGeometryScan();
+        ResetSequenceRuntime();
         return;
     }
+
+    // A valid saved profile may intentionally have no placements. Keep it
+    // loaded, but do not silently inject a default LED placement at runtime.
 
     const VLS::VehicleProfile& profile = *activeProfile;
     g_currentProfile = activeProfile;
