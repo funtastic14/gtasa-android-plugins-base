@@ -490,6 +490,7 @@ inline float EvaluateMotionIntensity(
     float multiAxisPosition = x;
     float multiAxisCrossPosition = y;
     float multiAxisMotionPhase = phase;
+    bool multiAxisReverseLeg = false;
 
     if (supportsMultiAxis) {
         // Complete each direction leg before changing direction. A leg lasts
@@ -501,6 +502,7 @@ inline float EvaluateMotionIntensity(
         const uint32_t directionLeg = static_cast<uint32_t>(
             std::floor(std::max(0.0f, axisClock) / 3.0f));
         const bool reverseLeg = (directionLeg & 1u) != 0u;
+        multiAxisReverseLeg = reverseLeg;
         multiAxisMotionPhase = reverseLeg ? (1.0f - phase) : phase;
 
         if (stroboPanelCount > 0u) {
@@ -566,7 +568,6 @@ inline float EvaluateMotionIntensity(
         }
     }
 
-    const float multiAxisReversePosition = 1.0f - multiAxisPosition;
     const float multiAxisWavePhase = PI2 * multiAxisMotionPhase;
     const float wavePhase = PI2 * phase;
     // Six selected procedural patterns plus the appended new patterns use deterministic,
@@ -1664,7 +1665,9 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::LaserWrite: {
         // A bright writing head leaves a short, fading trail behind it.
-        const float distance = multiAxisMotionPhase - multiAxisPosition;
+        const float distance = multiAxisReverseLeg
+            ? (multiAxisPosition - multiAxisMotionPhase)
+            : (multiAxisMotionPhase - multiAxisPosition);
         if (std::fabs(distance) < 0.025f)
             return 1.0f;
         if (distance >= 0.0f && distance < 0.30f)
@@ -1674,7 +1677,9 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::LaserWeld: {
         // A diagonal welding path with a hot core, molten trail and tiny sparks.
         const float path = multiAxisPosition;
-        const float distance = multiAxisMotionPhase - path;
+        const float distance = multiAxisReverseLeg
+            ? (path - multiAxisMotionPhase)
+            : (multiAxisMotionPhase - path);
         if (std::fabs(distance) < 0.035f)
             return 1.0f;
         if (distance >= 0.0f && distance < 0.19f) {
@@ -1689,15 +1694,21 @@ inline float EvaluateMotionIntensity(
         const float lane = fract(multiAxisCrossPosition * 3.0f);
         const float head = fract(multiAxisMotionPhase * 1.35f +
             std::floor(multiAxisCrossPosition * 3.0f) * 0.31f);
-        const float d = fract(head - multiAxisPosition * 0.82f);
+        const float d = multiAxisReverseLeg
+            ? fract(multiAxisPosition * 0.82f - head)
+            : fract(head - multiAxisPosition * 0.82f);
         const float tail = d < 0.34f ? 1.0f - d / 0.34f : 0.0f;
         const float sparkle = 0.82f + 0.18f * std::sin(multiAxisWavePhase * 2.0f + lane * PI2);
         return 0.025f + 0.975f * tail * sparkle;
     }
     case LedMotionPattern::CometChase: {
         // Two comet heads chase around the strip with unequal tail lengths.
-        const float a = fract(multiAxisMotionPhase - multiAxisPosition);
-        const float b = fract(multiAxisMotionPhase - multiAxisPosition + 0.5f);
+        const float a = multiAxisReverseLeg
+            ? fract(multiAxisPosition - multiAxisMotionPhase)
+            : fract(multiAxisMotionPhase - multiAxisPosition);
+        const float b = multiAxisReverseLeg
+            ? fract(multiAxisPosition - multiAxisMotionPhase + 0.5f)
+            : fract(multiAxisMotionPhase - multiAxisPosition + 0.5f);
         const float ta = a < 0.30f ? 1.0f - a / 0.30f : 0.0f;
         const float tb = b < 0.18f ? 1.0f - b / 0.18f : 0.0f;
         return 0.025f + 0.975f * std::max(ta, tb * 0.78f);
