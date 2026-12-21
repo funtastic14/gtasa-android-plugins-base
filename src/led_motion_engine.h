@@ -2360,29 +2360,23 @@ inline float EvaluateMotionIntensity(
             sampleX = fract(x - diagonalX * 0.82f);
             sampleY = fract(y - diagonalY * 0.82f);
         } else if (mode == 1) {
-            // SCROLL: continuous wrapped matrix flow with changing vector:
-            // horizontal -> diagonal -> vertical -> opposite diagonal.
-            const float flowX = p;
-            const float flowY = fract(p * 0.73f + 0.11f);
-            sampleX = fract(x - flowX);
-            sampleY = fract(y - flowY);
+            // SCROLL: looping two-axis matrix current. The travel vector
+            // continuously turns through right, down-right, down, left,
+            // up-left and up; both axes reverse naturally during each cycle.
+            const float travelX = 0.62f * std::sin(cycle);
+            const float travelY = 0.62f * std::sin(cycle + PI2 * 0.25f);
+            sampleX = fract(x - travelX);
+            sampleY = fract(y - travelY);
         } else if (mode == 2) {
-            // WIPE: successive horizontal, vertical and diagonal fronts.
-            // Axis blending is eased, so direction changes don't snap.
-            const float stage = p * 3.0f;
-            const int axisStage = static_cast<int>(stage) % 3;
-            const float blend = stage - std::floor(stage);
-            const float eased = blend * blend * (3.0f - 2.0f * blend);
-            const float horizontal = x;
-            const float vertical = y;
-            const float diagonal = shape == 3
-                ? std::fabs(x - 0.5f) * 2.0f
-                : clamp01((x + y) * 0.5f);
-            float axisA = horizontal, axisB = vertical;
-            if (axisStage == 1) { axisA = vertical; axisB = diagonal; }
-            else if (axisStage == 2) { axisA = diagonal; axisB = horizontal; }
-            const float axis = axisA * (1.0f - eased) + axisB * eased;
-            const float front = fract(p * 1.65f);
+            // WIPE: rotating sweep direction with a front that advances and
+            // retreats. It passes through horizontal, vertical and diagonals
+            // in both polarities instead of always revealing from one edge.
+            const float angle = cycle;
+            const float dx = std::cos(angle), dy = std::sin(angle);
+            const float extent = std::max(0.0001f, std::fabs(dx) + std::fabs(dy));
+            const float axis = clamp01(0.5f +
+                ((x - 0.5f) * dx + (y - 0.5f) * dy) / extent);
+            const float front = 0.5f - 0.5f * std::cos(cycle * 2.0f);
             const float feather = std::max(0.025f,cellStep*1.7f);
             reveal = clamp01((front-axis+feather)/(2.0f*feather));
             const float edge = clamp01(1.0f-
