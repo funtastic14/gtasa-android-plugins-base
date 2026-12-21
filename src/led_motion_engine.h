@@ -445,101 +445,12 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::DiamondWipe:
     case LedMotionPattern::DiamondMirror:
     case LedMotionPattern::DiamondRipple:
-    case LedMotionPattern::WRipple: {
-        // Existing diamond/W ripple evaluator continues below.
-
-    case LedMotionPattern::RocketBounce:
-    case LedMotionPattern::RocketChase:
-    case LedMotionPattern::RocketConvoy: {
-        // Discrete matrix rocket silhouette and moving dotted exhaust.
-        // Shared normalized coordinates keep motion coherent across panels.
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float cellX = 1.0f / cols, cellY = 1.0f / rowsF;
-        const float p = phase - std::floor(phase);
-        const float smooth = p * p * (3.0f - 2.0f * p);
-        float lead = -0.12f + 1.24f * p;
-        float dir = 1.0f;
-        int count = 1;
-        float spacing = 0.0f;
-        if (pattern == LedMotionPattern::RocketBounce) {
-            if (p < 0.5f) lead = -0.10f + 1.20f * (smooth * 2.0f);
-            else {
-                const float q = (p - 0.5f) * 2.0f;
-                lead = 1.10f - 1.20f * (q*q*(3.0f-2.0f*q));
-                dir = -1.0f;
-            }
-        } else if (pattern == LedMotionPattern::RocketChase) {
-            count = 3; spacing = 0.28f;
-        } else if (pattern == LedMotionPattern::RocketConvoy) {
-            count = 4; spacing = 0.22f;
-        }
-        float result = 0.025f;
-        for (int i = 0; i < count; ++i) {
-            const float cx = lead - static_cast<float>(i) * spacing;
-            const float cy = 0.50f;
-            // Broad 3x2 body and a forward nose cell, readable as a solid
-            // moving block rather than a softened pasted texture.
-            const float bx = (x-cx) / cellX, by = (y-cy) / cellY;
-            const float body = (std::fabs(bx) <= 1.45f && std::fabs(by) <= 0.90f) ? 0.92f : 0.0f;
-            const float noseX = cx + dir * 1.75f * cellX;
-            const float nose = (std::fabs(x-noseX) <= 0.60f*cellX && std::fabs(y-cy) <= 0.55f*cellY) ? 1.0f : 0.0f;
-            const float finX = cx - dir * 0.45f * cellX;
-            const float fin = (std::fabs(x-finX) <= 0.60f*cellX && std::fabs(y-cy) >= 1.05f*cellY && std::fabs(y-cy) <= 1.65f*cellY) ? 0.66f : 0.0f;
-            float exhaust = 0.0f;
-            for (int dot = 0; dot < 5; ++dot) {
-                const float tx = cx - dir * (1.55f + dot*0.85f) * cellX;
-                const float ty = cy + ((dot & 1) ? 0.30f : -0.30f) * cellY;
-                const float qx = (x-tx)/cellX, qy=(y-ty)/cellY;
-                const float dotLevel = (std::fabs(qx)<=0.48f && std::fabs(qy)<=0.48f)
-                    ? (1.0f - dot*0.14f) : 0.0f;
-                exhaust = std::max(exhaust, dotLevel);
-            }
-            result = std::max(result, std::max(std::max(body,nose),std::max(fin,exhaust*0.70f)));
-        }
-
-        return clamp01(result);
-    }
-
+    case LedMotionPattern::WRipple:
     case LedMotionPattern::RocketWipe:
     case LedMotionPattern::RocketBounce:
     case LedMotionPattern::RocketChase:
-    case LedMotionPattern::RocketConvoy: {
-        // Discrete matrix rocket silhouette and moving dotted exhaust.
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float cellX = 1.0f / cols, cellY = 1.0f / rowsF;
-        const float p = phase - std::floor(phase);
-        const float smooth = p*p*(3.0f-2.0f*p);
-        float lead = -0.12f + 1.24f*p, dir = 1.0f;
-        int count = 1; float spacing = 0.0f;
-        if (pattern == LedMotionPattern::RocketBounce) {
-            if (p < 0.5f) lead = -0.10f + 1.20f*(smooth*2.0f);
-            else { const float q=(p-0.5f)*2.0f; lead=1.10f-1.20f*(q*q*(3.0f-2.0f*q)); dir=-1.0f; }
-        } else if (pattern == LedMotionPattern::RocketChase) { count=3; spacing=0.28f; }
-        else if (pattern == LedMotionPattern::RocketConvoy) { count=4; spacing=0.22f; }
-        float result=0.025f;
-        for (int i=0;i<count;++i) {
-            const float cx=lead-static_cast<float>(i)*spacing, cy=0.50f;
-            const float bx=(x-cx)/cellX, by=(y-cy)/cellY;
-            const float body=(std::fabs(bx)<=1.45f && std::fabs(by)<=0.90f)?0.92f:0.0f;
-            const float noseX=cx+dir*1.75f*cellX;
-            const float nose=(std::fabs(x-noseX)<=0.60f*cellX && std::fabs(y-cy)<=0.55f*cellY)?1.0f:0.0f;
-            const float finX=cx-dir*0.45f*cellX;
-            const float fin=(std::fabs(x-finX)<=0.60f*cellX && std::fabs(y-cy)>=1.05f*cellY && std::fabs(y-cy)<=1.65f*cellY)?0.66f:0.0f;
-            float exhaust=0.0f;
-            for(int dot=0;dot<5;++dot) {
-                const float tx=cx-dir*(1.55f+dot*0.85f)*cellX;
-                const float ty=cy+((dot&1)?0.30f:-0.30f)*cellY;
-                const float qx=(x-tx)/cellX,qy=(y-ty)/cellY;
-                const float level=(std::fabs(qx)<=0.48f && std::fabs(qy)<=0.48f)?(1.0f-dot*0.14f):0.0f;
-                exhaust=std::max(exhaust,level);
-            }
-            result=std::max(result,std::max(std::max(body,nose),std::max(fin,exhaust*0.70f)));
-        }
-        return clamp01(result);
-    }
-
+    case LedMotionPattern::RocketConvoy:
+        patternRate = 0.5f; break;
     case LedMotionPattern::RippleTopHalfCircle:
     case LedMotionPattern::RippleBottomHalfCircle:
     case LedMotionPattern::RippleLeftHalfCircle:
