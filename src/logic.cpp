@@ -520,6 +520,10 @@ static bool DrawMotionPatternSelector(
         case static_cast<int>(VLS::LedMotionPattern::RippleBottomHalfCircle):
         case static_cast<int>(VLS::LedMotionPattern::RippleLeftHalfCircle):
         case static_cast<int>(VLS::LedMotionPattern::RippleRightHalfCircle):
+        case static_cast<int>(VLS::LedMotionPattern::RocketWipe):
+        case static_cast<int>(VLS::LedMotionPattern::RocketBounce):
+        case static_cast<int>(VLS::LedMotionPattern::RocketChase):
+        case static_cast<int>(VLS::LedMotionPattern::RocketConvoy):
             return 10;
         default:
             return index >= 0 && index < IM_ARRAYSIZE(familyForPattern)
@@ -1847,6 +1851,7 @@ static void RenderEditor() {
             "Diamond Ripple", "W Ripple",
             "Ripple - Top Half Circle", "Ripple - Bottom Half Circle",
             "Ripple - Left Half Circle", "Ripple - Right Half Circle",
+            "Rocket - Wipe", "Rocket - Bounce", "Rocket - Chase", "Rocket - Convoy",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
