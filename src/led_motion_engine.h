@@ -441,6 +441,17 @@ inline float EvaluateMotionIntensity(
     const auto motionFract = [](float value) {
         return value - std::floor(value);
     };
+    // Motion patterns that are naturally directional rotate their travel
+    // vector through horizontal, diagonal and vertical axes, then reverse.
+    // One complete orientation cycle is deliberately long to avoid monotony.
+    const float multiAxisAngle = longClock * (PI2 / 8.0f);
+    const float multiAxisDx = std::cos(multiAxisAngle);
+    const float multiAxisDy = std::sin(multiAxisAngle);
+    const float multiAxisNorm = std::max(
+        0.001f, std::fabs(multiAxisDx) + std::fabs(multiAxisDy));
+    const float multiAxisPosition = clamp01(
+        (x * multiAxisDx + y * multiAxisDy) / multiAxisNorm);
+    const float multiAxisReversePosition = 1.0f - multiAxisPosition;
     // New canvas-geometric patterns must share one global clock across all
     // panel regions. Do not apply placement-local phase offsets: they split
     // ribbons, folds and bridges at panel boundaries and make the full design
@@ -946,8 +957,9 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::Flow: {
         // Broad diagonal flow with a gentle cross-current; lower spatial
         // frequency keeps adjacent LEDs and stacked panels visually connected.
-        const float travel = x * 0.78f + y * 0.52f;
-        const float crossCurrent = std::sin(wavePhase * 0.48f + y * PI2 * 0.62f);
+        const float travel = multiAxisPosition;
+        const float crossCurrent = std::sin(wavePhase * 0.48f +
+            multiAxisReversePosition * PI2 * 0.62f);
         const float flow = 0.5f + 0.5f * std::sin(
             wavePhase - travel * PI2 * 1.35f + crossCurrent * 0.24f);
         return 0.10f + 0.90f * smooth01(flow);
@@ -955,12 +967,13 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::Wave: {
         // A wide traveling crest with a mild vertical bend, not a sharp
         // repeating stripe; the phase remains continuous across the canvas.
-        const float travel = x + 0.16f * std::sin(y * PI2);
+        const float travel = multiAxisPosition + 0.16f *
+            std::sin(multiAxisReversePosition * PI2);
         return 0.08f + 0.92f * (0.5f + 0.5f *
             std::sin(wavePhase - travel * PI2 * 0.92f));
     }
     case LedMotionPattern::Diagonal: {
-        const float d = fract(phase - (x + y) * 0.5f);
+        const float d = fract(phase - multiAxisPosition);
         return std::max(0.025f, softLine(d - 0.105f, 0.0f, 0.15f));
     }
     case LedMotionPattern::CenterCollision:
@@ -1566,7 +1579,7 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::LaserWrite: {
         // A bright writing head leaves a short, fading trail behind it.
-        const float distance = phase - x;
+        const float distance = phase - multiAxisPosition;
         if (std::fabs(distance) < 0.025f)
             return 1.0f;
         if (distance >= 0.0f && distance < 0.30f)
@@ -1575,7 +1588,7 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::LaserWeld: {
         // A diagonal welding path with a hot core, molten trail and tiny sparks.
-        const float path = (x + y) * 0.5f;
+        const float path = multiAxisPosition;
         const float distance = phase - path;
         if (std::fabs(distance) < 0.035f)
             return 1.0f;
@@ -1588,17 +1601,19 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::MeteorShower: {
         // Three diagonal meteor lanes with a bright head and fading tail.
-        const float lane = fract(y * 3.0f + x * 0.72f);
-        const float head = fract(phase * 1.35f + std::floor(y * 3.0f) * 0.31f);
-        const float d = fract(head - x * 0.82f);
+        const float lane = fract(multiAxisReversePosition * 3.0f +
+            multiAxisPosition * 0.72f);
+        const float head = fract(phase * 1.35f +
+            std::floor(multiAxisReversePosition * 3.0f) * 0.31f);
+        const float d = fract(head - multiAxisPosition * 0.82f);
         const float tail = d < 0.34f ? 1.0f - d / 0.34f : 0.0f;
         const float sparkle = 0.82f + 0.18f * std::sin(wavePhase * 2.0f + lane * PI2);
         return 0.025f + 0.975f * tail * sparkle;
     }
     case LedMotionPattern::CometChase: {
         // Two comet heads chase around the strip with unequal tail lengths.
-        const float a = fract(phase - x);
-        const float b = fract(phase - x + 0.5f);
+        const float a = fract(phase - multiAxisPosition);
+        const float b = fract(phase - multiAxisPosition + 0.5f);
         const float ta = a < 0.30f ? 1.0f - a / 0.30f : 0.0f;
         const float tb = b < 0.18f ? 1.0f - b / 0.18f : 0.0f;
         return 0.025f + 0.975f * std::max(ta, tb * 0.78f);
@@ -1606,7 +1621,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::KnightScanner: {
         // A single scanner bar travels to each end and reverses smoothly.
         const float travel = phase < 0.5f ? phase * 2.0f : 2.0f - phase * 2.0f;
-        const float distance = std::fabs(x - travel);
+        const float distance = std::fabs(multiAxisPosition - travel);
         const float head = clamp01(1.0f - distance * 16.0f);
         const float trail = distance < 0.42f ? (1.0f - distance / 0.42f) * 0.48f : 0.0f;
         return 0.025f + 0.975f * std::max(head, trail);
@@ -1655,8 +1670,9 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::Waterfall: {
         // Independent vertical streams fall at staggered speeds.
-        const float column = std::floor(x * 8.0f);
-        const float stream = fract(y * 2.6f - phase * (1.1f + fract(column * 0.37f)));
+        const float column = std::floor(multiAxisReversePosition * 8.0f);
+        const float stream = fract(multiAxisPosition * 2.6f -
+            phase * (1.1f + fract(column * 0.37f)));
         const float head = stream < 0.16f ? 1.0f - stream / 0.16f : 0.0f;
         const float tail = stream < 0.48f ? (1.0f - stream / 0.48f) * 0.42f : 0.0f;
         return 0.025f + 0.975f * std::max(head, tail);
