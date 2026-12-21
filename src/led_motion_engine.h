@@ -68,6 +68,39 @@ inline LedMotionPattern ResolveMotionPattern(
         case LedMotionPattern::AlternateColumns:
         case LedMotionPattern::MultiAxisCenterBurst:
         case LedMotionPattern::MirrorDiagonalDiverge:
+        case LedMotionPattern::LadderSweepPulse:
+        case LedMotionPattern::LadderSweep:
+        case LedMotionPattern::LadderSweepReverse:
+        case LedMotionPattern::LadderSweepCenterOut:
+        case LedMotionPattern::LadderSweepCenterIn:
+        case LedMotionPattern::LadderSweepDoubleRunner:
+        case LedMotionPattern::LadderSweepDiagonal:
+        case LedMotionPattern::LadderSweepVertical:
+        case LedMotionPattern::LadderSweepAlternating:
+        case LedMotionPattern::ChevronCascade:
+        case LedMotionPattern::ChevronDoubleRunner:
+        case LedMotionPattern::ChevronTripleRunner:
+        case LedMotionPattern::ChevronDoubleOpposingPair:
+        case LedMotionPattern::ChevronTripleOpposingPair:
+        case LedMotionPattern::ChevronFadeTrail:
+        case LedMotionPattern::ChevronDelayedCascade:
+        case LedMotionPattern::ChevronTeleportBurst:
+        case LedMotionPattern::ChevronSpiralVortex:
+        case LedMotionPattern::HolographicDimension:
+        case LedMotionPattern::HolographicKaleidoscope:
+        case LedMotionPattern::HolographicTessellation:
+        case LedMotionPattern::WSlide:
+        case LedMotionPattern::WScroll:
+        case LedMotionPattern::WMirror:
+        case LedMotionPattern::BracketSlide:
+        case LedMotionPattern::BracketScroll:
+        case LedMotionPattern::BracketMirror:
+        case LedMotionPattern::FrameSlide:
+        case LedMotionPattern::FrameScroll:
+        case LedMotionPattern::FrameMirror:
+        case LedMotionPattern::DiamondSlide:
+        case LedMotionPattern::DiamondScroll:
+        case LedMotionPattern::DiamondMirror:
         case LedMotionPattern::RetiredAdvancedMotionSlot:
             return true;
         default:
