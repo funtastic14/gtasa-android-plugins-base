@@ -2541,25 +2541,45 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::RocketBounce:
     case LedMotionPattern::RocketChase:
     case LedMotionPattern::RocketConvoy: {
-        // Cell-based horizontal rocket silhouette with discrete propulsion dots.
-        const float cellX=1.0f/static_cast<float>(std::max<uint16_t>(1u,columns));
-        const float cellY=1.0f/static_cast<float>(std::max<uint16_t>(1u,rows));
-        const float p=phase-std::floor(phase),smooth=p*p*(3.0f-2.0f*p);
-        float lead=-0.12f+1.24f*p,dir=1.0f; int count=1; float spacing=0.0f;
-        if(pattern==LedMotionPattern::RocketBounce){if(p<0.5f)lead=-0.10f+1.20f*(smooth*2.0f);else{const float q=(p-0.5f)*2.0f;lead=1.10f-1.20f*(q*q*(3.0f-2.0f*q));dir=-1.0f;}}
-        else if(pattern==LedMotionPattern::RocketChase){count=3;spacing=0.28f;}
-        else if(pattern==LedMotionPattern::RocketConvoy){count=4;spacing=0.22f;}
+        // Preserve the user's exact 5-row aircraft-like matrix silhouette:
+        // solid body cells with two long, dotted propulsion lanes behind it.
+        // No pointed nose, fins, or conventional rocket icon geometry.
+        const float p=phase-std::floor(phase);
+        const float smooth=p*p*(3.0f-2.0f*p);
+        float lead=-0.38f+1.76f*p,dir=1.0f;
+        int count=1;
+        float spacing=0.0f;
+        if(pattern==LedMotionPattern::RocketBounce){
+            if(p<0.5f) lead=-0.34f+1.68f*(smooth*2.0f);
+            else {const float q=(p-0.5f)*2.0f;lead=1.34f-1.68f*(q*q*(3.0f-2.0f*q));dir=-1.0f;}
+        } else if(pattern==LedMotionPattern::RocketChase){count=3;spacing=0.40f;}
+        else if(pattern==LedMotionPattern::RocketConvoy){count=4;spacing=0.48f;}
+        const float matrixW=0.64f, matrixH=0.42f;
+        const float cellW=matrixW/18.0f, cellH=matrixH/5.0f;
         float result=0.025f;
-        for(int i=0;i<count;++i){const float cx=lead-static_cast<float>(i)*spacing,cy=0.50f;
-            const float bx=(x-cx)/cellX,by=(y-cy)/cellY;
-            const float body=(std::fabs(bx)<=1.45f&&std::fabs(by)<=0.90f)?0.92f:0.0f;
-            const float noseX=cx+dir*1.75f*cellX;
-            const float nose=(std::fabs(x-noseX)<=0.60f*cellX&&std::fabs(y-cy)<=0.55f*cellY)?1.0f:0.0f;
-            const float finX=cx-dir*0.45f*cellX;
-            const float fin=(std::fabs(x-finX)<=0.60f*cellX&&std::fabs(y-cy)>=1.05f*cellY&&std::fabs(y-cy)<=1.65f*cellY)?0.66f:0.0f;
-            float exhaust=0.0f;
-            for(int dot=0;dot<5;++dot){const float tx=cx-dir*(1.55f+dot*0.85f)*cellX,ty=cy+((dot&1)?0.30f:-0.30f)*cellY;const float qx=(x-tx)/cellX,qy=(y-ty)/cellY;const float level=(std::fabs(qx)<=0.48f&&std::fabs(qy)<=0.48f)?(1.0f-dot*0.14f):0.0f;exhaust=std::max(exhaust,level);}
-            result=std::max(result,std::max(std::max(body,nose),std::max(fin,exhaust*0.70f)));}
+        for(int n=0;n<count;++n){
+            const float cx=lead-static_cast<float>(n)*spacing;
+            const float left=cx-matrixW*0.5f;
+            const float localX=(x-left)/cellW;
+            const float localY=(y-0.5f+matrixH*0.5f)/cellH;
+            const int col=static_cast<int>(std::floor(localX));
+            const int row=static_cast<int>(std::floor(localY));
+            if(col<0||col>=18||row<0||row>=5) continue;
+            // Reverse the whole silhouette when the aircraft travels left,
+            // keeping both propulsion lanes trailing behind its direction.
+            const int c=(dir<0.0f)?17-col:col;
+            bool body=false,propulsion=false;
+            if(row==0) body=(c>=11&&c<=17);
+            else if(row==1){propulsion=(c>=0&&c<=10);body=(c>=11&&c<=17);}
+            else if(row==2) body=(c>=6&&c<=17);
+            else if(row==3){propulsion=(c>=0&&c<=10);body=(c>=11&&c<=17);}
+            else if(row==4) body=(c>=13&&c<=17);
+            const float cellCenterX=left+(col+0.5f)*cellW;
+            const float cellCenterY=0.5f-matrixH*0.5f+(row+0.5f)*cellH;
+            const float inside=(std::fabs(x-cellCenterX)<=cellW*0.48f&&std::fabs(y-cellCenterY)<=cellH*0.48f)?1.0f:0.0f;
+            const float value=inside*(body?0.94f:(propulsion?0.58f:0.0f));
+            result=std::max(result,value);
+        }
         return clamp01(result);
     }
 
