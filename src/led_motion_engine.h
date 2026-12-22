@@ -2554,7 +2554,7 @@ inline float EvaluateMotionIntensity(
             else {const float q=(p-0.5f)*2.0f;lead=1.34f-1.68f*(q*q*(3.0f-2.0f*q));dir=-1.0f;}
         } else if(pattern==LedMotionPattern::RocketChase){count=3;spacing=0.40f;}
         else if(pattern==LedMotionPattern::RocketConvoy){count=4;spacing=0.48f;}
-        const float matrixW=0.64f, matrixH=0.42f;
+        const float matrixW=0.88f, matrixH=0.68f;
         const float cellW=matrixW/18.0f, cellH=matrixH/5.0f;
         float result=0.025f;
         for(int n=0;n<count;++n){
