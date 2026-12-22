@@ -8,6 +8,7 @@ on:
       - master
       - feature/vls-recovery-button
       - feature/vls-six-motion-rework
+      - restore-motion-patterns-rework
     tags:
       - "v*"
   workflow_dispatch:
