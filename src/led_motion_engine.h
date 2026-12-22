@@ -444,8 +444,6 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::DiamondScroll:
     case LedMotionPattern::DiamondWipe:
     case LedMotionPattern::DiamondMirror:
-    case LedMotionPattern::DiamondRipple:
-    case LedMotionPattern::WRipple:
     case LedMotionPattern::RocketWipe:
     case LedMotionPattern::RocketBounce:
     case LedMotionPattern::RocketChase:
@@ -456,6 +454,9 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::RippleLeftHalfCircle:
     case LedMotionPattern::RippleRightHalfCircle:
         patternRate = 0.5f; break;
+    case LedMotionPattern::DiamondRipple:
+    case LedMotionPattern::WRipple:
+        patternRate = 0.25f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -2672,8 +2673,8 @@ inline float EvaluateMotionIntensity(
         const float waveTravel = fract(phase) *
             (diamond ? 0.90f : 0.78f);
         float result = 0.0f;
-        const int ringCount = 4;
-        const float ringSpacing = diamond ? 0.19f : 0.17f;
+        const int ringCount = 6;
+        const float ringSpacing = diamond ? 0.15f : 0.14f;
         for (int ring = 0; ring < ringCount; ++ring) {
             const float radius = waveTravel -
                 static_cast<float>(ring) * ringSpacing;
