@@ -514,7 +514,17 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::DiagonalHingeFold ||
         pattern == LedMotionPattern::AlternatingTileFold ||
         pattern == LedMotionPattern::ZipperFold ||
-        pattern == LedMotionPattern::PleatedFold;
+        pattern == LedMotionPattern::PleatedFold ||
+        pattern == LedMotionPattern::HolographicTessellation ||
+        pattern == LedMotionPattern::LadderSweepPulse ||
+        pattern == LedMotionPattern::LadderSweep ||
+        pattern == LedMotionPattern::LadderSweepReverse ||
+        pattern == LedMotionPattern::LadderSweepCenterOut ||
+        pattern == LedMotionPattern::LadderSweepCenterIn ||
+        pattern == LedMotionPattern::LadderSweepDoubleRunner ||
+        pattern == LedMotionPattern::LadderSweepDiagonal ||
+        pattern == LedMotionPattern::LadderSweepVertical ||
+        pattern == LedMotionPattern::LadderSweepAlternating;
     float panelPhaseOffset = phase - motionFract(elapsedCycles);
     if (panelPhaseOffset > 0.5f)
         panelPhaseOffset -= 1.0f;
