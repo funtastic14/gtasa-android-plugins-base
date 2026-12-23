@@ -1888,13 +1888,13 @@ static void RenderEditor() {
             "Multi-Source Ripple", "Rectangular Ripple", "Diagonal Interference",
             "Traveling Wavefront Lanes", "Cross Ripple", "Boundary Rebound Ripple",
             "Cascading Ripple Field", "Continuous Pleat Transit", "Book Fold",
-            "Diagonal Hinge Fold", "Checkerboard Tile Conveyor", "Zipper Fold",
+            "Diagonal Hinge Fold", "Matrix Pulse Shuffle", "Zipper Fold",
             "Pleated Fold",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
-        ImGui::TextWrapped("Checkerboard Tile Conveyor: a continuous checker grid travels diagonally across the shared matrix with smooth phase drift and no tile-flip reset.");
+        ImGui::TextWrapped("Matrix Pulse Shuffle: staggered tile cells exchange bright and dim states along a smooth diagonal pulse field, with no fixed checkerboard or abrupt tile flip.");
         ImGui::TextWrapped("Diamond Expansion Pulse: one broad diamond outline expands from the center to the canvas edges, then contracts smoothly along the same path.");
         ImGui::TextWrapped("Starburst Folding: eight blades are assembled from hub to tip cell by cell; alternating blades lag, extend, then fold back toward the hub.");
         ImGui::TextWrapped("Nested Frame Breathing: four rectangular frames are traced by matrix cells in sequence, expand to the edges, then contract inward.");
