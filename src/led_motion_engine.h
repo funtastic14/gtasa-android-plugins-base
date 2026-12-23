@@ -66,15 +66,6 @@ inline LedMotionPattern ResolveMotionPattern(
         case LedMotionPattern::AlternateColumns:
         case LedMotionPattern::MultiAxisCenterBurst:
         case LedMotionPattern::MirrorDiagonalDiverge:
-        case LedMotionPattern::LadderSweepPulse:
-        case LedMotionPattern::LadderSweep:
-        case LedMotionPattern::LadderSweepReverse:
-        case LedMotionPattern::LadderSweepCenterOut:
-        case LedMotionPattern::LadderSweepCenterIn:
-        case LedMotionPattern::LadderSweepDoubleRunner:
-        case LedMotionPattern::LadderSweepDiagonal:
-        case LedMotionPattern::LadderSweepVertical:
-        case LedMotionPattern::LadderSweepAlternating:
         case LedMotionPattern::HolographicDimension:
         case LedMotionPattern::HolographicKaleidoscope:
         case LedMotionPattern::HolographicTessellation:
@@ -2678,6 +2669,64 @@ inline float EvaluateMotionIntensity(
             result=std::max(result,motionBand(d-radius,width));
         }
         return result;
+    }
+    case LedMotionPattern::LadderSweepPulse:
+    case LedMotionPattern::LadderSweep:
+    case LedMotionPattern::LadderSweepReverse:
+    case LedMotionPattern::LadderSweepCenterOut:
+    case LedMotionPattern::LadderSweepCenterIn:
+    case LedMotionPattern::LadderSweepDoubleRunner:
+    case LedMotionPattern::LadderSweepDiagonal:
+    case LedMotionPattern::LadderSweepVertical:
+    case LedMotionPattern::LadderSweepAlternating: {
+        // One continuous ladder canvas: fixed rungs and smooth runners traverse
+        // each rail with cosine easing, avoiding abrupt wraps at the endpoints.
+        const bool vertical = pattern == LedMotionPattern::LadderSweepVertical;
+        const float rungCoord = vertical ? x : y;
+        const float along = vertical ? y : x;
+        const uint16_t rungCount = std::max<uint16_t>(2u,
+            std::min<uint16_t>(7u, vertical ? columns : rows));
+        const float scaledRung = localClamp(rungCoord) * rungCount;
+        const uint16_t rung = std::min<uint16_t>(rungCount - 1u,
+            static_cast<uint16_t>(scaledRung));
+        const float rungCenter = (static_cast<float>(rung) + 0.5f) / rungCount;
+        const float rungGlow = motionBand(rungCoord - rungCenter,
+            0.48f / static_cast<float>(rungCount));
+        const float stagger = static_cast<float>(rung) * 0.12f;
+        const float runnerPhase = wavePhase + stagger;
+        const float travel = 0.5f - 0.5f * std::cos(runnerPhase);
+        float headA = 0.06f + 0.88f * travel;
+        float headB = 0.94f - 0.88f * travel;
+        if (pattern == LedMotionPattern::LadderSweepReverse ||
+            (pattern == LedMotionPattern::LadderSweepAlternating && (rung & 1u)))
+            headA = 0.94f - 0.88f * travel;
+        if (pattern == LedMotionPattern::LadderSweepCenterOut) {
+            headA = 0.50f + 0.44f * travel;
+            headB = 0.50f - 0.44f * travel;
+        } else if (pattern == LedMotionPattern::LadderSweepCenterIn) {
+            headA = 0.06f + 0.44f * travel;
+            headB = 0.94f - 0.44f * travel;
+        }
+        const float beamWidth = std::max<float>(0.055f,
+            1.8f / static_cast<float>(std::max<uint16_t>(vertical ? rows : columns, 1u)));
+        const float beamA = motionBand(along - headA, beamWidth);
+        const float beamB = motionBand(along - headB, beamWidth);
+        float runner = beamA;
+        if (pattern == LedMotionPattern::LadderSweepPulse ||
+            pattern == LedMotionPattern::LadderSweepDoubleRunner ||
+            pattern == LedMotionPattern::LadderSweepCenterOut ||
+            pattern == LedMotionPattern::LadderSweepCenterIn)
+            runner = std::max(beamA, beamB);
+        if (pattern == LedMotionPattern::LadderSweepDiagonal) {
+            const float diagonal = wrap01(travel + rungCoord * 0.35f);
+            runner = std::max(runner, motionBand(along - diagonal, beamWidth));
+        }
+        const float railA = motionBand(rungCoord - 0.06f, 0.055f);
+        const float railB = motionBand(rungCoord - 0.94f, 0.055f);
+        const float railPulse = 0.5f + 0.5f * std::sin(runnerPhase);
+        const float base = rungGlow * (0.18f + 0.28f * railPulse);
+        return std::max(base, runner * (0.62f + 0.38f * railPulse) +
+            std::max(railA, railB) * 0.22f);
     }
     case LedMotionPattern::AccordionFold: {
         // A traveling crease crosses the shared canvas and alternates fold faces.
