@@ -90,18 +90,6 @@ inline LedMotionPattern ResolveMotionPattern(
         case LedMotionPattern::DiamondSlide:
         case LedMotionPattern::DiamondScroll:
         case LedMotionPattern::DiamondMirror:
-        case LedMotionPattern::WSlide:
-        case LedMotionPattern::WScroll:
-        case LedMotionPattern::WMirror:
-        case LedMotionPattern::BracketSlide:
-        case LedMotionPattern::BracketScroll:
-        case LedMotionPattern::BracketMirror:
-        case LedMotionPattern::FrameSlide:
-        case LedMotionPattern::FrameScroll:
-        case LedMotionPattern::FrameMirror:
-        case LedMotionPattern::DiamondSlide:
-        case LedMotionPattern::DiamondScroll:
-        case LedMotionPattern::DiamondMirror:
         case LedMotionPattern::RetiredAdvancedMotionSlot:
             return true;
         default:
