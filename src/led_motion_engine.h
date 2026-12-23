@@ -3158,59 +3158,72 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::LadderSweepDiagonal:
     case LedMotionPattern::LadderSweepVertical:
     case LedMotionPattern::LadderSweepAlternating: {
-        // Shared-canvas ladder switch: rungs are phase-shifted along the
-        // travel axis, while one/two runners sweep the complete crossbar.
-        const bool vertical=pattern==LedMotionPattern::LadderSweepVertical;
-        const uint16_t rungCount=std::max<uint16_t>(2u,
-            std::min<uint16_t>(7u,vertical?columns:rows));
-        const float rungCoord=vertical?x:y;
-        const float along=vertical?y:x;
-        const float shift=phase*0.42f;
-        const float wrappedRung=wrap01(rungCoord+shift);
-        const uint16_t rung=std::min<uint16_t>(rungCount-1u,
-            static_cast<uint16_t>(wrappedRung*rungCount));
-        const float rungCenter=(static_cast<float>(rung)+0.5f)/rungCount;
-        const float localRung=wrap01(rungCoord+shift);
-        const float rungDistance=std::fabs(localRung-rungCenter);
-        const float rungLine=clamp01(1.0f-rungDistance*rungCount*2.1f);
-        const float stagger=(static_cast<float>(rung)*0.19f);
-        float travel=fract(phase+stagger);
-        if(pattern==LedMotionPattern::LadderSweepReverse ||
-           (pattern==LedMotionPattern::LadderSweepAlternating&&(rung&1u)))
-            travel=1.0f-travel;
-        float headA=0.06f+travel*0.88f;
-        float headB=0.94f-travel*0.88f;
-        if(pattern==LedMotionPattern::LadderSweepCenterOut){
-            headA=0.50f+travel*0.44f; headB=0.50f-travel*0.44f;
-        }else if(pattern==LedMotionPattern::LadderSweepCenterIn){
-            headA=0.06f+travel*0.44f; headB=0.94f-travel*0.44f;
+        // Smooth shared-canvas Ladder Switch. Keep the rung geometry fixed;
+        // use cosine ping-pong motion so runners reverse at endpoints without
+        // a fract() wrap, sudden reset, or discontinuous loop seam.
+        const bool vertical = pattern == LedMotionPattern::LadderSweepVertical;
+        const uint16_t rungCount = std::max<uint16_t>(2u,
+            std::min<uint16_t>(7u, vertical ? columns : rows));
+        const float rungCoord = vertical ? x : y;
+        const float along = vertical ? y : x;
+        const uint16_t rung = std::min<uint16_t>(rungCount - 1u,
+            static_cast<uint16_t>(clamp01(rungCoord) * rungCount));
+        const float rungCenter = (static_cast<float>(rung) + 0.5f) /
+            static_cast<float>(rungCount);
+        const float rungLine = clamp01(1.0f -
+            std::fabs(rungCoord - rungCenter) * rungCount * 2.1f);
+
+        const float rungPhase = wavePhase + static_cast<float>(rung) * 0.48f;
+        float travel = 0.5f - 0.5f * std::cos(rungPhase);
+        if (pattern == LedMotionPattern::LadderSweepReverse ||
+            (pattern == LedMotionPattern::LadderSweepAlternating && (rung & 1u)))
+            travel = 1.0f - travel;
+
+        float headA = 0.06f + travel * 0.88f;
+        float headB = 0.94f - travel * 0.88f;
+        if (pattern == LedMotionPattern::LadderSweepCenterOut) {
+            headA = 0.50f + travel * 0.44f;
+            headB = 0.50f - travel * 0.44f;
+        } else if (pattern == LedMotionPattern::LadderSweepCenterIn) {
+            headA = 0.06f + travel * 0.44f;
+            headB = 0.94f - travel * 0.44f;
         }
-        if(pattern==LedMotionPattern::LadderSweepDiagonal){
-            const float diagonal=wrap01(rungCoord+along*0.30f+shift);
-            const float diagonalRung=std::fabs(diagonal-
-                (std::floor(diagonal*rungCount)+0.5f)/rungCount);
-            const float slanted=clamp01(1.0f-diagonalRung*rungCount*2.0f);
-            return slanted*std::max(motionBand(along-headA,0.055f),
-                                    motionBand(along-headB,0.055f));
+
+        if (pattern == LedMotionPattern::LadderSweepDiagonal) {
+            const float diagonal = rungCoord + along * 0.30f;
+            const float diagonalRung = std::fabs(diagonal -
+                (std::floor(diagonal * rungCount) + 0.5f) / rungCount);
+            const float slanted = clamp01(1.0f -
+                diagonalRung * rungCount * 2.0f);
+            const float diagonalTravel = 0.5f - 0.5f *
+                std::cos(wavePhase + along * 2.2f);
+            const float diagonalHead = 0.06f + diagonalTravel * 0.88f;
+            return slanted * motionBand(along - diagonalHead, 0.065f);
         }
-        const float scale=std::max<float>(8.0f,(vertical?rows:columns)*0.95f);
-        const float beamA=clamp01(1.0f-std::fabs(along-headA)*scale);
-        const float beamB=clamp01(1.0f-std::fabs(along-headB)*scale);
-        float runners=beamA;
-        if(pattern==LedMotionPattern::LadderSweepCenterOut ||
-           pattern==LedMotionPattern::LadderSweepCenterIn ||
-           pattern==LedMotionPattern::LadderSweepDoubleRunner)
-            runners=std::max(beamA,beamB);
-        const float switchPulse=0.5f+0.5f*std::sin(wavePhase*2.0f+rung*1.1f);
-        const float rungGlow=rungLine*(0.16f+0.28f*switchPulse+0.56f*runners);
-        const float railCoord=vertical?x:y;
-        const float railA=clamp01(1.0f-std::fabs(railCoord-0.08f)*
-            std::max<float>(8.0f,vertical?columns:rows));
-        const float railB=clamp01(1.0f-std::fabs(railCoord-0.92f)*
-            std::max<float>(8.0f,vertical?columns:rows));
-        const float railSwitch=std::max(railA*(0.25f+0.75f*switchPulse),
-                                        railB*(1.0f-0.65f*switchPulse));
-        return std::max(rungGlow,railSwitch*0.52f);
+
+        const float scale = std::max<float>(8.0f,
+            (vertical ? rows : columns) * 0.95f);
+        const float beamA = clamp01(1.0f - std::fabs(along - headA) * scale);
+        const float beamB = clamp01(1.0f - std::fabs(along - headB) * scale);
+        float runners = beamA;
+        if (pattern == LedMotionPattern::LadderSweepCenterOut ||
+            pattern == LedMotionPattern::LadderSweepCenterIn ||
+            pattern == LedMotionPattern::LadderSweepDoubleRunner)
+            runners = std::max(beamA, beamB);
+
+        const float switchPulse = 0.5f + 0.5f *
+            std::sin(wavePhase + static_cast<float>(rung) * 0.72f);
+        const float rungGlow = rungLine *
+            (0.20f + 0.24f * switchPulse + 0.56f * runners);
+        const float railCoord = vertical ? x : y;
+        const float railA = clamp01(1.0f - std::fabs(railCoord - 0.08f) *
+            std::max<float>(8.0f, vertical ? columns : rows));
+        const float railB = clamp01(1.0f - std::fabs(railCoord - 0.92f) *
+            std::max<float>(8.0f, vertical ? columns : rows));
+        const float railSwitch = std::max(
+            railA * (0.25f + 0.75f * switchPulse),
+            railB * (1.0f - 0.65f * switchPulse));
+        return std::max(rungGlow, railSwitch * 0.52f);
     }
     case LedMotionPattern::MultiAxisCenterBurst: {
         // A square center core emits simultaneous horizontal and vertical rays.
