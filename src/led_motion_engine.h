@@ -742,34 +742,21 @@ inline float EvaluateMotionIntensity(
             std::fabs(ly) / (halfH * 0.70f));
         return std::max(outer, std::max(inner, motionBand(inset - 1.0f, 0.09f) * 0.20f));
     }
-    case LedMotionPattern::HolographicTessellation: { // Parallax Windows
-        // Original visual restored: four nested frames move on related
-        // elliptical paths with depth offsets and gentle breathing.
-        float result = 0.0f;
-        for (int frame = 0; frame < 4; ++frame) {
-            const float f = static_cast<float>(frame);
-            const float angle = wavePhase + f * 1.43f;
-            const float driftX = std::sin(angle) +
-                0.20f * std::sin(angle * 2.0f - 0.65f);
-            const float driftY = std::cos(angle + 0.48f) +
-                0.14f * std::sin(angle * 2.0f + 0.35f);
-            const float centerX = 0.5f + (0.155f - f * 0.020f) * driftX;
-            const float centerY = 0.5f + (0.085f + f * 0.012f) * driftY;
-            const float breathe = 0.5f + 0.5f * std::sin(angle - 0.9f);
-            const float halfWidth = 0.145f + f * 0.082f +
-                (0.010f + f * 0.003f) * breathe;
-            const float halfHeight = rows <= 1u ? 0.0f :
-                0.205f + f * 0.092f + (0.012f + f * 0.003f) * breathe;
-            const float nx = std::fabs(x - centerX) / halfWidth;
-            const float layer = 1.0f - f * 0.13f;
-            if (rows <= 1u) {
-                result = std::max(result, motionBand(nx - 1.0f, 0.12f) * layer);
-            } else {
-                const float ny = std::fabs(y - centerY) / halfHeight;
-                const float boxEdge = std::max(nx, ny);
-                const float frameLine = motionBand(boxEdge - 1.0f, 0.11f);
-                result = std::max(result, frameLine * layer);
-            }
+    case LedMotionPattern::HolographicTessellation: { // Depth-Shift Window Layers
+        // Four open frames glide on separate depth lanes, with distinct
+        // phase, width and gentle vertical drift to make actual parallax.
+        float result=0.0f;
+        const float width=std::max(0.025f,1.25f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        for(int layer=0;layer<4;++layer){
+            const float f=static_cast<float>(layer);
+            const float lane=0.16f+f*0.22f;
+            const float travel=0.5f+0.5f*std::sin(wavePhase*(0.70f+f*0.12f)+f*1.37f);
+            const float cx=0.10f+0.80f*travel;
+            const float cy=lane+0.035f*std::sin(wavePhase*1.3f+f);
+            const float hw=0.12f+f*0.035f,hh=0.075f+f*0.018f;
+            const float nx=std::fabs(x-cx)/hw,ny=std::fabs(y-cy)/hh;
+            const float edge=std::max(motionBand(nx-1.0f,width),motionBand(ny-1.0f,width));
+            result=std::max(result,edge*(0.92f-f*0.13f));
         }
         return result;
     }
@@ -2642,9 +2629,19 @@ inline float EvaluateMotionIntensity(
     }
     case LedMotionPattern::ParallelRippleTrain:
     case LedMotionPattern::ChevronTripleOpposingPair: {
-        const float bands=std::sin(y*PI2*5.0f-wavePhase);
-        const float envelope=0.72f+0.28f*std::sin(x*PI2*1.5f+wavePhase*0.35f);
-        return motionBand(bands,0.22f)*envelope;
+        // Four separate wavefronts advance diagonally across the shared matrix.
+        float result=0.0f;
+        const float width=std::max(0.035f,1.5f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        for(int lane=0;lane<4;++lane){
+            const float offset=static_cast<float>(lane)*0.245f;
+            const float front=wrap01(phase*0.82f+offset);
+            const float projected=x*0.64f+y*0.36f;
+            const float distance=std::fabs(wrap01(projected-front+0.5f)-0.5f);
+            const float wave=motionBand(distance,width);
+            const float tail=motionBand(distance-width*2.2f,width*2.6f)*0.28f;
+            result=std::max(result,wave+tail);
+        }
+        return result;
     }
     case LedMotionPattern::CrossRipple:
     case LedMotionPattern::ChevronFadeTrail: {
@@ -2676,10 +2673,16 @@ inline float EvaluateMotionIntensity(
         return result;
     }
     case LedMotionPattern::AccordionFold: {
-        const float crease=std::fabs(std::sin(x*PI2*3.0f+wavePhase));
-        const float moving=0.5f+0.5f*std::cos(wavePhase*0.5f+x*PI2*1.5f);
-        const float width=std::max(0.055f,1.7f/static_cast<float>(std::max<uint16_t>(columns,6u)));
-        return motionBand(crease-moving*0.58f,width);
+        // A traveling crease crosses the shared canvas and alternates fold faces.
+        const float travel=0.5f-0.5f*std::cos(wavePhase);
+        const float projection=x*0.78f+y*0.22f;
+        const float crease=0.08f+0.84f*travel;
+        const float distance=std::fabs(projection-crease);
+        const float width=std::max(0.03f,1.4f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        const float edge=motionBand(distance,width);
+        const float face=0.5f+0.5f*std::cos((projection-crease)*PI2*4.0f+wavePhase);
+        const float movingFace=motionBand(projection-crease,width*5.0f)*(0.35f+0.65f*face);
+        return std::max(edge,movingFace);
     }
     case LedMotionPattern::BookFold:
     case LedMotionPattern::ChevronSpiralVortex: {
@@ -2700,15 +2703,18 @@ inline float EvaluateMotionIntensity(
         return motionBand(projection-crease,width);
     }
     case LedMotionPattern::AlternatingTileFold: {
-        const uint16_t tileCols=std::max<uint16_t>(2u,std::min<uint16_t>(columns,6u));
-        const uint16_t tileRows=std::max<uint16_t>(2u,std::min<uint16_t>(rows,4u));
+        // A diagonal wave triggers successive tile flips: a moving checker relay.
+        const uint16_t tileCols=std::max<uint16_t>(2u,std::min<uint16_t>(columns,8u));
+        const uint16_t tileRows=std::max<uint16_t>(2u,std::min<uint16_t>(rows,5u));
         const uint16_t tx=std::min<uint16_t>(tileCols-1u,static_cast<uint16_t>(x*tileCols));
         const uint16_t ty=std::min<uint16_t>(tileRows-1u,static_cast<uint16_t>(y*tileRows));
         const float lx=wrap01(x*tileCols),ly=wrap01(y*tileRows);
-        const float parity=((tx+ty)&1u)?-1.0f:1.0f;
-        const float fold=0.5f+0.5f*std::cos(wavePhase*parity+PI2*(lx-ly));
+        const float tilePhase=wavePhase+static_cast<float>(tx+ty)*0.72f;
+        const float flip=0.5f+0.5f*std::cos(tilePhase);
         const float edge=std::min(std::min(lx,1.0f-lx),std::min(ly,1.0f-ly));
-        return std::max(fold*0.72f,motionBand(edge,0.075f));
+        const float crease=motionBand(edge-0.12f,0.045f);
+        const float tileFace=motionBand(flip-0.48f,0.42f);
+        return std::max(crease,tileFace*(0.55f+0.45f*std::sin(wavePhase+lx*PI2)));
     }
     case LedMotionPattern::ZipperFold: {
         const float travel=0.5f-0.5f*std::cos(wavePhase);
