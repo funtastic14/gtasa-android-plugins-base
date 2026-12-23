@@ -504,6 +504,16 @@ static bool DrawMotionPatternSelector(
     };
     const auto patternFamily = [&](int index) -> int {
         switch (index) {
+        case static_cast<int>(VLS::LedMotionPattern::LadderSweepPulse):
+        case static_cast<int>(VLS::LedMotionPattern::LadderSweep):
+        case static_cast<int>(VLS::LedMotionPattern::LadderSweepReverse):
+        case static_cast<int>(VLS::LedMotionPattern::LadderSweepCenterOut):
+        case static_cast<int>(VLS::LedMotionPattern::LadderSweepCenterIn):
+        case static_cast<int>(VLS::LedMotionPattern::LadderSweepDoubleRunner):
+        case static_cast<int>(VLS::LedMotionPattern::LadderSweepDiagonal):
+        case static_cast<int>(VLS::LedMotionPattern::LadderSweepVertical):
+        case static_cast<int>(VLS::LedMotionPattern::LadderSweepAlternating):
+            return 5;
         case static_cast<int>(VLS::LedMotionPattern::SinglePanelFlutterWave):
         case static_cast<int>(VLS::LedMotionPattern::PairPanelFlutterWave):
         case static_cast<int>(VLS::LedMotionPattern::PrismKaleidoMatrix):
