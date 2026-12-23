@@ -469,6 +469,18 @@ static bool DrawMotionPatternSelector(
         case VLS::LedMotionPattern::AlternateColumns:
         case VLS::LedMotionPattern::MultiAxisCenterBurst:
         case VLS::LedMotionPattern::MirrorDiagonalDiverge:
+        case VLS::LedMotionPattern::WSlide:
+        case VLS::LedMotionPattern::WScroll:
+        case VLS::LedMotionPattern::WMirror:
+        case VLS::LedMotionPattern::BracketSlide:
+        case VLS::LedMotionPattern::BracketScroll:
+        case VLS::LedMotionPattern::BracketMirror:
+        case VLS::LedMotionPattern::FrameSlide:
+        case VLS::LedMotionPattern::FrameScroll:
+        case VLS::LedMotionPattern::FrameMirror:
+        case VLS::LedMotionPattern::DiamondSlide:
+        case VLS::LedMotionPattern::DiamondScroll:
+        case VLS::LedMotionPattern::DiamondMirror:
         case VLS::LedMotionPattern::RetiredAdvancedMotionSlot:
         // Keep patterns hidden until their individual geometry evaluators land.
             return true;
@@ -1862,7 +1874,7 @@ static void RenderEditor() {
             "Pair Panel Flutter Wave",
             "Ribbon Exchange", "Crossing Currents",
             "Tilted Ribbon", "Rolling Panel",
-            "Parallax Windows", "Folded Sweep",
+            "Depth-Shift Window Layers", "Folded Sweep",
             "Twin-Front Sweep Bounce", "Staggered Rainfall Cascade", "Mirror Split Passage",
             "Shutter Bloom", "Sliding Panel Exchange",
             "W - Slide", "W - Scroll", "W - Wipe", "W - Mirror",
@@ -1874,9 +1886,9 @@ static void RenderEditor() {
             "Ripple - Left Half Circle", "Ripple - Right Half Circle",
             "Rocket - Wipe", "Rocket - Bounce", "Rocket - Chase", "Rocket - Convoy",
             "Multi-Source Ripple", "Rectangular Ripple", "Diagonal Interference",
-            "Parallel Ripple Train", "Cross Ripple", "Boundary Rebound Ripple",
-            "Cascading Ripple Field", "Accordion Fold", "Book Fold",
-            "Diagonal Hinge Fold", "Alternating Tile Fold", "Zipper Fold",
+            "Traveling Wavefront Lanes", "Cross Ripple", "Boundary Rebound Ripple",
+            "Cascading Ripple Field", "Continuous Pleat Transit", "Book Fold",
+            "Diagonal Hinge Fold", "Checker Tile Flip Relay", "Zipper Fold",
             "Pleated Fold",
         };
         changed |= DrawMotionPatternSelector(
