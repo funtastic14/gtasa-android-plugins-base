@@ -432,7 +432,7 @@ static bool DrawMotionPatternSelector(
 ) {
     static const char* familyNames[] = {
         "Directional", "Zoom / Fade", "Wave / Flow", "Collision / Burst",
-        "Radial / Orbit", "Ladder / Segmented", "Chevron / Serpentine",
+        "Radial / Orbit", "Ladder / Segmented", "Legacy / Retired",
         "Progressive / Pixel", "Laser / Scanner", "Special Effects", "New Motion Patterns"
     };
     const auto isUnavailablePattern = [](VLS::LedMotionPattern pattern) {
@@ -1814,7 +1814,8 @@ static void RenderEditor() {
             "Flow", "Wave", "Diagonal", "Ripple", "Pulse",
             "Alternate Rows", "Alternate Columns", "Checkerboard",
             "Windmill", "Spiral", "Starburst", "Laser Write", "Laser Weld",
-            "Chevron Runner - Left", "Chevron Runner - Right", "Chevron Runner - Up", "Chevron Runner - Down", "Chevron Opposing Pair",
+            "Horizontal Sweep - Left", "Horizontal Sweep - Right",
+            "Vertical Sweep - Up", "Vertical Sweep - Down", "Opposing Sweep Fronts",
             "Center Collision", "Center Burst", "Diagonal + Collision", "Diagonal + Center Burst",
             "Multi Collision", "Cross Burst", "Radial Burst", "Ping-Pong",
             "Mirror Reflection", "Reflective Wave", "Collision Rebound", "Center Split",
