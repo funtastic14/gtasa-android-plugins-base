@@ -253,7 +253,12 @@ enum class LedMotionPattern : uint8_t {
     // Directional half-circle ripples appended to preserve existing saved IDs.
     RippleTopHalfCircle, RippleBottomHalfCircle,
     RippleLeftHalfCircle, RippleRightHalfCircle,
-    RocketWipe, RocketBounce, RocketChase, RocketConvoy
+    RocketWipe, RocketBounce, RocketChase, RocketConvoy,
+    // New Ripple + Matrix Folding replacement family (append-only IDs).
+    MultiSourceRipple, RectangularRipple, DiagonalInterference, ParallelRippleTrain,
+    CrossRipple, BoundaryReboundRipple, CascadingRippleField,
+    AccordionFold, BookFold, DiagonalHingeFold, AlternatingTileFold,
+    ZipperFold, PleatedFold
 };
 
 
