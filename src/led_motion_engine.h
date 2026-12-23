@@ -3105,30 +3105,6 @@ inline float EvaluateMotionIntensity(
             clamp01(1.0f - std::fabs(x - 0.92f) * std::max<float>(8.0f, columns)));
         return 0.025f + 0.975f * std::max(rungLine * (0.22f + 0.78f * beam), rail * 0.32f);
     }
-    case LedMotionPattern::ChevronCascade: {
-        // Repeated V-shaped chevrons travel sideways in staggered row lanes.
-        const float lane = std::floor(y * 3.0f);
-        const float u = fract(x * 2.35f - phase * 2.35f + lane * 0.34f);
-        const float v = fract(y * 3.0f);
-        const auto segmentDistance = [](float px, float py,
-            float ax, float ay, float bx, float by) {
-            const float vx = bx - ax, vy = by - ay;
-            const float wx = px - ax, wy = py - ay;
-            const float length2 = vx * vx + vy * vy;
-            const float t = length2 > 0.0001f
-                ? std::max(0.0f, std::min(1.0f,
-                    (wx * vx + wy * vy) / length2)) : 0.0f;
-            const float qx = ax + vx * t, qy = ay + vy * t;
-            const float ex = px - qx, ey = py - qy;
-            return std::sqrt(ex * ex + ey * ey);
-        };
-        const float leftArm = segmentDistance(u, v, 0.08f, 0.18f, 0.50f, 0.82f);
-        const float rightArm = segmentDistance(u, v, 0.50f, 0.82f, 0.92f, 0.18f);
-        const float shape = clamp01(1.0f - std::min(leftArm, rightArm) * 15.0f);
-        const float pulse = 0.72f + 0.28f *
-            std::sin(wavePhase + lane * (PI2 / 3.0f));
-        return 0.018f + 0.982f * shape * pulse;
-    }
     case LedMotionPattern::GatlingGun: {
         // Rapid Gatling fire: staggered horizontal lanes emit bright bullet
         // heads, short fading trails and a brief muzzle flash at the origin.
