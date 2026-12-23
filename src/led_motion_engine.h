@@ -2759,18 +2759,30 @@ inline float EvaluateMotionIntensity(
         return motionBand(projection-crease,width);
     }
     case LedMotionPattern::AlternatingTileFold: {
-        // A diagonal wave triggers successive tile flips: a moving checker relay.
-        const uint16_t tileCols=std::max<uint16_t>(2u,std::min<uint16_t>(columns,8u));
-        const uint16_t tileRows=std::max<uint16_t>(2u,std::min<uint16_t>(rows,5u));
-        const uint16_t tx=std::min<uint16_t>(tileCols-1u,static_cast<uint16_t>(x*tileCols));
-        const uint16_t ty=std::min<uint16_t>(tileRows-1u,static_cast<uint16_t>(y*tileRows));
-        const float lx=wrap01(x*tileCols),ly=wrap01(y*tileRows);
-        const float tilePhase=wavePhase+static_cast<float>(tx+ty)*0.72f;
-        const float flip=0.5f+0.5f*std::cos(tilePhase);
-        const float edge=std::min(std::min(lx,1.0f-lx),std::min(ly,1.0f-ly));
-        const float crease=motionBand(edge-0.12f,0.045f);
-        const float tileFace=motionBand(flip-0.48f,0.42f);
-        return std::max(crease,tileFace*(0.55f+0.45f*std::sin(wavePhase+lx*PI2)));
+        // Matrix Pulse Shuffle: staggered rectangular cells brighten in a
+        // diagonal traveling pulse. The grid stays fixed; only LED intensity
+        // moves continuously cell-to-cell, avoiding checker flip/reset imagery.
+        const uint16_t tileCols = std::max<uint16_t>(3u,
+            std::min<uint16_t>(columns, 9u));
+        const uint16_t tileRows = std::max<uint16_t>(2u,
+            std::min<uint16_t>(rows, 6u));
+        const float gridX = x * tileCols;
+        const float gridY = y * tileRows;
+        const uint16_t tx = std::min<uint16_t>(tileCols - 1u,
+            static_cast<uint16_t>(gridX));
+        const uint16_t ty = std::min<uint16_t>(tileRows - 1u,
+            static_cast<uint16_t>(gridY));
+        const float lx = wrap01(gridX);
+        const float ly = wrap01(gridY);
+        const float cellPhase = wavePhase - static_cast<float>(tx + ty) * 0.58f
+            + (lx - ly) * 0.75f;
+        const float pulse = 0.5f + 0.5f * std::cos(cellPhase);
+        const float cellCore = motionBand(lx - 0.5f, 0.46f) *
+            motionBand(ly - 0.5f, 0.46f);
+        const float movingSeam = motionBand(
+            std::sin((gridX + gridY) * 1.35f - wavePhase), 0.20f);
+        return 0.035f + 0.965f * std::max(
+            pulse * (0.28f + 0.72f * cellCore), movingSeam * 0.38f);
     }
     case LedMotionPattern::ZipperFold: {
         const float travel=0.5f-0.5f*std::cos(wavePhase);
