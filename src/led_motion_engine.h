@@ -3503,102 +3503,31 @@ inline float EvaluateMotionIntensity(
         return intensity;
     }
     case LedMotionPattern::ArrowLeft:
-    case LedMotionPattern::ArrowRight:
+    case LedMotionPattern::ArrowRight: {
+        // Retired Chevron Runner glyphs are now clean full-height sweep fronts.
+        const float travel=phase;
+        const float front=pattern==LedMotionPattern::ArrowRight
+            ? -0.10f+1.20f*travel : 1.10f-1.20f*travel;
+        const float width=std::max(0.035f,1.35f/
+            static_cast<float>(std::max<uint16_t>(columns,rows)));
+        return motionBand(x-front,width);
+    }
     case LedMotionPattern::ArrowUp:
-    case LedMotionPattern::ArrowDown:
-    case LedMotionPattern::OpposingArrows:
-
-        // Bare > / < glyphs move through the field; no shaft or stationary body.
-        const auto lineDistance = [&](float px,float py,float ax,float ay,float bx,float by) {
-            const float vx=bx-ax,vy=by-ay,wx=px-ax,wy=py-ay,len2=vx*vx+vy*vy;
-            const float t=len2>0.00001f?clamp01((wx*vx+wy*vy)/len2):0.0f;
-            const float ex=px-(ax+t*vx),ey=py-(ay+t*vy);
-            return std::sqrt(ex*ex+ey*ey);
-        };
-        const float stroke=std::max(0.075f,1.05f/static_cast<float>(std::max<uint16_t>(rows,1u)));
-        const auto drawChevron=[&](float cx,float cy,float angle,float scale,float opacity) {
-            const float dx=x-cx,dy=y-cy,cs=std::cos(angle),sn=std::sin(angle);
-            const float along=dx*cs+dy*sn,across=-dx*sn+dy*cs;
-            // Double-angle glyph: parallel strokes form 》 / 《.
-            const float hl=0.108f*scale,hh=0.112f*scale,gap=0.058f*scale;
-            float distance=1.0f;
-            for(int glyph=0;glyph<2;++glyph) {
-                const float offset=(glyph==0?-gap:gap);
-                const float d1=lineDistance(along,across,offset-hl,-hh,offset+hl,0.0f);
-                const float d2=lineDistance(along,across,offset+hl,0.0f,offset-hl,hh);
-                distance=std::min(distance,std::min(d1,d2));
-            }
-            return clamp01(1.0f-distance/stroke)*opacity;
-        };
-        const float travel=fract(phase);
-        float intensity=0.0f;
-        const auto add=[&](float cx,float cy,float angle,float scale,float opacity) {
-            intensity=std::max(intensity,drawChevron(cx,cy,angle,scale,opacity));
-        };
-        if(pattern==LedMotionPattern::ChevronTeleportBurst) {
-            // Emit exactly one chevron at a time from the portal. It completes
-            // its outward travel before the next direction is launched.
-            const float sequence=phase*8.0f;
-            const int directionIndex=static_cast<int>(std::floor(sequence))%8;
-            const float progress=fract(sequence);
-            const float angle=static_cast<float>(directionIndex)*(PI2/8.0f);
-            const float radius=0.015f+0.47f*progress;
-            const float fadeIn=clamp01(progress*7.0f);
-            const float fadeOut=clamp01((1.0f-progress)*5.0f);
-            const float opacity=std::min(fadeIn,fadeOut);
-            const float scale=0.72f+0.24f*progress;
-            add(0.5f+std::cos(angle)*radius,
-                0.5f+std::sin(angle)*radius,angle,scale,opacity);
-        } else if(pattern==LedMotionPattern::ChevronSpiralVortex) {
-            for(int i=0;i<4;++i) {
-                const float angle=wavePhase+static_cast<float>(i)*(PI2/4.0f),r=0.07f+0.34f*travel;
-                add(0.5f+std::cos(angle)*r,0.5f+std::sin(angle)*r,
-                    angle+1.57079632679f,0.88f,1.0f);
-            }
-        } else if(pattern==LedMotionPattern::ArrowLeft||pattern==LedMotionPattern::ArrowRight||
-                  pattern==LedMotionPattern::ArrowUp||pattern==LedMotionPattern::ArrowDown) {
-            float cx=0.5f,cy=0.5f,angle=0.0f;
-            if(pattern==LedMotionPattern::ArrowRight)cx=-0.16f+1.32f*travel;
-            else if(pattern==LedMotionPattern::ArrowLeft){cx=1.16f-1.32f*travel;angle=3.14159265359f;}
-            else if(pattern==LedMotionPattern::ArrowDown){cy=-0.16f+1.32f*travel;angle=1.57079632679f;}
-            else {cy=1.16f-1.32f*travel;angle=-1.57079632679f;}
-            add(cx,cy,angle,1.0f,1.0f);
-        } else if(pattern==LedMotionPattern::OpposingArrows||
-                  pattern==LedMotionPattern::ChevronDoubleOpposingPair||
-                  pattern==LedMotionPattern::ChevronTripleOpposingPair) {
-            const int pairs=pattern==LedMotionPattern::OpposingArrows?1:
-                (pattern==LedMotionPattern::ChevronDoubleOpposingPair?2:3);
-            for(int i=0;i<pairs;++i) {
-                const float t=fract(travel-static_cast<float>(i)/static_cast<float>(pairs));
-                add(-0.16f+0.66f*t,0.5f,0.0f,0.92f,1.0f);
-                add(1.16f-0.66f*t,0.5f,3.14159265359f,0.92f,1.0f);
-            }
-        } else if(pattern==LedMotionPattern::ChevronFadeTrail) {
-            const float cx=-0.16f+1.32f*travel;
-            for(int i=3;i>=0;--i)add(cx-static_cast<float>(i)*0.105f,0.5f,0.0f,1.0f,1.0f-static_cast<float>(i)*0.22f);
-        } else if(pattern==LedMotionPattern::ChevronDelayedCascade) {
-            for(int i=0;i<3;++i) {
-                const float t=fract(travel-static_cast<float>(i)*0.22f);
-                add(-0.16f+1.32f*t,0.5f,0.0f,1.0f-static_cast<float>(i)*0.13f,
-                    1.0f-static_cast<float>(i)*0.12f);
-            }
-        } else {
-            const int count=pattern==LedMotionPattern::ChevronTripleRunner?3:
-                (pattern==LedMotionPattern::ChevronDoubleRunner?2:1);
-            // Replacement runner motion: a smooth shuttle that reverses at
-            // both ends. Each chevron has its own staggered shuttle phase;
-            // no wraparound teleport from right edge back to left.
-            const auto shuttle=[](float q) {
-                q=q-std::floor(q);
-                const float leg=q<0.5f?q*2.0f:(1.0f-q)*2.0f;
-                return leg*leg*(3.0f-2.0f*leg);
-            };
-            for(int i=0;i<count;++i) {
-                const float t=shuttle(phase+static_cast<float>(i)/static_cast<float>(count));
-                add(-0.16f+1.32f*t,0.5f,0.0f,1.0f,1.0f);
-            }
-        }
-        return 0.018f+0.982f*intensity;
+    case LedMotionPattern::ArrowDown: {
+        const float travel=phase;
+        const float front=pattern==LedMotionPattern::ArrowDown
+            ? -0.10f+1.20f*travel : 1.10f-1.20f*travel;
+        const float width=std::max(0.035f,1.35f/
+            static_cast<float>(std::max<uint16_t>(columns,rows)));
+        return motionBand(y-front,width);
+    }
+    case LedMotionPattern::OpposingArrows: {
+        const float travel=0.5f-0.5f*std::cos(wavePhase);
+        const float left=0.02f+0.46f*travel;
+        const float right=0.98f-0.46f*travel;
+        const float width=std::max(0.035f,1.35f/
+            static_cast<float>(std::max<uint16_t>(columns,rows)));
+        return std::max(motionBand(x-left,width),motionBand(x-right,width));
     }
     }
     (void)columns;
