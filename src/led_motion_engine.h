@@ -2570,11 +2570,16 @@ inline float EvaluateMotionIntensity(
             // keeping both propulsion lanes trailing behind its direction.
             const int c=(dir<0.0f)?17-col:col;
             bool body=false,propulsion=false;
-            if(row==0) body=(c>=11&&c<=17);
+            // Literal 18x5 layout from the user's sketch:
+            // row 0: 7 solid cells at the left;
+            // rows 1/3: 11 dotted propulsion cells, then 7 solid cells;
+            // row 2: 12 solid cells at the left;
+            // row 4: 5 solid cells at the left.
+            if(row==0) body=(c>=0&&c<=6);
             else if(row==1){propulsion=(c>=0&&c<=10);body=(c>=11&&c<=17);}
-            else if(row==2) body=(c>=6&&c<=17);
+            else if(row==2) body=(c>=0&&c<=11);
             else if(row==3){propulsion=(c>=0&&c<=10);body=(c>=11&&c<=17);}
-            else if(row==4) body=(c>=13&&c<=17);
+            else if(row==4) body=(c>=0&&c<=4);
             const float cellCenterX=left+(col+0.5f)*cellW;
             const float cellCenterY=0.5f-matrixH*0.5f+(row+0.5f)*cellH;
             const float inside=(std::fabs(x-cellCenterX)<=cellW*0.48f&&std::fabs(y-cellCenterY)<=cellH*0.48f)?1.0f:0.0f;
@@ -2670,16 +2675,22 @@ inline float EvaluateMotionIntensity(
 
         // The wave phase advances linearly and wraps seamlessly. Each band
         // fades as it passes; geometry itself never expands or contracts.
-        const float waveTravel = fract(phase) *
-            (diamond ? 0.90f : 0.78f);
+        // Ping-pong travel: the wavefronts ease outward, then retrace
+        // their path inward. Both cycle endpoints share the same state, so
+        // the loop never snaps back to the origin.
+        const float cycle = fract(phase);
+        const float leg = cycle < 0.5f ? cycle * 2.0f : (1.0f - cycle) * 2.0f;
+        const float eased = leg * leg * (3.0f - 2.0f * leg);
+        const float waveTravel = eased * (diamond ? 0.90f : 0.78f);
         float result = 0.0f;
         const int ringCount = 6;
         const float ringSpacing = diamond ? 0.15f : 0.14f;
         for (int ring = 0; ring < ringCount; ++ring) {
-            const float radius = waveTravel -
+            // Keep a staggered train of rings present for the whole cycle.
+            // They move together forward/backward instead of being born or
+            // discarded at phase wrap.
+            const float radius = waveTravel +
                 static_cast<float>(ring) * ringSpacing;
-            if (radius < 0.0f)
-                continue;
             const float distance = std::fabs(fieldDistance - radius);
             const float core = clamp01(1.0f - distance / stroke);
             const float halo = clamp01(1.0f -
@@ -3469,8 +3480,16 @@ inline float EvaluateMotionIntensity(
         } else {
             const int count=pattern==LedMotionPattern::ChevronTripleRunner?3:
                 (pattern==LedMotionPattern::ChevronDoubleRunner?2:1);
+            // Replacement runner motion: a smooth shuttle that reverses at
+            // both ends. Each chevron has its own staggered shuttle phase;
+            // no wraparound teleport from right edge back to left.
+            const auto shuttle=[](float q) {
+                q=q-std::floor(q);
+                const float leg=q<0.5f?q*2.0f:(1.0f-q)*2.0f;
+                return leg*leg*(3.0f-2.0f*leg);
+            };
             for(int i=0;i<count;++i) {
-                const float t=fract(travel-static_cast<float>(i)/static_cast<float>(count));
+                const float t=shuttle(phase+static_cast<float>(i)/static_cast<float>(count));
                 add(-0.16f+1.32f*t,0.5f,0.0f,1.0f,1.0f);
             }
         }
