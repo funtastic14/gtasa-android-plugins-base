@@ -455,6 +455,13 @@ static bool DrawMotionPatternSelector(
         case VLS::LedMotionPattern::QuadStreamSerpentine:
         case VLS::LedMotionPattern::TwinStreamCurvedPull:
         case VLS::LedMotionPattern::QuadStreamCurvedPull:
+        case VLS::LedMotionPattern::ChevronCascade:
+        case VLS::LedMotionPattern::ChevronDoubleRunner:
+        case VLS::LedMotionPattern::ChevronTripleRunner:
+        case VLS::LedMotionPattern::ChevronDoubleOpposingPair:
+        case VLS::LedMotionPattern::ChevronTripleOpposingPair:
+        case VLS::LedMotionPattern::ChevronFadeTrail:
+        case VLS::LedMotionPattern::ChevronDelayedCascade:
         case VLS::LedMotionPattern::ChevronSpiralVortex:
         case VLS::LedMotionPattern::ChevronTeleportBurst:
         case VLS::LedMotionPattern::Rolling:
@@ -524,6 +531,19 @@ static bool DrawMotionPatternSelector(
         case static_cast<int>(VLS::LedMotionPattern::RocketBounce):
         case static_cast<int>(VLS::LedMotionPattern::RocketChase):
         case static_cast<int>(VLS::LedMotionPattern::RocketConvoy):
+        case static_cast<int>(VLS::LedMotionPattern::MultiSourceRipple):
+        case static_cast<int>(VLS::LedMotionPattern::RectangularRipple):
+        case static_cast<int>(VLS::LedMotionPattern::DiagonalInterference):
+        case static_cast<int>(VLS::LedMotionPattern::ParallelRippleTrain):
+        case static_cast<int>(VLS::LedMotionPattern::CrossRipple):
+        case static_cast<int>(VLS::LedMotionPattern::BoundaryReboundRipple):
+        case static_cast<int>(VLS::LedMotionPattern::CascadingRippleField):
+        case static_cast<int>(VLS::LedMotionPattern::AccordionFold):
+        case static_cast<int>(VLS::LedMotionPattern::BookFold):
+        case static_cast<int>(VLS::LedMotionPattern::DiagonalHingeFold):
+        case static_cast<int>(VLS::LedMotionPattern::AlternatingTileFold):
+        case static_cast<int>(VLS::LedMotionPattern::ZipperFold):
+        case static_cast<int>(VLS::LedMotionPattern::PleatedFold):
             return 10;
         default:
             return index >= 0 && index < IM_ARRAYSIZE(familyForPattern)
@@ -1852,6 +1872,11 @@ static void RenderEditor() {
             "Ripple - Top Half Circle", "Ripple - Bottom Half Circle",
             "Ripple - Left Half Circle", "Ripple - Right Half Circle",
             "Rocket - Wipe", "Rocket - Bounce", "Rocket - Chase", "Rocket - Convoy",
+            "Multi-Source Ripple", "Rectangular Ripple", "Diagonal Interference",
+            "Parallel Ripple Train", "Cross Ripple", "Boundary Rebound Ripple",
+            "Cascading Ripple Field", "Accordion Fold", "Book Fold",
+            "Diagonal Hinge Fold", "Alternating Tile Fold", "Zipper Fold",
+            "Pleated Fold",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
