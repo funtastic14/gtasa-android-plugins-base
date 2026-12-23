@@ -90,6 +90,18 @@ inline LedMotionPattern ResolveMotionPattern(
         case LedMotionPattern::DiamondSlide:
         case LedMotionPattern::DiamondScroll:
         case LedMotionPattern::DiamondMirror:
+        case LedMotionPattern::WSlide:
+        case LedMotionPattern::WScroll:
+        case LedMotionPattern::WMirror:
+        case LedMotionPattern::BracketSlide:
+        case LedMotionPattern::BracketScroll:
+        case LedMotionPattern::BracketMirror:
+        case LedMotionPattern::FrameSlide:
+        case LedMotionPattern::FrameScroll:
+        case LedMotionPattern::FrameMirror:
+        case LedMotionPattern::DiamondSlide:
+        case LedMotionPattern::DiamondScroll:
+        case LedMotionPattern::DiamondMirror:
         case LedMotionPattern::RetiredAdvancedMotionSlot:
             return true;
         default:
@@ -211,22 +223,10 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::DiamondChainRelay,
         LedMotionPattern::ShutterBloom,
         LedMotionPattern::WaveformBridge,
-        LedMotionPattern::WSlide,
-        LedMotionPattern::WScroll,
         LedMotionPattern::WWipe,
-        LedMotionPattern::WMirror,
-        LedMotionPattern::BracketSlide,
-        LedMotionPattern::BracketScroll,
         LedMotionPattern::BracketWipe,
-        LedMotionPattern::BracketMirror,
-        LedMotionPattern::FrameSlide,
-        LedMotionPattern::FrameScroll,
         LedMotionPattern::FrameWipe,
-        LedMotionPattern::FrameMirror,
-        LedMotionPattern::DiamondSlide,
-        LedMotionPattern::DiamondScroll,
         LedMotionPattern::DiamondWipe,
-        LedMotionPattern::DiamondMirror,
         LedMotionPattern::DiamondRipple,
         LedMotionPattern::WRipple,
         LedMotionPattern::RippleTopHalfCircle,
