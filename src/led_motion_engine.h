@@ -61,8 +61,6 @@ inline LedMotionPattern ResolveMotionPattern(
         case LedMotionPattern::QuadStreamSerpentine:
         case LedMotionPattern::TwinStreamCurvedPull:
         case LedMotionPattern::QuadStreamCurvedPull:
-        case LedMotionPattern::ChevronSpiralVortex:
-        case LedMotionPattern::ChevronTeleportBurst:
         case LedMotionPattern::Rolling:
         case LedMotionPattern::AlternateRows:
         case LedMotionPattern::AlternateColumns:
@@ -77,13 +75,6 @@ inline LedMotionPattern ResolveMotionPattern(
         case LedMotionPattern::LadderSweepDiagonal:
         case LedMotionPattern::LadderSweepVertical:
         case LedMotionPattern::LadderSweepAlternating:
-        case LedMotionPattern::ChevronCascade:
-        case LedMotionPattern::ChevronDoubleRunner:
-        case LedMotionPattern::ChevronTripleRunner:
-        case LedMotionPattern::ChevronDoubleOpposingPair:
-        case LedMotionPattern::ChevronTripleOpposingPair:
-        case LedMotionPattern::ChevronFadeTrail:
-        case LedMotionPattern::ChevronDelayedCascade:
         case LedMotionPattern::HolographicDimension:
         case LedMotionPattern::HolographicKaleidoscope:
         case LedMotionPattern::HolographicTessellation:
@@ -245,7 +236,20 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::RocketWipe,
         LedMotionPattern::RocketBounce,
         LedMotionPattern::RocketChase,
-        LedMotionPattern::RocketConvoy
+        LedMotionPattern::RocketConvoy,
+        LedMotionPattern::MultiSourceRipple,
+        LedMotionPattern::RectangularRipple,
+        LedMotionPattern::DiagonalInterference,
+        LedMotionPattern::ParallelRippleTrain,
+        LedMotionPattern::CrossRipple,
+        LedMotionPattern::BoundaryReboundRipple,
+        LedMotionPattern::CascadingRippleField,
+        LedMotionPattern::AccordionFold,
+        LedMotionPattern::BookFold,
+        LedMotionPattern::DiagonalHingeFold,
+        LedMotionPattern::AlternatingTileFold,
+        LedMotionPattern::ZipperFold,
+        LedMotionPattern::PleatedFold
     };
     constexpr uint32_t count = static_cast<uint32_t>(
         sizeof(activeOrder) / sizeof(activeOrder[0]));
@@ -457,6 +461,21 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::DiamondRipple:
     case LedMotionPattern::WRipple:
         patternRate = 0.25f; break;
+    case LedMotionPattern::MultiSourceRipple:
+    case LedMotionPattern::RectangularRipple:
+    case LedMotionPattern::DiagonalInterference:
+    case LedMotionPattern::ParallelRippleTrain:
+    case LedMotionPattern::CrossRipple:
+    case LedMotionPattern::BoundaryReboundRipple:
+    case LedMotionPattern::CascadingRippleField:
+        patternRate = 0.19f; break;
+    case LedMotionPattern::AccordionFold:
+    case LedMotionPattern::BookFold:
+    case LedMotionPattern::DiagonalHingeFold:
+    case LedMotionPattern::AlternatingTileFold:
+    case LedMotionPattern::ZipperFold:
+    case LedMotionPattern::PleatedFold:
+        patternRate = 0.16f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -482,7 +501,20 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::RippleLeftHalfCircle ||
         pattern == LedMotionPattern::RippleRightHalfCircle ||
         pattern == LedMotionPattern::BlackHole ||
-        pattern == LedMotionPattern::MeteorGalaxy;
+        pattern == LedMotionPattern::MeteorGalaxy ||
+        pattern == LedMotionPattern::MultiSourceRipple ||
+        pattern == LedMotionPattern::RectangularRipple ||
+        pattern == LedMotionPattern::DiagonalInterference ||
+        pattern == LedMotionPattern::ParallelRippleTrain ||
+        pattern == LedMotionPattern::CrossRipple ||
+        pattern == LedMotionPattern::BoundaryReboundRipple ||
+        pattern == LedMotionPattern::CascadingRippleField ||
+        pattern == LedMotionPattern::AccordionFold ||
+        pattern == LedMotionPattern::BookFold ||
+        pattern == LedMotionPattern::DiagonalHingeFold ||
+        pattern == LedMotionPattern::AlternatingTileFold ||
+        pattern == LedMotionPattern::ZipperFold ||
+        pattern == LedMotionPattern::PleatedFold;
     float panelPhaseOffset = phase - motionFract(elapsedCycles);
     if (panelPhaseOffset > 0.5f)
         panelPhaseOffset -= 1.0f;
@@ -2570,16 +2602,13 @@ inline float EvaluateMotionIntensity(
             // keeping both propulsion lanes trailing behind its direction.
             const int c=(dir<0.0f)?17-col:col;
             bool body=false,propulsion=false;
-            // Literal 18x5 layout from the user's sketch:
-            // row 0: 7 solid cells at the left;
-            // rows 1/3: 11 dotted propulsion cells, then 7 solid cells;
-            // row 2: 12 solid cells at the left;
-            // row 4: 5 solid cells at the left.
-            if(row==0) body=(c>=0&&c<=6);
-            else if(row==1){propulsion=(c>=0&&c<=10);body=(c>=11&&c<=17);}
-            else if(row==2) body=(c>=0&&c<=11);
-            else if(row==3){propulsion=(c>=0&&c<=10);body=(c>=11&&c<=17);}
-            else if(row==4) body=(c>=0&&c<=4);
+            // 18x5 aircraft-like rocket: pointed nose, swept wings,
+            // central fuselage and two separate dotted booster trails.
+            if(row==0) body=(c>=13&&c<=15);
+            else if(row==1){propulsion=(c>=0&&c<=8&&(c%2)==0);body=(c>=9&&c<=16);}
+            else if(row==2) body=(c>=5&&c<=17);
+            else if(row==3){propulsion=(c>=0&&c<=8&&(c%2)==0);body=(c>=9&&c<=16);}
+            else if(row==4) body=(c>=13&&c<=15);
             const float cellCenterX=left+(col+0.5f)*cellW;
             const float cellCenterY=0.5f-matrixH*0.5f+(row+0.5f)*cellH;
             const float inside=(std::fabs(x-cellCenterX)<=cellW*0.48f&&std::fabs(y-cellCenterY)<=cellH*0.48f)?1.0f:0.0f;
@@ -2587,6 +2616,113 @@ inline float EvaluateMotionIntensity(
             result=std::max(result,value);
         }
         return clamp01(result);
+    }
+
+    case LedMotionPattern::MultiSourceRipple:
+    case LedMotionPattern::ChevronDoubleRunner: {
+        const float radiusA=0.035f+0.43f*(0.5f-0.5f*std::cos(wavePhase));
+        const float radiusB=0.035f+0.43f*(0.5f-0.5f*std::cos(wavePhase+PI2*0.5f));
+        const float width=std::max(0.022f,1.35f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        const float da=std::sqrt((x-0.27f)*(x-0.27f)+(y-0.5f)*(y-0.5f));
+        const float db=std::sqrt((x-0.73f)*(x-0.73f)+(y-0.5f)*(y-0.5f));
+        return std::max(motionBand(da-radiusA,width),motionBand(db-radiusB,width));
+    }
+    case LedMotionPattern::RectangularRipple:
+    case LedMotionPattern::ChevronTripleRunner: {
+        const float radius=0.025f+0.475f*(0.5f-0.5f*std::cos(wavePhase));
+        const float distance=std::max(std::fabs(x-0.5f),std::fabs(y-0.5f));
+        const float width=std::max(0.018f,1.2f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        return motionBand(distance-radius,width);
+    }
+    case LedMotionPattern::DiagonalInterference:
+    case LedMotionPattern::ChevronDoubleOpposingPair: {
+        const float a=std::sin((x+y)*PI2*3.5f-wavePhase);
+        const float b=std::sin((x-y)*PI2*3.5f+wavePhase);
+        return std::max(motionBand(a,0.24f),motionBand(b,0.24f));
+    }
+    case LedMotionPattern::ParallelRippleTrain:
+    case LedMotionPattern::ChevronTripleOpposingPair: {
+        const float bands=std::sin(y*PI2*5.0f-wavePhase);
+        const float envelope=0.72f+0.28f*std::sin(x*PI2*1.5f+wavePhase*0.35f);
+        return motionBand(bands,0.22f)*envelope;
+    }
+    case LedMotionPattern::CrossRipple:
+    case LedMotionPattern::ChevronFadeTrail: {
+        const float radius=0.025f+0.45f*(0.5f-0.5f*std::cos(wavePhase));
+        const float dx=std::fabs(x-0.5f),dy=std::fabs(y-0.5f);
+        const float width=std::max(0.02f,1.25f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        return std::max(motionBand(dx-radius,width),motionBand(dy-radius,width));
+    }
+    case LedMotionPattern::BoundaryReboundRipple:
+    case LedMotionPattern::ChevronDelayedCascade: {
+        const float radius=0.02f+0.94f*(0.5f-0.5f*std::cos(wavePhase));
+        const float d1=std::sqrt(x*x+(y-0.5f)*(y-0.5f));
+        const float d2=std::sqrt((1.0f-x)*(1.0f-x)+(y-0.5f)*(y-0.5f));
+        const float width=std::max(0.022f,1.3f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        return std::max(motionBand(d1-radius,width),motionBand(d2-radius,width)*0.88f);
+    }
+    case LedMotionPattern::CascadingRippleField:
+    case LedMotionPattern::ChevronCascade:
+    case LedMotionPattern::ChevronTeleportBurst: {
+        const float width=std::max(0.022f,1.3f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        float result=0.0f;
+        for(int source=0;source<3;++source){
+            const float offset=static_cast<float>(source)*0.3333333f;
+            const float radius=0.025f+0.43f*(0.5f-0.5f*std::cos(PI2*(phase+offset)));
+            const float cy=0.22f+0.28f*static_cast<float>(source);
+            const float d=std::sqrt((x-0.5f)*(x-0.5f)+(y-cy)*(y-cy));
+            result=std::max(result,motionBand(d-radius,width));
+        }
+        return result;
+    }
+    case LedMotionPattern::AccordionFold: {
+        const float crease=std::fabs(std::sin(x*PI2*3.0f+wavePhase));
+        const float moving=0.5f+0.5f*std::cos(wavePhase*0.5f+x*PI2*1.5f);
+        const float width=std::max(0.055f,1.7f/static_cast<float>(std::max<uint16_t>(columns,6u)));
+        return motionBand(crease-moving*0.58f,width);
+    }
+    case LedMotionPattern::BookFold:
+    case LedMotionPattern::ChevronSpiralVortex: {
+        const float fold=0.5f-0.5f*std::cos(wavePhase);
+        const float hinge=std::fabs(x-0.5f);
+        const float wingEdge=0.02f+0.46f*fold;
+        const float width=std::max(0.025f,1.35f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        const float crease=motionBand(hinge-wingEdge,width);
+        const float spine=motionBand(hinge,width*0.75f);
+        const float light=0.58f+0.42f*std::cos((y-0.5f)*PI2+wavePhase);
+        return std::max(crease,spine*light);
+    }
+    case LedMotionPattern::DiagonalHingeFold: {
+        const float fold=0.5f-0.5f*std::cos(wavePhase);
+        const float projection=(x+y)*0.5f;
+        const float crease=0.04f+0.92f*fold;
+        const float width=std::max(0.025f,1.35f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        return motionBand(projection-crease,width);
+    }
+    case LedMotionPattern::AlternatingTileFold: {
+        const uint16_t tileCols=std::max<uint16_t>(2u,std::min<uint16_t>(columns,6u));
+        const uint16_t tileRows=std::max<uint16_t>(2u,std::min<uint16_t>(rows,4u));
+        const uint16_t tx=std::min<uint16_t>(tileCols-1u,static_cast<uint16_t>(x*tileCols));
+        const uint16_t ty=std::min<uint16_t>(tileRows-1u,static_cast<uint16_t>(y*tileRows));
+        const float lx=wrap01(x*tileCols),ly=wrap01(y*tileRows);
+        const float parity=((tx+ty)&1u)?-1.0f:1.0f;
+        const float fold=0.5f+0.5f*std::cos(wavePhase*parity+PI2*(lx-ly));
+        const float edge=std::min(std::min(lx,1.0f-lx),std::min(ly,1.0f-ly));
+        return std::max(fold*0.72f,motionBand(edge,0.075f));
+    }
+    case LedMotionPattern::ZipperFold: {
+        const float travel=0.5f-0.5f*std::cos(wavePhase);
+        const float left=0.5f-0.48f*travel,right=0.5f+0.48f*travel;
+        const float teeth=std::fabs(std::sin(y*PI2*7.0f));
+        const float width=std::max(0.025f,1.4f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        return std::max(motionBand(x-left,width)*(0.58f+0.42f*teeth),
+                        motionBand(x-right,width)*(0.58f+0.42f*teeth));
+    }
+    case LedMotionPattern::PleatedFold: {
+        const float projection=(x*0.72f+y*0.28f)*PI2*5.0f;
+        const float pleat=std::fabs(std::sin(projection+wavePhase));
+        const float width=std::max(0.09f,1.8f/static_cast<float>(std::max<uint16_t>(columns,rows)));
+        return std::max(motionBand(pleat,0.18f),motionBand(pleat-0.48f,width)*0.52f);
     }
 
     case LedMotionPattern::RippleTopHalfCircle:
@@ -3395,14 +3531,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::ArrowUp:
     case LedMotionPattern::ArrowDown:
     case LedMotionPattern::OpposingArrows:
-    case LedMotionPattern::ChevronDoubleRunner:
-    case LedMotionPattern::ChevronTripleRunner:
-    case LedMotionPattern::ChevronDoubleOpposingPair:
-    case LedMotionPattern::ChevronTripleOpposingPair:
-    case LedMotionPattern::ChevronFadeTrail:
-    case LedMotionPattern::ChevronDelayedCascade:
-    case LedMotionPattern::ChevronTeleportBurst:
-    case LedMotionPattern::ChevronSpiralVortex: {
+
         // Bare > / < glyphs move through the field; no shaft or stationary body.
         const auto lineDistance = [&](float px,float py,float ax,float ay,float bx,float by) {
             const float vx=bx-ax,vy=by-ay,wx=px-ax,wy=py-ay,len2=vx*vx+vy*vy;
