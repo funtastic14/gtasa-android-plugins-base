@@ -1839,7 +1839,7 @@ static void RenderEditor() {
             "Vortex", "Single Panel Flutter Wave",
             "Orbiting Beacons", "Curved Sweep", "Square Expand", "Square Collapse",
             "Circle Expand", "Circle Collapse", "Triangle Converge", "Comet Orbit",
-            "Ladder Switch - Pulse Rungs", "Chevron Cascade", "Ladder Switch - Runner",
+            "Ladder Switch - Smooth Transit", "Chevron Cascade", "Ladder Switch - Runner",
             "Multi-Axis Center Burst", "Mirror Diagonal - Triple Wave", "Segmented Center Expand",
             "Accumulate Left to Right", "Accumulate Right to Left",
             "Accumulate Center Out", "Accumulate Edges to Center",
@@ -1888,13 +1888,13 @@ static void RenderEditor() {
             "Multi-Source Ripple", "Rectangular Ripple", "Diagonal Interference",
             "Traveling Wavefront Lanes", "Cross Ripple", "Boundary Rebound Ripple",
             "Cascading Ripple Field", "Continuous Pleat Transit", "Book Fold",
-            "Diagonal Hinge Fold", "Checker Tile Flip Relay", "Zipper Fold",
+            "Diagonal Hinge Fold", "Checkerboard Tile Conveyor", "Zipper Fold",
             "Pleated Fold",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
-        ImGui::TextWrapped("Checkerboard Mountain Rise: moving checkerboard cells travel upward and sideways together, forming a rising chevron from the matrix cells themselves. The motion mirrors vertically and supports 3, 5 and 7 panels.");
+        ImGui::TextWrapped("Checkerboard Tile Conveyor: a continuous checker grid travels diagonally across the shared matrix with smooth phase drift and no tile-flip reset.");
         ImGui::TextWrapped("Diamond Expansion Pulse: one broad diamond outline expands from the center to the canvas edges, then contracts smoothly along the same path.");
         ImGui::TextWrapped("Starburst Folding: eight blades are assembled from hub to tip cell by cell; alternating blades lag, extend, then fold back toward the hub.");
         ImGui::TextWrapped("Nested Frame Breathing: four rectangular frames are traced by matrix cells in sequence, expand to the edges, then contract inward.");
