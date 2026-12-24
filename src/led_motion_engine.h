@@ -2701,36 +2701,36 @@ inline float EvaluateMotionIntensity(
         return motionBand(projection-crease,width);
     }
     case LedMotionPattern::AlternatingTileFold: {
-        // Matrix Rain Cascade: distinct pixel columns stream downward. Each
-        // lane has two staggered drops with bright heads and short fading
-        // trails; drops wrap only beyond the visible canvas, avoiding a
-        // stationary tile texture or an on-screen phase reset.
+        // Matrix Rain Cascade: visibly moving shared-canvas columns.
+        // Drive the falling heads from the engine's animated phase (wavePhase),
+        // not the very slow raw elapsedCycles multiplier used by the old draft.
         const uint16_t laneCount = std::max<uint16_t>(3u,
             std::min<uint16_t>(columns, 9u));
-        const float gridX = x * laneCount;
+        const float gridX = x * static_cast<float>(laneCount);
         const uint16_t lane = std::min<uint16_t>(laneCount - 1u,
             static_cast<uint16_t>(gridX));
         const float laneLocalX = gridX - static_cast<float>(lane);
-        const float laneWidth = motionBand(laneLocalX - 0.5f, 0.43f);
+        const float laneWidth = motionBand(laneLocalX - 0.5f, 0.48f);
         float rain = 0.0f;
         for (uint8_t drop = 0; drop < 2u; ++drop) {
             const float laneOffset = static_cast<float>(lane) * 0.173f +
                 static_cast<float>(drop) * 0.47f;
-            const float fall = fract(elapsedCycles * 0.115f + laneOffset);
-            const float headY = fall * 1.28f - 0.14f;
+            const float fall = fract(phase + laneOffset);
+            const float headY = fall * 1.30f - 0.15f;
+            const float cellScale = std::max<float>(6.0f,
+                static_cast<float>(rows) * 1.35f);
             const float head = clamp01(1.0f -
-                std::fabs(y - headY) *
-                    std::max<float>(7.0f, rows * 1.65f));
+                std::fabs(y - headY) * cellScale);
             const float behind = headY - y;
-            const float trail = behind >= 0.0f && behind < 0.34f
-                ? (1.0f - behind / 0.34f) * 0.72f : 0.0f;
+            const float trail = behind >= 0.0f && behind < 0.42f
+                ? (1.0f - behind / 0.42f) * 0.82f : 0.0f;
             const float edgeFade = clamp01(
-                std::min(headY + 0.16f, 1.16f - headY) * 5.0f);
+                std::min(headY + 0.18f, 1.18f - headY) * 4.2f);
             rain = std::max(rain, std::max(head, trail) * edgeFade);
         }
-        const float lanePulse = 0.72f + 0.28f *
+        const float lanePulse = 0.78f + 0.22f *
             std::sin(wavePhase + static_cast<float>(lane) * 0.61f);
-        return 0.018f + 0.982f * laneWidth * rain * lanePulse;
+        return 0.012f + 0.988f * laneWidth * rain * lanePulse;
     }
     case LedMotionPattern::ZipperFold: {
         const float travel=0.5f-0.5f*std::cos(wavePhase);
