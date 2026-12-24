@@ -812,6 +812,28 @@ static void DrawVLSRecoveryButton() {
 }
 
 static void RenderEditor() {
+    // VLS dark navy + cyan accent theme; apply directly to the shared ImGui style
+    // so both launcher and editor keep the same palette without style-stack leaks.
+    ImGuiStyle& vlsStyle = ImGui::GetStyle();
+    vlsStyle.ScrollbarSize = 42.0f;
+    vlsStyle.Colors[ImGuiCol_WindowBg]          = ImVec4(0.025f, 0.045f, 0.075f, 0.94f);
+    vlsStyle.Colors[ImGuiCol_ChildBg]           = ImVec4(0.035f, 0.060f, 0.095f, 0.88f);
+    vlsStyle.Colors[ImGuiCol_Border]            = ImVec4(0.10f, 0.48f, 0.62f, 0.72f);
+    vlsStyle.Colors[ImGuiCol_FrameBg]           = ImVec4(0.055f, 0.11f, 0.16f, 0.95f);
+    vlsStyle.Colors[ImGuiCol_FrameBgHovered]    = ImVec4(0.08f, 0.25f, 0.33f, 0.98f);
+    vlsStyle.Colors[ImGuiCol_FrameBgActive]     = ImVec4(0.07f, 0.34f, 0.43f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_TitleBg]           = ImVec4(0.025f, 0.07f, 0.11f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_TitleBgActive]     = ImVec4(0.035f, 0.15f, 0.21f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_Button]             = ImVec4(0.055f, 0.22f, 0.29f, 0.96f);
+    vlsStyle.Colors[ImGuiCol_ButtonHovered]      = ImVec4(0.08f, 0.42f, 0.52f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_ButtonActive]       = ImVec4(0.10f, 0.55f, 0.64f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_Header]              = ImVec4(0.045f, 0.20f, 0.27f, 0.88f);
+    vlsStyle.Colors[ImGuiCol_HeaderHovered]       = ImVec4(0.07f, 0.36f, 0.45f, 0.95f);
+    vlsStyle.Colors[ImGuiCol_HeaderActive]        = ImVec4(0.09f, 0.48f, 0.57f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_ScrollbarBg]         = ImVec4(0.015f, 0.035f, 0.055f, 0.82f);
+    vlsStyle.Colors[ImGuiCol_ScrollbarGrab]       = ImVec4(0.10f, 0.34f, 0.43f, 0.92f);
+    vlsStyle.Colors[ImGuiCol_ScrollbarGrabHovered]= ImVec4(0.12f, 0.52f, 0.62f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.16f, 0.66f, 0.75f, 1.00f);
     ++g_uiDiagRenderFrames;
     const uint32_t diagNow = CTimer::GetTimeMS();
     const int diagModelId = g_vehicleManager.GetCurrentModelId();
@@ -967,7 +989,7 @@ static void RenderEditor() {
         return;
     }
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 30.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 42.0f);
     if (ImGui::CollapsingHeader("Window Position & Size", ImGuiTreeNodeFlags_DefaultOpen)) {
         const float positionStep = 10.0f;
         bool windowConfigChanged = false;
