@@ -237,7 +237,13 @@ inline LedMotionPattern ResolveMotionPattern(
         LedMotionPattern::DiagonalHingeFold,
         LedMotionPattern::AlternatingTileFold,
         LedMotionPattern::ZipperFold,
-        LedMotionPattern::PleatedFold
+        LedMotionPattern::PleatedFold,
+        LedMotionPattern::RibbonSweepTransit,
+        LedMotionPattern::SineCrossingCurrents,
+        LedMotionPattern::PixelStaircaseMarch,
+        LedMotionPattern::OrbitBeaconRelay,
+        LedMotionPattern::TwinGatePassage,
+        LedMotionPattern::DiagonalFlipCurrent
     };
     constexpr uint32_t count = static_cast<uint32_t>(
         sizeof(activeOrder) / sizeof(activeOrder[0]));
@@ -464,6 +470,13 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::ZipperFold:
     case LedMotionPattern::PleatedFold:
         patternRate = 0.16f; break;
+    case LedMotionPattern::RibbonSweepTransit:
+    case LedMotionPattern::SineCrossingCurrents:
+    case LedMotionPattern::PixelStaircaseMarch:
+    case LedMotionPattern::OrbitBeaconRelay:
+    case LedMotionPattern::TwinGatePassage:
+    case LedMotionPattern::DiagonalFlipCurrent:
+        patternRate = 0.50f; break;
     default: break;
     }
     const float longClock = elapsedCycles * patternRate;
@@ -503,6 +516,12 @@ inline float EvaluateMotionIntensity(
         pattern == LedMotionPattern::AlternatingTileFold ||
         pattern == LedMotionPattern::ZipperFold ||
         pattern == LedMotionPattern::PleatedFold ||
+        pattern == LedMotionPattern::RibbonSweepTransit ||
+        pattern == LedMotionPattern::SineCrossingCurrents ||
+        pattern == LedMotionPattern::PixelStaircaseMarch ||
+        pattern == LedMotionPattern::OrbitBeaconRelay ||
+        pattern == LedMotionPattern::TwinGatePassage ||
+        pattern == LedMotionPattern::DiagonalFlipCurrent ||
         pattern == LedMotionPattern::HolographicTessellation ||
         pattern == LedMotionPattern::LadderSweepPulse ||
         pattern == LedMotionPattern::LadderSweep ||
@@ -2700,37 +2719,60 @@ inline float EvaluateMotionIntensity(
         const float width=std::max(0.025f,1.35f/static_cast<float>(std::max<uint16_t>(columns,rows)));
         return motionBand(projection-crease,width);
     }
-    case LedMotionPattern::AlternatingTileFold: {
-        // Matrix Rain Cascade: visibly moving shared-canvas columns.
-        // Drive the falling heads from the engine's animated phase (wavePhase),
-        // not the very slow raw elapsedCycles multiplier used by the old draft.
-        const uint16_t laneCount = std::max<uint16_t>(3u,
-            std::min<uint16_t>(columns, 9u));
-        const float gridX = x * static_cast<float>(laneCount);
-        const uint16_t lane = std::min<uint16_t>(laneCount - 1u,
-            static_cast<uint16_t>(gridX));
-        const float laneLocalX = gridX - static_cast<float>(lane);
-        const float laneWidth = motionBand(laneLocalX - 0.5f, 0.48f);
-        float rain = 0.0f;
-        for (uint8_t drop = 0; drop < 2u; ++drop) {
-            const float laneOffset = static_cast<float>(lane) * 0.173f +
-                static_cast<float>(drop) * 0.47f;
-            const float fall = fract(phase + laneOffset);
-            const float headY = fall * 1.30f - 0.15f;
-            const float cellScale = std::max<float>(6.0f,
-                static_cast<float>(rows) * 1.35f);
-            const float head = clamp01(1.0f -
-                std::fabs(y - headY) * cellScale);
-            const float behind = headY - y;
-            const float trail = behind >= 0.0f && behind < 0.42f
-                ? (1.0f - behind / 0.42f) * 0.82f : 0.0f;
-            const float edgeFade = clamp01(
-                std::min(headY + 0.18f, 1.18f - headY) * 4.2f);
-            rain = std::max(rain, std::max(head, trail) * edgeFade);
-        }
-        const float lanePulse = 0.78f + 0.22f *
-            std::sin(wavePhase + static_cast<float>(lane) * 0.61f);
-        return 0.012f + 0.988f * laneWidth * rain * lanePulse;
+    case LedMotionPattern::AlternatingTileFold:
+        // Retired Matrix Rain slot. Keep its numeric ID/profile compatibility,
+        // but route it to a distinct moving ribbon instead of the failed rain.
+        return motionBand(y - (0.5f + 0.34f * std::sin(wavePhase + x * PI2)), 0.11f);
+    case LedMotionPattern::RibbonSweepTransit: {
+        const float drift = 0.5f - 0.5f * std::cos(wavePhase);
+        const float upper = 0.22f + drift * 0.56f + 0.12f * std::sin(x * PI2 * 1.5f + wavePhase);
+        const float lower = 0.78f - drift * 0.56f - 0.12f * std::sin(x * PI2 * 1.5f + wavePhase);
+        const float width = std::max(0.045f, 1.7f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+        return std::max(motionBand(y - upper, width), motionBand(y - lower, width));
+    }
+    case LedMotionPattern::SineCrossingCurrents: {
+        const float a = y - (0.25f + 0.5f * x + 0.18f * std::sin(x * PI2 * 2.0f + wavePhase));
+        const float b = y - (0.75f - 0.5f * x + 0.18f * std::sin(x * PI2 * 2.0f - wavePhase));
+        const float width = std::max(0.045f, 1.6f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+        return std::max(motionBand(a, width), motionBand(b, width));
+    }
+    case LedMotionPattern::PixelStaircaseMarch: {
+        const float cellCols = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float cellRows = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float shift = phase * cellCols;
+        const float step = std::floor(x * cellCols + shift);
+        const float stairY = wrap01(step / std::max(1.0f, cellRows) + phase * 0.72f);
+        const float rowBand = motionBand(y - stairY, 0.5f / cellRows + 0.035f);
+        const float columnBand = motionBand(fract(x * cellCols + shift) - 0.5f, 0.46f);
+        return std::max(rowBand * 0.82f, columnBand * (0.45f + 0.55f * rowBand));
+    }
+    case LedMotionPattern::OrbitBeaconRelay: {
+        const float angle = wavePhase * 1.5f;
+        const float bx = 0.5f + 0.38f * std::cos(angle);
+        const float by = 0.5f + 0.38f * std::sin(angle);
+        const float dx = x - bx, dy = y - by;
+        const float radius = std::sqrt(dx * dx + dy * dy);
+        const float beam = motionBand(std::atan2(dy, dx) - angle, 0.13f) * 0.42f;
+        const float cellWidth = std::max(0.035f, 1.4f / static_cast<float>(std::max<uint16_t>(1u, columns)));
+        return std::max(motionBand(radius, cellWidth), beam);
+    }
+    case LedMotionPattern::TwinGatePassage: {
+        const float gate = 0.5f - 0.5f * std::cos(wavePhase);
+        const float left = 0.02f + gate * 0.46f;
+        const float right = 0.98f - gate * 0.46f;
+        const float width = std::max(0.04f, 1.5f / static_cast<float>(std::max<uint16_t>(1u, columns)));
+        const float vertical = motionBand(x - left, width) + motionBand(x - right, width);
+        const float crossbar = motionBand(y - (0.2f + 0.6f * gate), width * 1.3f);
+        return std::max(vertical * 0.72f, crossbar);
+    }
+    case LedMotionPattern::DiagonalFlipCurrent: {
+        const float diagonal = x + y;
+        const float opposite = x - y;
+        const float travel = 0.5f - 0.5f * std::cos(wavePhase);
+        const float a = motionBand(diagonal - (0.08f + travel * 1.84f), 0.08f);
+        const float b = motionBand(opposite - (-0.92f + travel * 1.84f), 0.08f);
+        const float mirror = motionBand(diagonal - (1.92f - travel * 1.84f), 0.08f);
+        return std::max(a, std::max(b * 0.75f, mirror));
     }
     case LedMotionPattern::ZipperFold: {
         const float travel=0.5f-0.5f*std::cos(wavePhase);
