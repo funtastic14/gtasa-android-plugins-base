@@ -39,6 +39,12 @@ static bool g_enabled = true;
 static bool g_editorOpen = false;
 static bool g_imguiInitialized = false;
 static float g_uiOpacityPercent = 100.0f;
+static float g_imguiWindowRed = 0.025f;
+static float g_imguiWindowGreen = 0.045f;
+static float g_imguiWindowBlue = 0.075f;
+static ConfigEntry* g_pImguiWindowRed = nullptr;
+static ConfigEntry* g_pImguiWindowGreen = nullptr;
+static ConfigEntry* g_pImguiWindowBlue = nullptr;
 
 static ConfigEntry* g_pVLSWindowPosX = nullptr;
 static ConfigEntry* g_pVLSWindowPosY = nullptr;
@@ -57,6 +63,12 @@ static void EnsureVLSWindowConfig() {
     if (!g_pVLSWindowPosY) g_pVLSWindowPosY = cfg->Bind("VLSWindowPosY", -1.0f, "VehicleLEDSystem");
     if (!g_pVLSWindowWidth) g_pVLSWindowWidth = cfg->Bind("VLSWindowWidth", 460.0f, "VehicleLEDSystem");
     if (!g_pVLSWindowHeight) g_pVLSWindowHeight = cfg->Bind("VLSWindowHeight", 580.0f, "VehicleLEDSystem");
+    if (!g_pImguiWindowRed) g_pImguiWindowRed = cfg->Bind("ImGuiWindowRed", 0.025f, "VehicleLEDSystem");
+    if (!g_pImguiWindowGreen) g_pImguiWindowGreen = cfg->Bind("ImGuiWindowGreen", 0.045f, "VehicleLEDSystem");
+    if (!g_pImguiWindowBlue) g_pImguiWindowBlue = cfg->Bind("ImGuiWindowBlue", 0.075f, "VehicleLEDSystem");
+    g_imguiWindowRed = std::clamp(g_pImguiWindowRed->GetFloat(), 0.0f, 1.0f);
+    g_imguiWindowGreen = std::clamp(g_pImguiWindowGreen->GetFloat(), 0.0f, 1.0f);
+    g_imguiWindowBlue = std::clamp(g_pImguiWindowBlue->GetFloat(), 0.0f, 1.0f);
 }
 
 static int g_brightness = 100;
@@ -566,6 +578,12 @@ static bool DrawMotionPatternSelector(
         case static_cast<int>(VLS::LedMotionPattern::AlternatingTileFold):
         case static_cast<int>(VLS::LedMotionPattern::ZipperFold):
         case static_cast<int>(VLS::LedMotionPattern::PleatedFold):
+        case static_cast<int>(VLS::LedMotionPattern::RibbonSweepTransit):
+        case static_cast<int>(VLS::LedMotionPattern::SineCrossingCurrents):
+        case static_cast<int>(VLS::LedMotionPattern::PixelStaircaseMarch):
+        case static_cast<int>(VLS::LedMotionPattern::OrbitBeaconRelay):
+        case static_cast<int>(VLS::LedMotionPattern::TwinGatePassage):
+        case static_cast<int>(VLS::LedMotionPattern::DiagonalFlipCurrent):
             return 10;
         default:
             return index >= 0 && index < IM_ARRAYSIZE(familyForPattern)
@@ -815,8 +833,8 @@ static void RenderEditor() {
     // VLS dark navy + cyan accent theme; apply directly to the shared ImGui style
     // so both launcher and editor keep the same palette without style-stack leaks.
     ImGuiStyle& vlsStyle = ImGui::GetStyle();
-    vlsStyle.ScrollbarSize = 42.0f;
-    vlsStyle.Colors[ImGuiCol_WindowBg]          = ImVec4(0.025f, 0.045f, 0.075f, 0.94f);
+    vlsStyle.ScrollbarSize = 90.0f;
+    vlsStyle.Colors[ImGuiCol_WindowBg]          = ImVec4(g_imguiWindowRed, g_imguiWindowGreen, g_imguiWindowBlue, 0.94f);
     vlsStyle.Colors[ImGuiCol_ChildBg]           = ImVec4(0.035f, 0.060f, 0.095f, 0.88f);
     vlsStyle.Colors[ImGuiCol_Border]            = ImVec4(0.10f, 0.48f, 0.62f, 0.72f);
     vlsStyle.Colors[ImGuiCol_FrameBg]           = ImVec4(0.055f, 0.11f, 0.16f, 0.95f);
@@ -989,7 +1007,7 @@ static void RenderEditor() {
         return;
     }
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 42.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 90.0f);
     if (ImGui::CollapsingHeader("Window Position & Size", ImGuiTreeNodeFlags_DefaultOpen)) {
         const float positionStep = 10.0f;
         bool windowConfigChanged = false;
@@ -1063,6 +1081,20 @@ static void RenderEditor() {
         100.0f,
         "%.0f%%"
     );
+
+    if (ImGui::CollapsingHeader("ImGui Window Background Color")) {
+        bool windowColorChanged = false;
+        windowColorChanged |= ImGui::SliderFloat("Window Red", &g_imguiWindowRed, 0.0f, 1.0f, "%.2f");
+        windowColorChanged |= ImGui::SliderFloat("Window Green", &g_imguiWindowGreen, 0.0f, 1.0f, "%.2f");
+        windowColorChanged |= ImGui::SliderFloat("Window Blue", &g_imguiWindowBlue, 0.0f, 1.0f, "%.2f");
+        ImGui::Text("Background RGB: %.2f, %.2f, %.2f", g_imguiWindowRed, g_imguiWindowGreen, g_imguiWindowBlue);
+        if (windowColorChanged && cfg) {
+            if (g_pImguiWindowRed) g_pImguiWindowRed->SetFloat(g_imguiWindowRed);
+            if (g_pImguiWindowGreen) g_pImguiWindowGreen->SetFloat(g_imguiWindowGreen);
+            if (g_pImguiWindowBlue) g_pImguiWindowBlue->SetFloat(g_imguiWindowBlue);
+            cfg->Save();
+        }
+    }
 
     const int modelId =
         g_vehicleManager.GetCurrentModelId();
@@ -1920,13 +1952,21 @@ static void RenderEditor() {
             "Multi-Source Ripple", "Rectangular Ripple", "Diagonal Interference",
             "Traveling Wavefront Lanes", "Cross Ripple", "Boundary Rebound Ripple",
             "Cascading Ripple Field", "Continuous Pleat Transit", "Book Fold",
-            "Diagonal Hinge Fold", "Matrix Rain Cascade", "Zipper Fold",
+            "Diagonal Hinge Fold", "Retired Matrix Slot", "Zipper Fold",
             "Pleated Fold",
+            "Ribbon Sweep Transit", "Sine Crossing Currents", "Pixel Staircase March",
+            "Orbit Beacon Relay", "Twin Gate Passage", "Diagonal Flip Current",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
             motionNames, IM_ARRAYSIZE(motionNames));
-        ImGui::TextWrapped("Matrix Rain Cascade: distinct pixel columns stream downward with bright heads and short fading trails, staggered across the shared canvas.");
+        ImGui::TextWrapped("Matrix slot retired: legacy saved profiles now display Ribbon Sweep Transit instead.");
+        ImGui::TextWrapped("Ribbon Sweep Transit: two broad wave ribbons sweep vertically through the full canvas and exchange positions.");
+        ImGui::TextWrapped("Sine Crossing Currents: two curved diagonal fronts move in opposing directions and cross continuously.");
+        ImGui::TextWrapped("Pixel Staircase March: a crisp LED-cell staircase advances across the matrix with shifting row and column steps.");
+        ImGui::TextWrapped("Orbit Beacon Relay: a bright beacon circles the shared canvas, leaving a moving angular beam.");
+        ImGui::TextWrapped("Twin Gate Passage: paired vertical gates glide inward and outward while a horizontal crossbar relays through them.");
+        ImGui::TextWrapped("Diagonal Flip Current: diagonal and mirrored diagonal fronts sweep across the canvas, changing direction smoothly.");
         ImGui::TextWrapped("Diamond Expansion Pulse: one broad diamond outline expands from the center to the canvas edges, then contracts smoothly along the same path.");
         ImGui::TextWrapped("Starburst Folding: eight blades are assembled from hub to tip cell by cell; alternating blades lag, extend, then fold back toward the hub.");
         ImGui::TextWrapped("Nested Frame Breathing: four rectangular frames are traced by matrix cells in sequence, expand to the edges, then contract inward.");
