@@ -258,7 +258,10 @@ enum class LedMotionPattern : uint8_t {
     MultiSourceRipple, RectangularRipple, DiagonalInterference, ParallelRippleTrain,
     CrossRipple, BoundaryReboundRipple, CascadingRippleField,
     AccordionFold, BookFold, DiagonalHingeFold, AlternatingTileFold,
-    ZipperFold, PleatedFold
+    ZipperFold, PleatedFold,
+    // Fresh canvas motion patterns appended to preserve every existing profile ID.
+    RibbonSweepTransit, SineCrossingCurrents, PixelStaircaseMarch,
+    OrbitBeaconRelay, TwinGatePassage, DiagonalFlipCurrent
 };
 
 
