@@ -2701,30 +2701,36 @@ inline float EvaluateMotionIntensity(
         return motionBand(projection-crease,width);
     }
     case LedMotionPattern::AlternatingTileFold: {
-        // Matrix Pulse Shuffle: staggered rectangular cells brighten in a
-        // diagonal traveling pulse. The grid stays fixed; only LED intensity
-        // moves continuously cell-to-cell, avoiding checker flip/reset imagery.
-        const uint16_t tileCols = std::max<uint16_t>(3u,
+        // Matrix Rain Cascade: distinct pixel columns stream downward. Each
+        // lane has two staggered drops with bright heads and short fading
+        // trails; drops wrap only beyond the visible canvas, avoiding a
+        // stationary tile texture or an on-screen phase reset.
+        const uint16_t laneCount = std::max<uint16_t>(3u,
             std::min<uint16_t>(columns, 9u));
-        const uint16_t tileRows = std::max<uint16_t>(2u,
-            std::min<uint16_t>(rows, 6u));
-        const float gridX = x * tileCols;
-        const float gridY = y * tileRows;
-        const uint16_t tx = std::min<uint16_t>(tileCols - 1u,
+        const float gridX = x * laneCount;
+        const uint16_t lane = std::min<uint16_t>(laneCount - 1u,
             static_cast<uint16_t>(gridX));
-        const uint16_t ty = std::min<uint16_t>(tileRows - 1u,
-            static_cast<uint16_t>(gridY));
-        const float lx = wrap01(gridX);
-        const float ly = wrap01(gridY);
-        const float cellPhase = wavePhase - static_cast<float>(tx + ty) * 0.58f
-            + (lx - ly) * 0.75f;
-        const float pulse = 0.5f + 0.5f * std::cos(cellPhase);
-        const float cellCore = motionBand(lx - 0.5f, 0.46f) *
-            motionBand(ly - 0.5f, 0.46f);
-        const float movingSeam = motionBand(
-            std::sin((gridX + gridY) * 1.35f - wavePhase), 0.20f);
-        return 0.035f + 0.965f * std::max(
-            pulse * (0.28f + 0.72f * cellCore), movingSeam * 0.38f);
+        const float laneLocalX = gridX - static_cast<float>(lane);
+        const float laneWidth = motionBand(laneLocalX - 0.5f, 0.43f);
+        float rain = 0.0f;
+        for (uint8_t drop = 0; drop < 2u; ++drop) {
+            const float laneOffset = static_cast<float>(lane) * 0.173f +
+                static_cast<float>(drop) * 0.47f;
+            const float fall = fract(elapsedCycles * 0.115f + laneOffset);
+            const float headY = fall * 1.28f - 0.14f;
+            const float head = clamp01(1.0f -
+                std::fabs(y - headY) *
+                    std::max<float>(7.0f, rows * 1.65f));
+            const float behind = headY - y;
+            const float trail = behind >= 0.0f && behind < 0.34f
+                ? (1.0f - behind / 0.34f) * 0.72f : 0.0f;
+            const float edgeFade = clamp01(
+                std::min(headY + 0.16f, 1.16f - headY) * 5.0f);
+            rain = std::max(rain, std::max(head, trail) * edgeFade);
+        }
+        const float lanePulse = 0.72f + 0.28f *
+            std::sin(wavePhase + static_cast<float>(lane) * 0.61f);
+        return 0.018f + 0.982f * laneWidth * rain * lanePulse;
     }
     case LedMotionPattern::ZipperFold: {
         const float travel=0.5f-0.5f*std::cos(wavePhase);
@@ -3108,18 +3114,31 @@ inline float EvaluateMotionIntensity(
         return 0.018f + 0.982f * std::max(head, tail * 0.82f);
     }
     case LedMotionPattern::LadderSweepPulse: {
-        // Fixed crossbars with a bright pulse travelling along every rung.
+        // Legacy ID retained, but its visual is now a smooth ladder transit.
+        // Each fixed rung carries a runner that eases at both ends; cosine
+        // motion has matching position and velocity at the loop boundary.
         const float rungCount = static_cast<float>(std::max<uint16_t>(1u,
             std::min<uint16_t>(7u, rows)));
-        const float rungIndex = std::min(rungCount - 1.0f, std::floor(y * rungCount));
+        const float rungIndex = std::min(rungCount - 1.0f,
+            std::floor(y * rungCount));
         const float rungCenter = (rungIndex + 0.5f) / rungCount;
-        const float rungLine = clamp01(1.0f - std::fabs(y - rungCenter) * rungCount * 2.2f);
-        const float head = fract(phase - rungIndex * 0.17f);
-        const float beam = clamp01(1.0f - std::fabs(x - head) * std::max<float>(7.0f, columns * 0.82f));
+        const float rungLine = clamp01(1.0f -
+            std::fabs(y - rungCenter) * rungCount * 2.2f);
+        const float travel = 0.5f - 0.5f *
+            std::cos(wavePhase - rungIndex * 0.52f);
+        const float head = 0.08f + travel * 0.84f;
+        const float beam = clamp01(1.0f -
+            std::fabs(x - head) * std::max<float>(7.0f, columns * 0.82f));
+        const float trailDistance = head - x;
+        const float trail = trailDistance > 0.0f && trailDistance < 0.22f
+            ? (1.0f - trailDistance / 0.22f) * 0.62f : 0.0f;
         const float rail = std::max(
-            clamp01(1.0f - std::fabs(x - 0.08f) * std::max<float>(8.0f, columns)),
-            clamp01(1.0f - std::fabs(x - 0.92f) * std::max<float>(8.0f, columns)));
-        return 0.025f + 0.975f * std::max(rungLine * (0.22f + 0.78f * beam), rail * 0.32f);
+            clamp01(1.0f - std::fabs(x - 0.08f) *
+                std::max<float>(8.0f, columns)),
+            clamp01(1.0f - std::fabs(x - 0.92f) *
+                std::max<float>(8.0f, columns)));
+        return 0.018f + 0.982f * std::max(
+            rungLine * std::max(beam, trail), rail * 0.28f);
     }
     case LedMotionPattern::GatlingGun: {
         // Rapid Gatling fire: staggered horizontal lanes emit bright bullet
