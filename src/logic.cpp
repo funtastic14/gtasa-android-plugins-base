@@ -42,6 +42,12 @@ static float g_uiOpacityPercent = 100.0f;
 static float g_imguiWindowRed = 0.025f;
 static float g_imguiWindowGreen = 0.045f;
 static float g_imguiWindowBlue = 0.075f;
+static float g_imguiMenuRed = 0.045f;
+static float g_imguiMenuGreen = 0.22f;
+static float g_imguiMenuBlue = 0.30f;
+static ConfigEntry* g_pImguiMenuRed = nullptr;
+static ConfigEntry* g_pImguiMenuGreen = nullptr;
+static ConfigEntry* g_pImguiMenuBlue = nullptr;
 static ConfigEntry* g_pImguiWindowRed = nullptr;
 static ConfigEntry* g_pImguiWindowGreen = nullptr;
 static ConfigEntry* g_pImguiWindowBlue = nullptr;
@@ -66,6 +72,12 @@ static void EnsureVLSWindowConfig() {
     if (!g_pImguiWindowRed) g_pImguiWindowRed = cfg->Bind("ImGuiWindowRed", 0.025f, "VehicleLEDSystem");
     if (!g_pImguiWindowGreen) g_pImguiWindowGreen = cfg->Bind("ImGuiWindowGreen", 0.045f, "VehicleLEDSystem");
     if (!g_pImguiWindowBlue) g_pImguiWindowBlue = cfg->Bind("ImGuiWindowBlue", 0.075f, "VehicleLEDSystem");
+    if (!g_pImguiMenuRed) g_pImguiMenuRed = cfg->Bind("ImGuiMenuRed", 0.045f, "VehicleLEDSystem");
+    if (!g_pImguiMenuGreen) g_pImguiMenuGreen = cfg->Bind("ImGuiMenuGreen", 0.22f, "VehicleLEDSystem");
+    if (!g_pImguiMenuBlue) g_pImguiMenuBlue = cfg->Bind("ImGuiMenuBlue", 0.30f, "VehicleLEDSystem");
+    g_imguiMenuRed = std::clamp(g_pImguiMenuRed->GetFloat(), 0.0f, 1.0f);
+    g_imguiMenuGreen = std::clamp(g_pImguiMenuGreen->GetFloat(), 0.0f, 1.0f);
+    g_imguiMenuBlue = std::clamp(g_pImguiMenuBlue->GetFloat(), 0.0f, 1.0f);
     g_imguiWindowRed = std::clamp(g_pImguiWindowRed->GetFloat(), 0.0f, 1.0f);
     g_imguiWindowGreen = std::clamp(g_pImguiWindowGreen->GetFloat(), 0.0f, 1.0f);
     g_imguiWindowBlue = std::clamp(g_pImguiWindowBlue->GetFloat(), 0.0f, 1.0f);
@@ -833,21 +845,21 @@ static void RenderEditor() {
     // VLS dark navy + cyan accent theme; apply directly to the shared ImGui style
     // so both launcher and editor keep the same palette without style-stack leaks.
     ImGuiStyle& vlsStyle = ImGui::GetStyle();
-    vlsStyle.ScrollbarSize = 90.0f;
+    vlsStyle.ScrollbarSize = 42.0f;
     vlsStyle.Colors[ImGuiCol_WindowBg]          = ImVec4(g_imguiWindowRed, g_imguiWindowGreen, g_imguiWindowBlue, 0.94f);
-    vlsStyle.Colors[ImGuiCol_ChildBg]           = ImVec4(0.035f, 0.060f, 0.095f, 0.88f);
-    vlsStyle.Colors[ImGuiCol_Border]            = ImVec4(0.10f, 0.48f, 0.62f, 0.72f);
-    vlsStyle.Colors[ImGuiCol_FrameBg]           = ImVec4(0.055f, 0.11f, 0.16f, 0.95f);
-    vlsStyle.Colors[ImGuiCol_FrameBgHovered]    = ImVec4(0.08f, 0.25f, 0.33f, 0.98f);
-    vlsStyle.Colors[ImGuiCol_FrameBgActive]     = ImVec4(0.07f, 0.34f, 0.43f, 1.00f);
-    vlsStyle.Colors[ImGuiCol_TitleBg]           = ImVec4(0.025f, 0.07f, 0.11f, 1.00f);
-    vlsStyle.Colors[ImGuiCol_TitleBgActive]     = ImVec4(0.035f, 0.15f, 0.21f, 1.00f);
-    vlsStyle.Colors[ImGuiCol_Button]             = ImVec4(0.055f, 0.22f, 0.29f, 0.96f);
-    vlsStyle.Colors[ImGuiCol_ButtonHovered]      = ImVec4(0.08f, 0.42f, 0.52f, 1.00f);
-    vlsStyle.Colors[ImGuiCol_ButtonActive]       = ImVec4(0.10f, 0.55f, 0.64f, 1.00f);
-    vlsStyle.Colors[ImGuiCol_Header]              = ImVec4(0.045f, 0.20f, 0.27f, 0.88f);
-    vlsStyle.Colors[ImGuiCol_HeaderHovered]       = ImVec4(0.07f, 0.36f, 0.45f, 0.95f);
-    vlsStyle.Colors[ImGuiCol_HeaderActive]        = ImVec4(0.09f, 0.48f, 0.57f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_ChildBg]           = ImVec4(g_imguiWindowRed * 0.85f, g_imguiWindowGreen * 0.85f, g_imguiWindowBlue * 0.85f, 0.88f);
+    vlsStyle.Colors[ImGuiCol_Border]            = ImVec4(g_imguiMenuRed, g_imguiMenuGreen, g_imguiMenuBlue, 0.78f);
+    vlsStyle.Colors[ImGuiCol_FrameBg]           = ImVec4(g_imguiMenuRed * 0.30f, g_imguiMenuGreen * 0.42f, g_imguiMenuBlue * 0.48f, 0.95f);
+    vlsStyle.Colors[ImGuiCol_FrameBgHovered]    = ImVec4(g_imguiMenuRed * 0.65f, g_imguiMenuGreen * 0.75f, g_imguiMenuBlue * 0.82f, 0.98f);
+    vlsStyle.Colors[ImGuiCol_FrameBgActive]     = ImVec4(g_imguiMenuRed, g_imguiMenuGreen, g_imguiMenuBlue, 1.00f);
+    vlsStyle.Colors[ImGuiCol_TitleBg]           = ImVec4(g_imguiMenuRed * 0.55f, g_imguiMenuGreen * 0.55f, g_imguiMenuBlue * 0.55f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_TitleBgActive]     = ImVec4(g_imguiMenuRed * 0.85f, g_imguiMenuGreen * 0.85f, g_imguiMenuBlue * 0.85f, 1.00f);
+    vlsStyle.Colors[ImGuiCol_Button]             = ImVec4(g_imguiMenuRed, g_imguiMenuGreen, g_imguiMenuBlue, 0.96f);
+    vlsStyle.Colors[ImGuiCol_ButtonHovered]      = ImVec4(std::min(1.0f, g_imguiMenuRed * 1.25f), std::min(1.0f, g_imguiMenuGreen * 1.25f), std::min(1.0f, g_imguiMenuBlue * 1.25f), 1.00f);
+    vlsStyle.Colors[ImGuiCol_ButtonActive]       = ImVec4(std::min(1.0f, g_imguiMenuRed * 1.5f), std::min(1.0f, g_imguiMenuGreen * 1.5f), std::min(1.0f, g_imguiMenuBlue * 1.5f), 1.00f);
+    vlsStyle.Colors[ImGuiCol_Header]              = ImVec4(g_imguiMenuRed * 0.85f, g_imguiMenuGreen * 0.85f, g_imguiMenuBlue * 0.85f, 0.88f);
+    vlsStyle.Colors[ImGuiCol_HeaderHovered]       = ImVec4(std::min(1.0f, g_imguiMenuRed * 1.2f), std::min(1.0f, g_imguiMenuGreen * 1.2f), std::min(1.0f, g_imguiMenuBlue * 1.2f), 0.95f);
+    vlsStyle.Colors[ImGuiCol_HeaderActive]        = ImVec4(std::min(1.0f, g_imguiMenuRed * 1.4f), std::min(1.0f, g_imguiMenuGreen * 1.4f), std::min(1.0f, g_imguiMenuBlue * 1.4f), 1.00f);
     vlsStyle.Colors[ImGuiCol_ScrollbarBg]         = ImVec4(0.015f, 0.035f, 0.055f, 0.82f);
     vlsStyle.Colors[ImGuiCol_ScrollbarGrab]       = ImVec4(0.10f, 0.34f, 0.43f, 0.92f);
     vlsStyle.Colors[ImGuiCol_ScrollbarGrabHovered]= ImVec4(0.12f, 0.52f, 0.62f, 1.00f);
@@ -1007,7 +1019,7 @@ static void RenderEditor() {
         return;
     }
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 90.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 42.0f);
     if (ImGui::CollapsingHeader("Window Position & Size", ImGuiTreeNodeFlags_DefaultOpen)) {
         const float positionStep = 10.0f;
         bool windowConfigChanged = false;
@@ -1081,6 +1093,20 @@ static void RenderEditor() {
         100.0f,
         "%.0f%%"
     );
+
+    if (ImGui::CollapsingHeader("ImGui Menu Color")) {
+        bool menuColorChanged = false;
+        menuColorChanged |= ImGui::SliderFloat("Menu Red", &g_imguiMenuRed, 0.0f, 1.0f, "%.2f");
+        menuColorChanged |= ImGui::SliderFloat("Menu Green", &g_imguiMenuGreen, 0.0f, 1.0f, "%.2f");
+        menuColorChanged |= ImGui::SliderFloat("Menu Blue", &g_imguiMenuBlue, 0.0f, 1.0f, "%.2f");
+        ImGui::Text("Menu RGB: %.2f, %.2f, %.2f", g_imguiMenuRed, g_imguiMenuGreen, g_imguiMenuBlue);
+        if (menuColorChanged && cfg) {
+            if (g_pImguiMenuRed) g_pImguiMenuRed->SetFloat(g_imguiMenuRed);
+            if (g_pImguiMenuGreen) g_pImguiMenuGreen->SetFloat(g_imguiMenuGreen);
+            if (g_pImguiMenuBlue) g_pImguiMenuBlue->SetFloat(g_imguiMenuBlue);
+            cfg->Save();
+        }
+    }
 
     if (ImGui::CollapsingHeader("ImGui Window Background Color")) {
         bool windowColorChanged = false;
