@@ -2737,42 +2737,54 @@ inline float EvaluateMotionIntensity(
         return std::max(motionBand(a, width), motionBand(b, width));
     }
     case LedMotionPattern::PixelStaircaseMarch: {
-        const float cellCols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float cellRows = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float shift = phase * cellCols;
-        const float step = std::floor(x * cellCols + shift);
-        const float stairY = wrap01(step / std::max(1.0f, cellRows) + phase * 0.72f);
-        const float rowBand = motionBand(y - stairY, 0.5f / cellRows + 0.035f);
-        const float columnBand = motionBand(fract(x * cellCols + shift) - 0.5f, 0.46f);
-        return std::max(rowBand * 0.82f, columnBand * (0.45f + 0.55f * rowBand));
+        // Oscilloscope Trace: one continuous sampled waveform sweeps across the shared canvas.
+        const float sweepX = fract(x - phase);
+        const float waveY = 0.5f + 0.30f * std::sin((sweepX * 1.65f + phase * 0.18f) * PI2);
+        const float width = std::max(0.035f, 1.25f / static_cast<float>(std::max<uint16_t>(1u, rows)));
+        const float trace = motionBand(y - waveY, width);
+        const float baseline = motionBand(y - 0.5f, width * 0.34f) * 0.12f;
+        return std::max(trace, baseline);
     }
     case LedMotionPattern::OrbitBeaconRelay: {
-        const float angle = wavePhase * 1.5f;
-        const float bx = 0.5f + 0.38f * std::cos(angle);
-        const float by = 0.5f + 0.38f * std::sin(angle);
-        const float dx = x - bx, dy = y - by;
-        const float radius = std::sqrt(dx * dx + dy * dy);
-        const float beam = motionBand(std::atan2(dy, dx) - angle, 0.13f) * 0.42f;
-        const float cellWidth = std::max(0.035f, 1.4f / static_cast<float>(std::max<uint16_t>(1u, columns)));
-        return std::max(motionBand(radius, cellWidth), beam);
+        // Equalizer Bars: independent columns rise and fall with staggered, smooth envelopes.
+        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float col = std::floor(x * cols);
+        const float localX = fract(x * cols);
+        const float envelope = 0.12f + 0.78f * (0.5f + 0.5f * std::sin(wavePhase + col * 1.17f));
+        const float height = std::max(1.0f / rowsF, envelope);
+        const float fill = y >= (1.0f - height) ? 0.82f : 0.0f;
+        const float cap = motionBand(y - (1.0f - height), 0.5f / rowsF + 0.025f);
+        const float edge = localX < 0.10f || localX > 0.90f ? 0.18f : 0.0f;
+        return std::max(fill, std::max(cap, edge * fill));
     }
     case LedMotionPattern::TwinGatePassage: {
-        const float gate = 0.5f - 0.5f * std::cos(wavePhase);
-        const float left = 0.02f + gate * 0.46f;
-        const float right = 0.98f - gate * 0.46f;
-        const float width = std::max(0.04f, 1.5f / static_cast<float>(std::max<uint16_t>(1u, columns)));
-        const float vertical = motionBand(x - left, width) + motionBand(x - right, width);
-        const float crossbar = motionBand(y - (0.2f + 0.6f * gate), width * 1.3f);
-        return std::max(vertical * 0.72f, crossbar);
+        // Morse Relay: discrete dot/dash cells pulse in a repeating, moving code train.
+        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float slot = fract(x * 8.0f - phase * 8.0f);
+        const int symbol = static_cast<int>(std::floor(fract(x * 8.0f - phase * 8.0f) * 8.0f));
+        const float code[8] = {1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f};
+        const float gate = code[symbol];
+        const float pulse = 0.5f + 0.5f * std::cos(wavePhase * 2.0f);
+        const float cellY = fract(y * rowsF + std::floor(phase * rowsF * 0.35f));
+        const float dot = cellY < 0.34f ? 1.0f : 0.0f;
+        const float dash = cellY > 0.42f && cellY < 0.92f ? 1.0f : 0.0f;
+        const float mark = (symbol == 2 || symbol == 3 || symbol == 7) ? dash : dot;
+        const float slotCore = slot > 0.16f && slot < 0.84f ? 1.0f : 0.0f;
+        return gate * mark * slotCore * (0.55f + 0.45f * pulse);
     }
     case LedMotionPattern::DiagonalFlipCurrent: {
-        const float diagonal = x + y;
-        const float opposite = x - y;
-        const float travel = 0.5f - 0.5f * std::cos(wavePhase);
-        const float a = motionBand(diagonal - (0.08f + travel * 1.84f), 0.08f);
-        const float b = motionBand(opposite - (-0.92f + travel * 1.84f), 0.08f);
-        const float mirror = motionBand(diagonal - (1.92f - travel * 1.84f), 0.08f);
-        return std::max(a, std::max(b * 0.75f, mirror));
+        // Pixel Conveyor: staggered rectangular packets travel in alternating row lanes.
+        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float row = std::floor(y * rowsF);
+        const float lane = fract(y * rowsF);
+        const float direction = (static_cast<int>(row) & 1) ? -1.0f : 1.0f;
+        const float travel = fract(x * cols - direction * phase * cols + row * 0.37f);
+        const float packet = (travel < 0.30f || (travel > 0.38f && travel < 0.48f)) ? 1.0f : 0.0f;
+        const float laneCore = lane > 0.08f && lane < 0.92f ? 1.0f : 0.0f;
+        return packet * laneCore * (0.72f + 0.28f * std::sin(wavePhase + row * 0.6f));
     }
     case LedMotionPattern::ZipperFold: {
         const float travel=0.5f-0.5f*std::cos(wavePhase);
