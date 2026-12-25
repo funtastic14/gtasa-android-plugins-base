@@ -1954,8 +1954,8 @@ static void RenderEditor() {
             "Cascading Ripple Field", "Continuous Pleat Transit", "Book Fold",
             "Diagonal Hinge Fold", "Retired Matrix Slot", "Zipper Fold",
             "Pleated Fold",
-            "Ribbon Sweep Transit", "Sine Crossing Currents", "Pixel Staircase March",
-            "Orbit Beacon Relay", "Twin Gate Passage", "Diagonal Flip Current",
+            "Ribbon Sweep Transit", "Sine Crossing Currents", "Oscilloscope Trace",
+            "Equalizer Bars", "Morse Relay", "Pixel Conveyor",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
@@ -1963,10 +1963,10 @@ static void RenderEditor() {
         ImGui::TextWrapped("Matrix slot retired: legacy saved profiles now display Ribbon Sweep Transit instead.");
         ImGui::TextWrapped("Ribbon Sweep Transit: two broad wave ribbons sweep vertically through the full canvas and exchange positions.");
         ImGui::TextWrapped("Sine Crossing Currents: two curved diagonal fronts move in opposing directions and cross continuously.");
-        ImGui::TextWrapped("Pixel Staircase March: a crisp LED-cell staircase advances across the matrix with shifting row and column steps.");
-        ImGui::TextWrapped("Orbit Beacon Relay: a bright beacon circles the shared canvas, leaving a moving angular beam.");
-        ImGui::TextWrapped("Twin Gate Passage: paired vertical gates glide inward and outward while a horizontal crossbar relays through them.");
-        ImGui::TextWrapped("Diagonal Flip Current: diagonal and mirrored diagonal fronts sweep across the canvas, changing direction smoothly.");
+        ImGui::TextWrapped("Oscilloscope Trace: one continuous waveform line sweeps across the shared canvas like a live signal display.");
+        ImGui::TextWrapped("Equalizer Bars: independent LED columns rise and fall smoothly with staggered timing, like an audio equalizer.");
+        ImGui::TextWrapped("Morse Relay: discrete dot-and-dash cells transmit a repeating moving signal sequence.");
+        ImGui::TextWrapped("Pixel Conveyor: rectangular pixel packets travel horizontally in alternating row lanes, with neighboring lanes moving in opposite directions.");
         ImGui::TextWrapped("Diamond Expansion Pulse: one broad diamond outline expands from the center to the canvas edges, then contracts smoothly along the same path.");
         ImGui::TextWrapped("Starburst Folding: eight blades are assembled from hub to tip cell by cell; alternating blades lag, extend, then fold back toward the hub.");
         ImGui::TextWrapped("Nested Frame Breathing: four rectangular frames are traced by matrix cells in sequence, expand to the edges, then contract inward.");
