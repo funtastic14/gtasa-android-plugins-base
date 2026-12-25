@@ -2746,18 +2746,17 @@ inline float EvaluateMotionIntensity(
         return std::max(trace, baseline);
     }
     case LedMotionPattern::OrbitBeaconRelay: {
-        // Pendulum Arc: a suspended arm swings smoothly from a fixed pivot.
-        const float angle = 0.82f * std::sin(wavePhase);
-        const float px = 0.5f, py = 0.08f, length = 0.76f;
-        const float bx = px + std::sin(angle) * length;
-        const float by = py + std::cos(angle) * length;
-        const float vx = bx - px, vy = by - py;
-        const float wx = x - px, wy = y - py;
-        const float t = std::max(0.0f, std::min(1.0f, (wx * vx + wy * vy) / (length * length)));
-        const float dx = wx - t * vx, dy = wy - t * vy;
-        const float arm = motionBand(std::sqrt(dx * dx + dy * dy), 0.035f);
-        const float bob = motionBand(std::sqrt((x-bx)*(x-bx)+(y-by)*(y-by)), 0.075f);
-        return std::max(arm * (t < 0.92f ? 0.78f : 0.0f), bob);
+        // Loom Weave: moving horizontal and vertical threads interlace with alternating over-under crossings.
+        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float xThread = motionBand(fract(x * std::max(4.0f, cols * 0.42f) + phase) - 0.5f, 0.22f);
+        const float yThread = motionBand(fract(y * std::max(3.0f, rowsF * 0.42f) - phase * 0.83f) - 0.5f, 0.22f);
+        const float cx = std::floor(x * std::max(4.0f, cols * 0.42f));
+        const float cy = std::floor(y * std::max(3.0f, rowsF * 0.42f));
+        const float crossing = 0.5f + 0.5f * std::sin((cx + cy) * PI2 * 0.5f + wavePhase);
+        const float vertical = xThread * (0.35f + 0.65f * crossing);
+        const float horizontal = yThread * (1.0f - 0.55f * crossing);
+        return std::max(vertical, horizontal);
     }
     case LedMotionPattern::TwinGatePassage: {
         // Domino Topple: upright tiles tip in sequence, forming a traveling chain reaction.
