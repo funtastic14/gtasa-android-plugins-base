@@ -2746,45 +2746,41 @@ inline float EvaluateMotionIntensity(
         return std::max(trace, baseline);
     }
     case LedMotionPattern::OrbitBeaconRelay: {
-        // Equalizer Bars: independent columns rise and fall with staggered, smooth envelopes.
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float col = std::floor(x * cols);
-        const float localX = fract(x * cols);
-        const float envelope = 0.12f + 0.78f * (0.5f + 0.5f * std::sin(wavePhase + col * 1.17f));
-        const float height = std::max(1.0f / rowsF, envelope);
-        const float fill = y >= (1.0f - height) ? 0.82f : 0.0f;
-        const float cap = motionBand(y - (1.0f - height), 0.5f / rowsF + 0.025f);
-        const float edge = localX < 0.10f || localX > 0.90f ? 0.18f : 0.0f;
-        return std::max(fill, std::max(cap, edge * fill));
+        // Pendulum Arc: a suspended arm swings smoothly from a fixed pivot.
+        const float angle = 0.82f * std::sin(wavePhase);
+        const float px = 0.5f, py = 0.08f, length = 0.76f;
+        const float bx = px + std::sin(angle) * length;
+        const float by = py + std::cos(angle) * length;
+        const float vx = bx - px, vy = by - py;
+        const float wx = x - px, wy = y - py;
+        const float t = std::max(0.0f, std::min(1.0f, (wx * vx + wy * vy) / (length * length)));
+        const float dx = wx - t * vx, dy = wy - t * vy;
+        const float arm = motionBand(std::sqrt(dx * dx + dy * dy), 0.035f);
+        const float bob = motionBand(std::sqrt((x-bx)*(x-bx)+(y-by)*(y-by)), 0.075f);
+        return std::max(arm * (t < 0.92f ? 0.78f : 0.0f), bob);
     }
     case LedMotionPattern::TwinGatePassage: {
-        // Morse Relay: discrete dot/dash cells pulse in a repeating, moving code train.
+        // Domino Topple: upright tiles tip in sequence, forming a traveling chain reaction.
         const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float slot = fract(x * 8.0f - phase * 8.0f);
-        const int symbol = static_cast<int>(std::floor(fract(x * 8.0f - phase * 8.0f) * 8.0f));
-        const float code[8] = {1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f};
-        const float gate = code[symbol];
-        const float pulse = 0.5f + 0.5f * std::cos(wavePhase * 2.0f);
-        const float cellY = fract(y * rowsF + std::floor(phase * rowsF * 0.35f));
-        const float dot = cellY < 0.34f ? 1.0f : 0.0f;
-        const float dash = cellY > 0.42f && cellY < 0.92f ? 1.0f : 0.0f;
-        const float mark = (symbol == 2 || symbol == 3 || symbol == 7) ? dash : dot;
-        const float slotCore = slot > 0.16f && slot < 0.84f ? 1.0f : 0.0f;
-        return gate * mark * slotCore * (0.55f + 0.45f * pulse);
+        const float col = std::floor(x * cols);
+        const float lx = fract(x * cols) - 0.5f;
+        const float ly = y - 0.82f;
+        const float fall = 0.5f - 0.5f * std::cos((phase * 1.7f - col / cols) * PI2);
+        const float angle = std::min(1.15f, fall * 1.15f);
+        const float rx = lx * std::cos(angle) - ly * std::sin(angle);
+        const float ry = lx * std::sin(angle) + ly * std::cos(angle);
+        const float tile = (std::fabs(rx) < 0.22f && ry > -0.72f && ry < 0.0f) ? 0.88f : 0.0f;
+        const float base = motionBand(y - 0.83f, 0.025f) * 0.32f;
+        return std::max(tile, base);
     }
     case LedMotionPattern::DiagonalFlipCurrent: {
-        // Pixel Conveyor: staggered rectangular packets travel in alternating row lanes.
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float row = std::floor(y * rowsF);
-        const float lane = fract(y * rowsF);
-        const float direction = (static_cast<int>(row) & 1) ? -1.0f : 1.0f;
-        const float travel = fract(x * cols - direction * phase * cols + row * 0.37f);
-        const float packet = (travel < 0.30f || (travel > 0.38f && travel < 0.48f)) ? 1.0f : 0.0f;
-        const float laneCore = lane > 0.08f && lane < 0.92f ? 1.0f : 0.0f;
-        return packet * laneCore * (0.72f + 0.28f * std::sin(wavePhase + row * 0.6f));
+        // Elastic Coil: a spring-shaped line travels vertically as its tension changes.
+        const float turns = 5.0f;
+        const float amplitude = 0.24f + 0.10f * std::sin(wavePhase * 0.5f);
+        const float center = 0.5f + 0.08f * std::sin(wavePhase);
+        const float coilX = center + amplitude * std::sin((y * turns - phase) * PI2);
+        const float width = std::max(0.035f, 1.15f / static_cast<float>(std::max<uint16_t>(1u, columns)));
+        return motionBand(x - coilX, width);
     }
     case LedMotionPattern::ZipperFold: {
         const float travel=0.5f-0.5f*std::cos(wavePhase);
