@@ -1955,7 +1955,7 @@ static void RenderEditor() {
             "Diagonal Hinge Fold", "Retired Matrix Slot", "Zipper Fold",
             "Pleated Fold",
             "Ribbon Sweep Transit", "Sine Crossing Currents", "Oscilloscope Trace",
-            "Pendulum Arc", "Domino Topple", "Elastic Coil",
+            "Loom Weave", "Domino Topple", "Elastic Coil",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
@@ -1964,7 +1964,7 @@ static void RenderEditor() {
         ImGui::TextWrapped("Ribbon Sweep Transit: two broad wave ribbons sweep vertically through the full canvas and exchange positions.");
         ImGui::TextWrapped("Sine Crossing Currents: two curved diagonal fronts move in opposing directions and cross continuously.");
         ImGui::TextWrapped("Oscilloscope Trace: one continuous waveform line sweeps across the shared canvas like a live signal display.");
-        ImGui::TextWrapped("Pendulum Arc: a suspended arm swings from a fixed pivot, with a bright bob tracing a smooth arc.");
+        ImGui::TextWrapped("Loom Weave: horizontal and vertical LED threads slide through one another, alternating their over-under crossings across the shared canvas.");
         ImGui::TextWrapped("Domino Topple: upright LED tiles tip in sequence, creating a traveling chain reaction across the matrix.");
         ImGui::TextWrapped("Elastic Coil: a continuous spring-shaped LED line travels vertically while its tension gently changes.");
         ImGui::TextWrapped("Diamond Expansion Pulse: one broad diamond outline expands from the center to the canvas edges, then contracts smoothly along the same path.");
