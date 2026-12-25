@@ -473,8 +473,8 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::RibbonSweepTransit: patternRate = 0.15f; break; // Waterwheel: ~12 s
     case LedMotionPattern::SineCrossingCurrents: patternRate = 0.105f; break; // Fractal growth: ~17 s
     case LedMotionPattern::PixelStaircaseMarch: patternRate = 0.14f; break; // Tidal current: ~13 s
-    case LedMotionPattern::OrbitBeaconRelay: patternRate = 0.12f; break; // Molecular exchange: ~15 s
-    case LedMotionPattern::TwinGatePassage: patternRate = 0.085f; break; // Knight tour: ~21 s
+    case LedMotionPattern::OrbitBeaconRelay: patternRate = 0.18f; break; // Molecular exchange: ~10 s
+    case LedMotionPattern::TwinGatePassage: patternRate = 0.12f; break; // Knight tour: ~15 s
     case LedMotionPattern::DiagonalFlipCurrent: patternRate = 0.13f; break; // Falling leaves: ~14 s
     default: break;
     }
@@ -2865,22 +2865,42 @@ inline float EvaluateMotionIntensity(
             const float q = wrap01(clock) * 64.0f;
             const int index = static_cast<int>(std::floor(q)) & 63;
             const int next = (index + 1) & 63;
-            const float t = smoothMotion(q - std::floor(q));
-            px = (static_cast<float>(tour[index][0]) * (1.0f-t) +
-                  static_cast<float>(tour[next][0]) * t + 0.5f) / 8.0f;
-            py = (static_cast<float>(tour[index][1]) * (1.0f-t) +
-                  static_cast<float>(tour[next][1]) * t + 0.5f) / 8.0f;
+            const float t = q - std::floor(q);
+            const float dx = static_cast<float>(tour[next][0] - tour[index][0]);
+            const float dy = static_cast<float>(tour[next][1] - tour[index][1]);
+            // Each move is drawn as a real two-leg L, not a diagonal shortcut.
+            // Alternate which leg leads to avoid a repeated visual bias.
+            const bool xFirst = (std::fabs(dx) == 1.0f) == ((index & 1) == 0);
+            float stepX = 0.0f, stepY = 0.0f;
+            if (t < 0.5f) {
+                const float leg = smoothMotion(t * 2.0f);
+                if (xFirst) stepX = (std::fabs(dx) == 1.0f ? dx : 0.0f) * leg;
+                else stepY = (std::fabs(dy) == 1.0f ? dy : 0.0f) * leg;
+            } else {
+                const float leg = smoothMotion((t - 0.5f) * 2.0f);
+                if (xFirst) {
+                    stepX = (std::fabs(dx) == 1.0f ? dx : 0.0f);
+                    stepY = (std::fabs(dy) == 2.0f ? dy : 0.0f) * leg;
+                } else {
+                    stepY = (std::fabs(dy) == 1.0f ? dy : 0.0f);
+                    stepX = (std::fabs(dx) == 2.0f ? dx : 0.0f) * leg;
+                }
+            }
+            px = (static_cast<float>(tour[index][0]) + stepX + 0.5f) / 8.0f;
+            py = (static_cast<float>(tour[index][1]) + stepY + 0.5f) / 8.0f;
         };
         float hx=0.0f,hy=0.0f;
         tourPosition(phase,hx,hy);
         const float dx=(x-hx)*sx, dy=(y-hy)*sy;
-        float result=motionBand(std::sqrt(dx*dx+dy*dy),1.18f);
-        for(int tail=1;tail<=4;++tail){
+        float result=motionBand(std::sqrt(dx*dx+dy*dy),1.85f);
+        // Keep a distinct trail on the previous visited squares. Sampling
+        // whole tour steps makes progress obvious even on sparse LED grids.
+        for(int tail=1;tail<=7;++tail){
             float tx=0.0f,ty=0.0f;
-            tourPosition(phase-static_cast<float>(tail)*0.0125f,tx,ty);
+            tourPosition(phase-static_cast<float>(tail)/64.0f,tx,ty);
             const float ddx=(x-tx)*sx, ddy=(y-ty)*sy;
-            const float fade=1.0f-static_cast<float>(tail)*0.17f;
-            result=std::max(result,motionBand(std::sqrt(ddx*ddx+ddy*ddy),0.78f)*fade);
+            const float fade=1.0f-static_cast<float>(tail)*0.105f;
+            result=std::max(result,motionBand(std::sqrt(ddx*ddx+ddy*ddy),1.35f)*fade);
         }
         return result;
     }
@@ -2903,11 +2923,13 @@ inline float EvaluateMotionIntensity(
             const float u=dx*c+dy*s;
             const float v=-dx*s+dy*c;
             const float along=std::fabs(v);
-            const float halfLength=std::max(1.15f,sy*0.16f);
+            // Enlarge both axes in LED-cell units so the leaf silhouette
+            // remains readable on compact 24x7 and similarly sparse matrices.
+            const float halfLength=std::max(2.0f,sy*0.28f);
             const float taper=std::max(0.0f,1.0f-along/halfLength);
-            const float halfWidth=std::max(0.72f,sx*0.075f)*taper;
+            const float halfWidth=std::max(1.20f,sx*0.10f)*taper;
             const float body=motionBand(u,halfWidth)*motionBand(along-halfLength*0.48f,halfLength*0.54f);
-            const float vein=motionBand(u,0.22f)*motionBand(along-halfLength*0.48f,halfLength*0.50f)*0.55f;
+            const float vein=motionBand(u,0.42f)*motionBand(along-halfLength*0.48f,halfLength*0.50f)*0.62f;
             const float fade=std::sin(3.14159265f*p);
             result=std::max(result,(std::max(body,vein))*fade*fade);
         }
