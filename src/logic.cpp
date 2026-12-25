@@ -845,7 +845,8 @@ static void RenderEditor() {
     // VLS dark navy + cyan accent theme; apply directly to the shared ImGui style
     // so both launcher and editor keep the same palette without style-stack leaks.
     ImGuiStyle& vlsStyle = ImGui::GetStyle();
-    vlsStyle.ScrollbarSize = 42.0f;
+    vlsStyle.ScrollbarSize = 42.0f; // Keep the vertical track comfortably wide.
+    vlsStyle.GrabMinSize = 104.0f; // ImGui uses GrabMinSize for the scrollbar thumb's minimum vertical length.
     vlsStyle.Colors[ImGuiCol_WindowBg]          = ImVec4(g_imguiWindowRed, g_imguiWindowGreen, g_imguiWindowBlue, 0.94f);
     vlsStyle.Colors[ImGuiCol_ChildBg]           = ImVec4(g_imguiWindowRed * 0.85f, g_imguiWindowGreen * 0.85f, g_imguiWindowBlue * 0.85f, 0.88f);
     vlsStyle.Colors[ImGuiCol_Border]            = ImVec4(g_imguiMenuRed, g_imguiMenuGreen, g_imguiMenuBlue, 0.78f);
