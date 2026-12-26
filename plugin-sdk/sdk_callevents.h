@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <plugin-sdk/sdk_base.h>
 #include <tuple>
 #include <type_traits>
@@ -39,6 +40,13 @@ struct CallEvent<Tag, Def, R(A...), Pick...> {
     using OrigT = R (*)(A...);
 
     static inline OrigT m_pOriginalFunc = nullptr;
+    // Listener registration can happen from plugin/lifecycle threads while
+    // the game thread is dispatching events. Protect both source lists and
+    // their cached immutable snapshots with one lock per CallEvent type.
+    static std::mutex &ListenerMutex() {
+        static std::mutex mutex;
+        return mutex;
+    }
     static std::vector<Listener> &BeforeListeners() {
         static std::vector<Listener> listeners;
         return listeners;
@@ -66,11 +74,15 @@ struct CallEvent<Tag, Def, R(A...), Pick...> {
         CallEvent *e;
         void operator+=(Listener fn) {
             if (fn) {
-                v.push_back(fn);
+                {
+                    std::lock_guard<std::mutex> lock(ListenerMutex());
+                    v.push_back(fn);
+                }
                 e->StartEvent();
             }
         }
         void operator-=(Listener fn) {
+            std::lock_guard<std::mutex> lock(ListenerMutex());
             for (auto it = v.begin(); it != v.end(); ++it)
                 if (*it == fn) {
                     v.erase(it);
@@ -95,17 +107,24 @@ struct CallEvent<Tag, Def, R(A...), Pick...> {
     }
 
     void StartEvent() {
+        std::lock_guard<std::mutex> lock(ListenerMutex());
         if (!m_pOriginalFunc)
             m_hook.Install((void *)(&EventExecuted), (void **)(&m_pOriginalFunc));
     }
 
     static void ExecuteListeners(std::vector<Listener> &listeners, std::shared_ptr<const std::vector<Listener>> &cache,
                                  AllArgs &args) {
-        if (listeners.empty())
-            return;
-        if (!cache || *cache != listeners)
-            cache = std::make_shared<const std::vector<Listener>>(listeners);
-        auto snapshot = cache;
+        std::shared_ptr<const std::vector<Listener>> snapshot;
+        {
+            std::lock_guard<std::mutex> lock(ListenerMutex());
+            if (listeners.empty())
+                return;
+            if (!cache || *cache != listeners)
+                cache = std::make_shared<const std::vector<Listener>>(listeners);
+            snapshot = cache;
+        }
+        // Never hold ListenerMutex while invoking user callbacks: callbacks
+        // may register/unregister listeners or dispatch another event.
         for (auto fn : *snapshot)
             if (fn)
                 fn(std::get<Pick>(args)...);
