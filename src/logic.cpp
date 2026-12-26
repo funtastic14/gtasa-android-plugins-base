@@ -1982,7 +1982,7 @@ static void RenderEditor() {
             "Diagonal Hinge Fold", "Retired Matrix Slot", "Zipper Fold",
             "Pleated Fold",
             "Pixel Waterwheel", "Fractal Tree Growth", "Pixel Tidal Current",
-            "Window Grid Runner", "Window Pane Conveyor", "Falling Leaf Drift",
+            "Molecular Bond Exchange", "Knight's Tour March", "Falling Leaf Drift",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
@@ -1991,8 +1991,8 @@ static void RenderEditor() {
         ImGui::TextWrapped("Pixel Waterwheel: six broad LED paddles rotate around a fixed axle in one continuous, seamless cycle.");
         ImGui::TextWrapped("Fractal Tree Growth: the trunk grows into four branching tiers, then retracts in reverse order with eased endpoints.");
         ImGui::TextWrapped("Pixel Tidal Current: three broad curved current lanes flow in alternating directions, with crests passing continuously across the shared canvas.");
-        ImGui::TextWrapped("Window Grid Runner: one large four-pane window glides continuously across the shared canvas; its frame and moving crossbars stay synchronized in a smooth repeating loop.");
-        ImGui::TextWrapped("Window Pane Conveyor: three broad four-pane windows travel in a continuous staggered procession, with smooth wraparound and no stationary pause.");
+        ImGui::TextWrapped("Molecular Bond Exchange: seven bright atoms remain visible while ring bonds and cross-links smoothly exchange strength.");
+        ImGui::TextWrapped("Knight's Tour March: one bright pixel follows a closed 64-square chess-knight route, with smooth L-turns and a short fading trail.");
         ImGui::TextWrapped("Falling Leaf Drift: three tapered leaves float down curved paths and fade invisibly at the loop seam before reappearing.");
         ImGui::TextWrapped("Diamond Expansion Pulse: one broad diamond outline expands from the center to the canvas edges, then contracts smoothly along the same path.");
         ImGui::TextWrapped("Starburst Folding: eight blades are assembled from hub to tip cell by cell; alternating blades lag, extend, then fold back toward the hub.");
