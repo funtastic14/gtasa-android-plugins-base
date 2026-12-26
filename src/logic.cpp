@@ -3750,6 +3750,19 @@ logger->Info(
     Events::vehicleRenderEvent += OnVehicleRender;
     Events::renderEffectsEvent += OnRenderEffects;
 
+    // Map dispatcher list addresses from sdk_callevents.h diagnostics to
+    // concrete VLS event names. These are addresses only; no callback behavior
+    // or event registration order is changed.
+    logger->Info("[VLS-EVENT-DIAG] register gameProcess list=%p count=%u",
+                 static_cast<void *>(&Events::gameProcessEvent.after.v),
+                 static_cast<unsigned int>(Events::gameProcessEvent.after.v.size()));
+    logger->Info("[VLS-EVENT-DIAG] register vehicleRender list=%p count=%u",
+                 static_cast<void *>(&Events::vehicleRenderEvent.before.v),
+                 static_cast<unsigned int>(Events::vehicleRenderEvent.before.v.size()));
+    logger->Info("[VLS-EVENT-DIAG] register renderEffects list=%p count=%u",
+                 static_cast<void *>(&Events::renderEffectsEvent.after.v),
+                 static_cast<unsigned int>(Events::renderEffectsEvent.after.v.size()));
+
     logger->Info(
         "VLS callbacks registered."
     );
