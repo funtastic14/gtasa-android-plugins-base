@@ -2870,7 +2870,7 @@ inline float EvaluateMotionIntensity(
             const float dy = static_cast<float>(tour[next][1] - tour[index][1]);
             // Each move is drawn as a real two-leg L, not a diagonal shortcut.
             // Alternate which leg leads to avoid a repeated visual bias.
-            const bool xFirst = std::fabs(dx) == 1.0f;
+            const bool xFirst = (std::fabs(dx) == 1.0f) == ((index & 1) == 0);
             float stepX = 0.0f, stepY = 0.0f;
             if (t < 0.5f) {
                 const float leg = smoothMotion(t * 2.0f);
