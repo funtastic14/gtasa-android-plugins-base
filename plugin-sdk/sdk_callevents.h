@@ -2,6 +2,7 @@
 #define __AML_PSDK_CALLEVENTS_H
 
 #include <cstdint>
+#include <mod/logger.h>
 #include <memory>
 #include <plugin-sdk/sdk_base.h>
 #include <tuple>
@@ -106,9 +107,24 @@ struct CallEvent<Tag, Def, R(A...), Pick...> {
         if (!cache || *cache != listeners)
             cache = std::make_shared<const std::vector<Listener>>(listeners);
         auto snapshot = cache;
-        for (auto fn : *snapshot)
+        // Diagnostic-only: log each distinct callback pointer once per event
+        // specialization. This identifies a corrupted listener without
+        // producing per-frame log spam.
+        static Listener s_lastLoggedListener = nullptr;
+        for (auto fn : *snapshot) {
+            if (fn != s_lastLoggedListener) {
+                logger->Info(
+                    "[VLS-EVENT-DIAG] list=%p snapshot=%p count=%u callback=0x%llx",
+                    static_cast<void *>(&listeners),
+                    static_cast<const void *>(snapshot.get()),
+                    static_cast<unsigned int>(snapshot->size()),
+                    static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(fn))
+                );
+                s_lastLoggedListener = fn;
+            }
             if (fn)
                 fn(std::get<Pick>(args)...);
+        }
     }
 
     static R EventExecuted(A... a) {
