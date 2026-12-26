@@ -472,8 +472,8 @@ inline float EvaluateMotionIntensity(
         patternRate = 0.16f; break;
     case LedMotionPattern::RibbonSweepTransit: patternRate = 0.15f; break; // Waterwheel: ~12 s
     case LedMotionPattern::SineCrossingCurrents: patternRate = 0.105f; break; // Fractal growth: ~17 s
-    case LedMotionPattern::PixelStaircaseMarch: patternRate = 0.14f; break; // Tidal current: ~13 s
-    case LedMotionPattern::OrbitBeaconRelay: patternRate = 0.12f; break; // Molecular exchange: ~15 s
+    case LedMotionPattern::PixelStaircaseMarch: patternRate = 0.14f; break; // Block wavefront: ~13 s
+    case LedMotionPattern::OrbitBeaconRelay: patternRate = 0.12f; break; // Four-beacon circuit: ~15 s
     case LedMotionPattern::TwinGatePassage: patternRate = 0.085f; break; // Knight tour: ~21 s
     case LedMotionPattern::DiagonalFlipCurrent: patternRate = 0.13f; break; // Falling leaves: ~14 s
     default: break;
@@ -2784,66 +2784,61 @@ inline float EvaluateMotionIntensity(
         return result;
     }
     case LedMotionPattern::PixelStaircaseMarch: {
-        // PIXEL TIDAL CURRENT: three broad counter-flowing lanes. Their
-        // curved crests travel continuously through the shared canvas and
-        // exchange strength without hard phase boundaries.
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
+        // BLOCK WAVEFRONT MARCH: chunky rectangular packets travel in
+        // staggered rows. Each row advances at a different phase and gently
+        // shifts vertically, creating a continuous stepped wave on the canvas.
+        const float sx = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float sy = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float cellW = std::max(0.055f, 3.2f / sx);
+        const float cellH = std::max(0.07f, 1.45f / sy);
         float result = 0.0f;
-        for (int lane = 0; lane < 3; ++lane) {
-            const float laneId = static_cast<float>(lane);
-            const float direction = (lane == 1) ? -1.0f : 1.0f;
-            const float center = 0.18f + laneId * 0.32f +
-                0.045f * std::sin(x * PI2 * 1.35f + wavePhase * direction + laneId * 1.7f);
-            const float laneWidth = std::max(0.055f, 1.65f / rowsF);
-            const float band = motionBand(y - center, laneWidth);
-            const float crestPhase = x * PI2 * 2.25f - wavePhase * direction + laneId * PI2 / 3.0f;
-            const float crest = 0.5f + 0.5f * std::cos(crestPhase);
-            const float packets = 0.24f + 0.76f * crest * crest * crest;
-            const float shoulder = 0.18f * motionBand(y - (center + 0.075f * std::sin(crestPhase)), laneWidth * 1.65f);
-            result = std::max(result, band * packets + shoulder);
+        for (int lane = 0; lane < 5; ++lane) {
+            const float lanePhase = wavePhase + static_cast<float>(lane) * PI2 / 5.0f;
+            const float yCenter = (static_cast<float>(lane) + 0.5f) / 5.0f +
+                0.035f * std::sin(lanePhase);
+            for (int packet = 0; packet < 3; ++packet) {
+                const float travel = wrap01(lanePhase / PI2 + static_cast<float>(packet) / 3.0f);
+                const float xCenter = travel;
+                const float dx = std::fabs(x - xCenter);
+                const float wrappedDx = std::min(dx, 1.0f - dx);
+                const float dy = std::fabs(y - yCenter);
+                const float block = motionBand(wrappedDx - cellW * 0.52f, cellW * 0.42f) *
+                                    motionBand(dy - cellH * 0.50f, cellH * 0.45f);
+                const float glow = 0.12f * motionBand(wrappedDx - cellW * 1.25f, cellW * 0.65f) *
+                                   motionBand(dy - cellH * 0.85f, cellH * 0.7f);
+                result = std::max(result, block + glow);
+            }
         }
-        (void)cols;
+        (void)sx;
+        (void)sy;
         return localClamp(result);
     }
     case LedMotionPattern::OrbitBeaconRelay: {
-        // MOLECULAR BOND EXCHANGE: seven fixed atoms retain their positions
-        // while bonds trade between a ring and alternating cross-links.
-        // Both bond families fade through one another on a closed sinusoidal
-        // cycle; no topology change occurs in a single frame.
+        // FOUR-BEACON CIRCUIT: four bright points orbit a rounded-square
+        // track in staggered phases. Short, fading trails preserve the
+        // continuous circulation while keeping the pattern easy to read.
         const float sx = static_cast<float>(std::max<uint16_t>(1u, columns));
         const float sy = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float atomX[7] = {0.50f,0.50f,0.76f,0.88f,0.50f,0.12f,0.24f};
-        const float atomY[7] = {0.50f,0.16f,0.34f,0.66f,0.84f,0.66f,0.34f};
-        const auto lineDistance = [&](int ia, int ib) {
-            const float ax=atomX[ia], ay=atomY[ia], bx=atomX[ib], by=atomY[ib];
-            const float vx=(bx-ax)*sx, vy=(by-ay)*sy;
-            const float wx=(x-ax)*sx, wy=(y-ay)*sy;
-            const float t=localClamp((wx*vx+wy*vy)/std::max(0.0001f,vx*vx+vy*vy));
-            const float dx=wx-t*vx, dy=wy-t*vy;
-            return std::sqrt(dx*dx+dy*dy);
-        };
-        const float exchange = 0.5f + 0.5f * std::cos(wavePhase);
-        const float ringWeight = 0.18f + 0.82f * exchange;
-        const float spokeWeight = 1.0f - 0.82f * exchange;
-        const float bondWidth = 0.62f;
         float result = 0.0f;
-        for (int i=1;i<7;++i) {
-            const int next = (i==6)?1:i+1;
-            result = std::max(result, motionBand(lineDistance(i,next),bondWidth)*ringWeight);
+        for (int beacon = 0; beacon < 4; ++beacon) {
+            const float p = wrap01(phase + static_cast<float>(beacon) * 0.25f);
+            const float angle = p * PI2;
+            const float px = 0.5f + 0.36f * std::cos(angle);
+            const float py = 0.5f + 0.31f * std::sin(angle);
+            const float dx = (x - px) * sx;
+            const float dy = (y - py) * sy;
+            result = std::max(result, motionBand(std::sqrt(dx * dx + dy * dy), 1.12f));
+            for (int tail = 1; tail <= 3; ++tail) {
+                const float tp = wrap01(p - static_cast<float>(tail) * 0.018f);
+                const float tx = 0.5f + 0.36f * std::cos(tp * PI2);
+                const float ty = 0.5f + 0.31f * std::sin(tp * PI2);
+                const float tdx = (x - tx) * sx;
+                const float tdy = (y - ty) * sy;
+                const float fade = 1.0f - static_cast<float>(tail) * 0.22f;
+                result = std::max(result, motionBand(std::sqrt(tdx * tdx + tdy * tdy), 0.82f) * fade);
+            }
         }
-        const int linksA[3] = {1,3,5};
-        const int linksB[3] = {2,4,6};
-        for (int i=0;i<3;++i) {
-            result = std::max(result, motionBand(lineDistance(0,linksA[i]),bondWidth)*spokeWeight);
-            result = std::max(result, motionBand(lineDistance(0,linksB[i]),bondWidth)*(1.0f-spokeWeight*0.35f));
-        }
-        for (int i=0;i<7;++i) {
-            const float dx=(x-atomX[i])*sx, dy=(y-atomY[i])*sy;
-            const float atom=motionBand(std::sqrt(dx*dx+dy*dy),1.05f);
-            result=std::max(result,atom*(i==0?1.0f:0.82f));
-        }
-        return result;
+        return localClamp(result);
     }
     case LedMotionPattern::TwinGatePassage: {
         // KNIGHT'S TOUR MARCH: a single bright cell follows a closed 64-square
@@ -2874,13 +2869,13 @@ inline float EvaluateMotionIntensity(
         float hx=0.0f,hy=0.0f;
         tourPosition(phase,hx,hy);
         const float dx=(x-hx)*sx, dy=(y-hy)*sy;
-        float result=motionBand(std::sqrt(dx*dx+dy*dy),1.18f);
+        float result=motionBand(std::sqrt(dx*dx+dy*dy),1.55f);
         for(int tail=1;tail<=4;++tail){
             float tx=0.0f,ty=0.0f;
             tourPosition(phase-static_cast<float>(tail)*0.0125f,tx,ty);
             const float ddx=(x-tx)*sx, ddy=(y-ty)*sy;
             const float fade=1.0f-static_cast<float>(tail)*0.17f;
-            result=std::max(result,motionBand(std::sqrt(ddx*ddx+ddy*ddy),0.78f)*fade);
+            result=std::max(result,motionBand(std::sqrt(ddx*ddx+ddy*ddy),1.02f)*fade);
         }
         return result;
     }
@@ -2903,11 +2898,11 @@ inline float EvaluateMotionIntensity(
             const float u=dx*c+dy*s;
             const float v=-dx*s+dy*c;
             const float along=std::fabs(v);
-            const float halfLength=std::max(1.15f,sy*0.16f);
+            const float halfLength=std::max(1.75f,sy*0.23f);
             const float taper=std::max(0.0f,1.0f-along/halfLength);
-            const float halfWidth=std::max(0.72f,sx*0.075f)*taper;
+            const float halfWidth=std::max(1.05f,sx*0.095f)*taper;
             const float body=motionBand(u,halfWidth)*motionBand(along-halfLength*0.48f,halfLength*0.54f);
-            const float vein=motionBand(u,0.22f)*motionBand(along-halfLength*0.48f,halfLength*0.50f)*0.55f;
+            const float vein=motionBand(u,0.36f)*motionBand(along-halfLength*0.48f,halfLength*0.50f)*0.60f;
             const float fade=std::sin(3.14159265f*p);
             result=std::max(result,(std::max(body,vein))*fade*fade);
         }
