@@ -2784,26 +2784,28 @@ inline float EvaluateMotionIntensity(
         return result;
     }
     case LedMotionPattern::PixelStaircaseMarch: {
-        // PIXEL TIDAL CURRENT: three broad counter-flowing lanes. Their
-        // curved crests travel continuously through the shared canvas and
-        // exchange strength without hard phase boundaries.
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
+        // PIXEL TIDAL CURRENT REWORK: staggered square packets march across
+        // the canvas in three horizontal bands. Each row advances at a
+        // different phase; the packet shape stays crisp on sparse LED grids.
+        const float sx = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float sy = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float cellX = 1.35f / sx;
+        const float cellY = 1.35f / sy;
         float result = 0.0f;
-        for (int lane = 0; lane < 3; ++lane) {
-            const float laneId = static_cast<float>(lane);
-            const float direction = (lane == 1) ? -1.0f : 1.0f;
-            const float center = 0.18f + laneId * 0.32f +
-                0.045f * std::sin(x * PI2 * 1.35f + wavePhase * direction + laneId * 1.7f);
-            const float laneWidth = std::max(0.055f, 1.65f / rowsF);
-            const float band = motionBand(y - center, laneWidth);
-            const float crestPhase = x * PI2 * 2.25f - wavePhase * direction + laneId * PI2 / 3.0f;
-            const float crest = 0.5f + 0.5f * std::cos(crestPhase);
-            const float packets = 0.24f + 0.76f * crest * crest * crest;
-            const float shoulder = 0.18f * motionBand(y - (center + 0.075f * std::sin(crestPhase)), laneWidth * 1.65f);
-            result = std::max(result, band * packets + shoulder);
+        for (int band = 0; band < 3; ++band) {
+            const float bandY = (static_cast<float>(band) + 0.5f) / 3.0f;
+            const float phase = wavePhase * (band == 1 ? -1.0f : 1.0f) +
+                                static_cast<float>(band) * 0.37f;
+            const float packetX = motionFract(phase / PI2 + static_cast<float>(band) * 0.21f);
+            const float dx = std::fabs(x - packetX);
+            const float wrapDx = std::min(dx, 1.0f - dx) * sx;
+            const float dy = std::fabs(y - bandY) * sy;
+            const float packet = motionBand(wrapDx - 0.7f, 1.25f) *
+                                 motionBand(dy - 0.15f, 0.9f);
+            const float tail = motionBand(wrapDx - 2.0f, 1.8f) *
+                               motionBand(dy - 0.15f, 0.9f) * 0.48f;
+            result = std::max(result, std::max(packet, tail));
         }
-        (void)cols;
         return localClamp(result);
     }
     case LedMotionPattern::OrbitBeaconRelay: {
