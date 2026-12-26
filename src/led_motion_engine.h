@@ -2817,7 +2817,7 @@ inline float EvaluateMotionIntensity(
         float result = 0.0f;
         for (int beacon = 0; beacon < 2; ++beacon) {
             const float direction = beacon == 0 ? 1.0f : -1.0f;
-            const float angle = wavePhase * direction + (beacon == 1 ? PI : 0.0f);
+            const float angle = wavePhase * direction + (beacon == 1 ? 3.14159265f : 0.0f);
             const float bx = 0.5f + 0.31f * std::cos(angle);
             const float by = 0.5f + 0.34f * std::sin(angle);
             const float dx = (x - bx) * sx;
