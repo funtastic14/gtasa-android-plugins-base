@@ -1,5 +1,5 @@
 
-# Enables automatic test builds for the Strobo Eyes fix branch.
+# Diagnostic-only callback dispatch build, based on stable build #1360.
 name: Build and Release
 
 on:
