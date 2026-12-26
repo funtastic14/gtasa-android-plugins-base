@@ -10,6 +10,7 @@ on:
       - feature/vls-six-motion-rework
       - restore-motion-patterns-rework
       - offline-crash-test-1348-molecular-rate
+      - diagnostic-offline-event-dispatch
     tags:
       - "v*"
   workflow_dispatch:
