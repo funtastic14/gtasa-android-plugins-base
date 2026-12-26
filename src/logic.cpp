@@ -1980,8 +1980,8 @@ static void RenderEditor() {
             "Cascading Ripple Field", "Continuous Pleat Transit", "Book Fold",
             "Diagonal Hinge Fold", "Retired Matrix Slot", "Zipper Fold",
             "Pleated Fold",
-            "Pixel Waterwheel", "Fractal Tree Growth", "Pixel Tidal Current",
-            "Molecular Bond Exchange", "Knight's Tour March", "Falling Leaf Drift",
+            "Pixel Waterwheel", "Fractal Tree Growth", "Staggered Packet March",
+            "Dual Orbital Beacons", "Knight's Tour March", "Falling Leaf Drift",
         };
         changed |= DrawMotionPatternSelector(
             "Motion Family", "Motion Variant", effect.motionPattern,
@@ -1989,8 +1989,8 @@ static void RenderEditor() {
         ImGui::TextWrapped("Matrix slot retired: legacy saved profiles now display Ribbon Sweep Transit instead.");
         ImGui::TextWrapped("Pixel Waterwheel: six broad LED paddles rotate around a fixed axle in one continuous, seamless cycle.");
         ImGui::TextWrapped("Fractal Tree Growth: the trunk grows into four branching tiers, then retracts in reverse order with eased endpoints.");
-        ImGui::TextWrapped("Pixel Tidal Current: three broad curved current lanes flow in alternating directions, with crests passing continuously across the shared canvas.");
-        ImGui::TextWrapped("Molecular Bond Exchange: seven bright atoms remain visible while ring bonds and cross-links smoothly exchange strength.");
+        ImGui::TextWrapped("Staggered Packet March: three crisp LED packet rows travel across the shared canvas with staggered phases and short tails.");
+        ImGui::TextWrapped("Dual Orbital Beacons: two bright points orbit the shared center in opposite directions, leaving short fading trails.");
         ImGui::TextWrapped("Knight's Tour March: one bright pixel follows a closed 64-square chess-knight route, with smooth L-turns and a short fading trail.");
         ImGui::TextWrapped("Falling Leaf Drift: three tapered leaves float down curved paths and fade invisibly at the loop seam before reappearing.");
         ImGui::TextWrapped("Diamond Expansion Pulse: one broad diamond outline expands from the center to the canvas edges, then contracts smoothly along the same path.");
