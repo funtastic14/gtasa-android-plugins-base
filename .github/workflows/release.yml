@@ -9,6 +9,7 @@ on:
       - feature/vls-recovery-button
       - feature/vls-six-motion-rework
       - restore-motion-patterns-rework
+      - offline-crash-test-1348-molecular-rate
     tags:
       - "v*"
   workflow_dispatch:
