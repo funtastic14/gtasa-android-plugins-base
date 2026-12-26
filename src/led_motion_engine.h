@@ -2789,8 +2789,6 @@ inline float EvaluateMotionIntensity(
         // different phase; the packet shape stays crisp on sparse LED grids.
         const float sx = static_cast<float>(std::max<uint16_t>(1u, columns));
         const float sy = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float cellX = 1.35f / sx;
-        const float cellY = 1.35f / sy;
         float result = 0.0f;
         for (int band = 0; band < 3; ++band) {
             const float bandY = (static_cast<float>(band) + 0.5f) / 3.0f;
