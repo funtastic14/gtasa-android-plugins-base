@@ -473,7 +473,7 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::RibbonSweepTransit: patternRate = 0.15f; break; // Waterwheel: ~12 s
     case LedMotionPattern::SineCrossingCurrents: patternRate = 0.105f; break; // Fractal growth: ~17 s
     case LedMotionPattern::PixelStaircaseMarch: patternRate = 0.14f; break; // Tidal current: ~13 s
-    case LedMotionPattern::OrbitBeaconRelay: patternRate = 0.12f; break; // Molecular exchange: ~15 s
+    case LedMotionPattern::OrbitBeaconRelay: patternRate = 0.18f; break; // Molecular exchange: ~10 s
     case LedMotionPattern::TwinGatePassage: patternRate = 0.085f; break; // Knight tour: ~21 s
     case LedMotionPattern::DiagonalFlipCurrent: patternRate = 0.13f; break; // Falling leaves: ~14 s
     default: break;
