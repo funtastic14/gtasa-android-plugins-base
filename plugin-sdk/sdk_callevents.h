@@ -107,24 +107,29 @@ struct CallEvent<Tag, Def, R(A...), Pick...> {
         if (!cache || *cache != listeners)
             cache = std::make_shared<const std::vector<Listener>>(listeners);
         auto snapshot = cache;
-        // Diagnostic-only: log each distinct callback pointer once per event
-        // specialization. This identifies a corrupted listener without
-        // producing per-frame log spam.
-        static Listener s_lastLoggedListener = nullptr;
-        for (auto fn : *snapshot) {
-            if (fn != s_lastLoggedListener) {
+        // Diagnostic-only: compare against a private copy so even an
+        // in-place overwrite of the immutable snapshot is reported. The
+        // comparison is tiny (event listener lists contain very few entries)
+        // and emits logs only when the callback list changes.
+        static std::vector<Listener> s_lastLoggedListeners;
+        if (s_lastLoggedListeners != *snapshot) {
+            logger->Info(
+                "[VLS-EVENT-DIAG] list=%p snapshot=%p count=%u",
+                static_cast<void *>(&listeners),
+                static_cast<const void *>(snapshot.get()),
+                static_cast<unsigned int>(snapshot->size())
+            );
+            for (auto loggedFn : *snapshot) {
                 logger->Info(
-                    "[VLS-EVENT-DIAG] list=%p snapshot=%p count=%u callback=0x%llx",
-                    static_cast<void *>(&listeners),
-                    static_cast<const void *>(snapshot.get()),
-                    static_cast<unsigned int>(snapshot->size()),
-                    static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(fn))
+                    "[VLS-EVENT-DIAG] callback=0x%llx",
+                    static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(loggedFn))
                 );
-                s_lastLoggedListener = fn;
             }
+            s_lastLoggedListeners = *snapshot;
+        }
+        for (auto fn : *snapshot)
             if (fn)
                 fn(std::get<Pick>(args)...);
-        }
     }
 
     static R EventExecuted(A... a) {
