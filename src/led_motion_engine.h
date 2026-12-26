@@ -2807,42 +2807,33 @@ inline float EvaluateMotionIntensity(
         return localClamp(result);
     }
     case LedMotionPattern::OrbitBeaconRelay: {
-        // MOLECULAR BOND EXCHANGE: seven fixed atoms retain their positions
-        // while bonds trade between a ring and alternating cross-links.
-        // Both bond families fade through one another on a closed sinusoidal
-        // cycle; no topology change occurs in a single frame.
+        // MOLECULAR BOND EXCHANGE REWORK: two bright orbital beacons travel
+        // around a shared center on opposite elliptical paths. Short fading
+        // trails make their crossing and separation visible as one smooth loop.
         const float sx = static_cast<float>(std::max<uint16_t>(1u, columns));
         const float sy = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float atomX[7] = {0.50f,0.50f,0.76f,0.88f,0.50f,0.12f,0.24f};
-        const float atomY[7] = {0.50f,0.16f,0.34f,0.66f,0.84f,0.66f,0.34f};
-        const auto lineDistance = [&](int ia, int ib) {
-            const float ax=atomX[ia], ay=atomY[ia], bx=atomX[ib], by=atomY[ib];
-            const float vx=(bx-ax)*sx, vy=(by-ay)*sy;
-            const float wx=(x-ax)*sx, wy=(y-ay)*sy;
-            const float t=localClamp((wx*vx+wy*vy)/std::max(0.0001f,vx*vx+vy*vy));
-            const float dx=wx-t*vx, dy=wy-t*vy;
-            return std::sqrt(dx*dx+dy*dy);
-        };
-        const float exchange = 0.5f + 0.5f * std::cos(wavePhase);
-        const float ringWeight = 0.18f + 0.82f * exchange;
-        const float spokeWeight = 1.0f - 0.82f * exchange;
-        const float bondWidth = 0.62f;
         float result = 0.0f;
-        for (int i=1;i<7;++i) {
-            const int next = (i==6)?1:i+1;
-            result = std::max(result, motionBand(lineDistance(i,next),bondWidth)*ringWeight);
+        for (int beacon = 0; beacon < 2; ++beacon) {
+            const float direction = beacon == 0 ? 1.0f : -1.0f;
+            const float angle = wavePhase * direction + (beacon == 1 ? 3.14159265f : 0.0f);
+            const float bx = 0.5f + 0.31f * std::cos(angle);
+            const float by = 0.5f + 0.34f * std::sin(angle);
+            const float dx = (x - bx) * sx;
+            const float dy = (y - by) * sy;
+            result = std::max(result, motionBand(std::sqrt(dx*dx + dy*dy), 1.35f));
+            for (int trail = 1; trail <= 3; ++trail) {
+                const float ta = angle - direction * static_cast<float>(trail) * 0.16f;
+                const float tx = 0.5f + 0.31f * std::cos(ta);
+                const float ty = 0.5f + 0.34f * std::sin(ta);
+                const float tdx = (x - tx) * sx;
+                const float tdy = (y - ty) * sy;
+                const float fade = 1.0f - static_cast<float>(trail) * 0.23f;
+                result = std::max(result, motionBand(std::sqrt(tdx*tdx + tdy*tdy), 0.9f) * fade);
+            }
         }
-        const int linksA[3] = {1,3,5};
-        const int linksB[3] = {2,4,6};
-        for (int i=0;i<3;++i) {
-            result = std::max(result, motionBand(lineDistance(0,linksA[i]),bondWidth)*spokeWeight);
-            result = std::max(result, motionBand(lineDistance(0,linksB[i]),bondWidth)*(1.0f-spokeWeight*0.35f));
-        }
-        for (int i=0;i<7;++i) {
-            const float dx=(x-atomX[i])*sx, dy=(y-atomY[i])*sy;
-            const float atom=motionBand(std::sqrt(dx*dx+dy*dy),1.05f);
-            result=std::max(result,atom*(i==0?1.0f:0.82f));
-        }
+        const float centerDx = (x - 0.5f) * sx;
+        const float centerDy = (y - 0.5f) * sy;
+        result = std::max(result, motionBand(std::sqrt(centerDx*centerDx + centerDy*centerDy), 0.65f) * 0.22f);
         return result;
     }
     case LedMotionPattern::TwinGatePassage: {
