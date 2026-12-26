@@ -2807,70 +2807,56 @@ inline float EvaluateMotionIntensity(
         return localClamp(result);
     }
     case LedMotionPattern::OrbitBeaconRelay: { // Window Grid Runner
-        // One large four-pane window travels continuously across the shared
-        // canvas. Its frame, moving mullions and pane highlights stay phase-
-        // locked, so the whole window reads as one object rather than copies
-        // repeated independently in each LED panel.
-        const float a = wavePhase;
-        const float centerX = 0.5f + 0.19f * std::sin(a) + 0.035f * std::sin(2.0f * a);
-        const float centerY = 0.5f + 0.105f * std::cos(a - 0.45f);
-        const float halfW = 0.29f + 0.035f * std::sin(a + 0.7f);
-        const float halfH = rows <= 1u ? 0.0f : 0.32f + 0.025f * std::cos(a * 2.0f);
-        const float width = std::max(0.026f,
-            1.25f / static_cast<float>(std::max<uint16_t>(columns, rows)));
-        const float dx = std::fabs(x - centerX);
-        const float dy = std::fabs(y - centerY);
-        const float frame = rows <= 1u
-            ? motionBand(dx - halfW, width * 1.25f)
-            : std::max(motionBand(dx - halfW, width),
-                motionBand(dy - halfH, width));
-        const float verticalBar = rows <= 1u ? 0.0f :
-            motionBand(x - (centerX + 0.045f * std::sin(a * 1.5f)), width * 0.92f) *
-            motionBand(dy - halfH * 0.88f, width * 1.35f);
-        const float horizontalBar = rows <= 1u ? 0.0f :
-            motionBand(y - (centerY + 0.045f * std::cos(a * 1.5f)), width * 0.92f) *
-            motionBand(dx - halfW * 0.88f, width * 1.35f);
-        const float paneSweep = rows <= 1u ? 0.0f :
-            motionBand(y - (centerY - 0.12f * std::sin(a + (x - centerX) * 3.0f)),
-                width * 1.35f) *
-            motionBand(dx - halfW * 0.78f, width * 1.8f) * 0.42f;
-        return std::max(frame, std::max(verticalBar,
-            std::max(horizontalBar, paneSweep)));
+        // Conservative shared-canvas four-pane window. Only normalized
+        // coordinate bands are sampled; the complete frame glides and
+        // gently changes proportions on a continuous periodic cycle.
+        const float travel = 0.5f - 0.5f * std::cos(wavePhase);
+        const float cx = 0.18f + 0.64f * travel;
+        const float cy = 0.5f + 0.12f * std::sin(wavePhase);
+        const float halfW = 0.24f + 0.035f * std::sin(wavePhase);
+        const float halfH = rows > 1u ? 0.30f : 0.0f;
+        const float width = std::max(0.04f,
+            1.3f / static_cast<float>(std::max<uint16_t>(columns, rows)));
+        const float dx = std::fabs(x - cx);
+        const float dy = std::fabs(y - cy);
+        const float frame = std::max(motionBand(dx - halfW, width),
+            rows > 1u ? motionBand(dy - halfH, width) : 0.0f);
+        const float vertical = rows > 1u
+            ? motionBand(x - cx, width) * motionBand(dy - halfH, width * 1.4f)
+            : 0.0f;
+        const float horizontal = rows > 1u
+            ? motionBand(y - cy, width) * motionBand(dx - halfW, width * 1.4f)
+            : 0.0f;
+        return std::max(frame, std::max(vertical, horizontal));
     }
     case LedMotionPattern::TwinGatePassage: { // Window Pane Conveyor
-        // Three broad four-pane windows travel as one continuous conveyor.
-        // Their staggered vertical lanes and shared horizontal phase create a
-        // flowing procession; wraparound is periodic, with no stop or reset.
-        const float width = std::max(0.026f,
-            1.2f / static_cast<float>(std::max<uint16_t>(columns, rows)));
+        // Two four-pane windows move in opposite directions on a shared
+        // canvas. A sinusoidal lane offset keeps motion continuous at loop
+        // boundaries and avoids discrete position jumps or stationary holds.
+        const float width = std::max(0.04f,
+            1.25f / static_cast<float>(std::max<uint16_t>(columns, rows)));
+        const float travel = phase;
         float result = 0.0f;
-        for (int pane = 0; pane < 3; ++pane) {
-            const float offset = static_cast<float>(pane) / 3.0f;
-            const float travel = wrap01(phase + offset);
-            const float cx = -0.14f + 1.28f * travel;
-            const float cy = 0.5f + 0.17f *
-                std::sin(wavePhase + offset * 6.2831853f);
-            const float halfW = 0.145f;
-            const float halfH = rows <= 1u ? 0.0f : 0.235f;
+        for (int pane = 0; pane < 2; ++pane) {
+            const float cx = pane == 0
+                ? -0.16f + 1.32f * travel
+                : 1.16f - 1.32f * travel;
+            const float cy = 0.5f + (pane == 0 ? 0.16f : -0.16f) *
+                std::sin(wavePhase);
             const float dx = std::fabs(x - cx);
             const float dy = std::fabs(y - cy);
-            const float frame = rows <= 1u
-                ? motionBand(dx - halfW, width)
-                : std::max(motionBand(dx - halfW, width),
-                    motionBand(dy - halfH, width));
-            const float mullionV = rows <= 1u ? 0.0f :
-                motionBand(x - cx, width * 0.82f) *
-                motionBand(dy - halfH * 0.86f, width * 1.25f);
-            const float mullionH = rows <= 1u ? 0.0f :
-                motionBand(y - cy, width * 0.82f) *
-                motionBand(dx - halfW * 0.86f, width * 1.25f);
-            const float glassFlow = rows <= 1u ? 0.0f :
-                motionBand(x - (cx - 0.035f * std::sin(wavePhase + offset * 6.2831853f)),
-                    width * 1.2f) *
-                motionBand(dy - halfH * 0.72f, width * 1.5f) * 0.30f;
-            const float paneValue = std::max(frame,
-                std::max(mullionV, std::max(mullionH, glassFlow)));
-            result = std::max(result, paneValue);
+            const float halfW = 0.18f;
+            const float halfH = rows > 1u ? 0.24f : 0.0f;
+            const float frame = std::max(motionBand(dx - halfW, width),
+                rows > 1u ? motionBand(dy - halfH, width) : 0.0f);
+            const float vertical = rows > 1u
+                ? motionBand(x - cx, width) * motionBand(dy - halfH, width * 1.4f)
+                : 0.0f;
+            const float horizontal = rows > 1u
+                ? motionBand(y - cy, width) * motionBand(dx - halfW, width * 1.4f)
+                : 0.0f;
+            result = std::max(result, std::max(frame,
+                std::max(vertical, horizontal)));
         }
         return result;
     }
