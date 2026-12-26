@@ -473,8 +473,8 @@ inline float EvaluateMotionIntensity(
     case LedMotionPattern::RibbonSweepTransit: patternRate = 0.15f; break; // Waterwheel: ~12 s
     case LedMotionPattern::SineCrossingCurrents: patternRate = 0.105f; break; // Fractal growth: ~17 s
     case LedMotionPattern::PixelStaircaseMarch: patternRate = 0.14f; break; // Tidal current: ~13 s
-    case LedMotionPattern::OrbitBeaconRelay: patternRate = 0.34f; break; // Window Grid Runner: ~5.3 s
-    case LedMotionPattern::TwinGatePassage: patternRate = 0.38f; break; // Window Pane Conveyor: ~4.7 s
+    case LedMotionPattern::OrbitBeaconRelay: patternRate = 0.18f; break; // Molecular exchange: ~10 s
+    case LedMotionPattern::TwinGatePassage: patternRate = 0.12f; break; // Knight tour: ~15 s
     case LedMotionPattern::DiagonalFlipCurrent: patternRate = 0.13f; break; // Falling leaves: ~14 s
     default: break;
     }
@@ -2806,57 +2806,101 @@ inline float EvaluateMotionIntensity(
         (void)cols;
         return localClamp(result);
     }
-    case LedMotionPattern::OrbitBeaconRelay: { // Window Grid Runner
-        // Conservative shared-canvas four-pane window. Only normalized
-        // coordinate bands are sampled; the complete frame glides and
-        // gently changes proportions on a continuous periodic cycle.
-        const float travel = 0.5f - 0.5f * std::cos(wavePhase);
-        const float cx = 0.18f + 0.64f * travel;
-        const float cy = 0.5f + 0.12f * std::sin(wavePhase);
-        const float halfW = 0.24f + 0.035f * std::sin(wavePhase);
-        const float halfH = rows > 1u ? 0.30f : 0.0f;
-        const float width = std::max(0.04f,
-            1.3f / static_cast<float>(std::max<uint16_t>(columns, rows)));
-        const float dx = std::fabs(x - cx);
-        const float dy = std::fabs(y - cy);
-        const float frame = std::max(motionBand(dx - halfW, width),
-            rows > 1u ? motionBand(dy - halfH, width) : 0.0f);
-        const float vertical = rows > 1u
-            ? motionBand(x - cx, width) * motionBand(dy - halfH, width * 1.4f)
-            : 0.0f;
-        const float horizontal = rows > 1u
-            ? motionBand(y - cy, width) * motionBand(dx - halfW, width * 1.4f)
-            : 0.0f;
-        return std::max(frame, std::max(vertical, horizontal));
-    }
-    case LedMotionPattern::TwinGatePassage: { // Window Pane Conveyor
-        // Two four-pane windows move in opposite directions on a shared
-        // canvas. A sinusoidal lane offset keeps motion continuous at loop
-        // boundaries and avoids discrete position jumps or stationary holds.
-        const float width = std::max(0.04f,
-            1.25f / static_cast<float>(std::max<uint16_t>(columns, rows)));
-        const float travel = phase;
+    case LedMotionPattern::OrbitBeaconRelay: {
+        // MOLECULAR BOND EXCHANGE: seven fixed atoms retain their positions
+        // while bonds trade between a ring and alternating cross-links.
+        // Both bond families fade through one another on a closed sinusoidal
+        // cycle; no topology change occurs in a single frame.
+        const float sx = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float sy = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float atomX[7] = {0.50f,0.50f,0.76f,0.88f,0.50f,0.12f,0.24f};
+        const float atomY[7] = {0.50f,0.16f,0.34f,0.66f,0.84f,0.66f,0.34f};
+        const auto lineDistance = [&](int ia, int ib) {
+            const float ax=atomX[ia], ay=atomY[ia], bx=atomX[ib], by=atomY[ib];
+            const float vx=(bx-ax)*sx, vy=(by-ay)*sy;
+            const float wx=(x-ax)*sx, wy=(y-ay)*sy;
+            const float t=localClamp((wx*vx+wy*vy)/std::max(0.0001f,vx*vx+vy*vy));
+            const float dx=wx-t*vx, dy=wy-t*vy;
+            return std::sqrt(dx*dx+dy*dy);
+        };
+        const float exchange = 0.5f + 0.5f * std::cos(wavePhase);
+        const float ringWeight = 0.18f + 0.82f * exchange;
+        const float spokeWeight = 1.0f - 0.82f * exchange;
+        const float bondWidth = 0.62f;
         float result = 0.0f;
-        for (int pane = 0; pane < 2; ++pane) {
-            const float cx = pane == 0
-                ? -0.16f + 1.32f * travel
-                : 1.16f - 1.32f * travel;
-            const float cy = 0.5f + (pane == 0 ? 0.16f : -0.16f) *
-                std::sin(wavePhase);
-            const float dx = std::fabs(x - cx);
-            const float dy = std::fabs(y - cy);
-            const float halfW = 0.18f;
-            const float halfH = rows > 1u ? 0.24f : 0.0f;
-            const float frame = std::max(motionBand(dx - halfW, width),
-                rows > 1u ? motionBand(dy - halfH, width) : 0.0f);
-            const float vertical = rows > 1u
-                ? motionBand(x - cx, width) * motionBand(dy - halfH, width * 1.4f)
-                : 0.0f;
-            const float horizontal = rows > 1u
-                ? motionBand(y - cy, width) * motionBand(dx - halfW, width * 1.4f)
-                : 0.0f;
-            result = std::max(result, std::max(frame,
-                std::max(vertical, horizontal)));
+        for (int i=1;i<7;++i) {
+            const int next = (i==6)?1:i+1;
+            result = std::max(result, motionBand(lineDistance(i,next),bondWidth)*ringWeight);
+        }
+        const int linksA[3] = {1,3,5};
+        const int linksB[3] = {2,4,6};
+        for (int i=0;i<3;++i) {
+            result = std::max(result, motionBand(lineDistance(0,linksA[i]),bondWidth)*spokeWeight);
+            result = std::max(result, motionBand(lineDistance(0,linksB[i]),bondWidth)*(1.0f-spokeWeight*0.35f));
+        }
+        for (int i=0;i<7;++i) {
+            const float dx=(x-atomX[i])*sx, dy=(y-atomY[i])*sy;
+            const float atom=motionBand(std::sqrt(dx*dx+dy*dy),1.05f);
+            result=std::max(result,atom*(i==0?1.0f:0.82f));
+        }
+        return result;
+    }
+    case LedMotionPattern::TwinGatePassage: {
+        // KNIGHT'S TOUR MARCH: a single bright cell follows a closed 64-square
+        // knight tour. Smooth interpolation between each L-move and a short
+        // fading trail make the route legible without teleporting at corners.
+        static const int8_t tour[64][2] = {
+            {0,0},{1,2},{2,0},{0,1},{1,3},{0,5},{1,7},{3,6},
+            {5,7},{7,6},{6,4},{7,2},{6,0},{4,1},{6,2},{7,0},
+            {5,1},{3,0},{1,1},{0,3},{1,5},{0,7},{2,6},{4,7},
+            {6,6},{7,4},{5,5},{6,7},{7,5},{6,3},{7,1},{5,0},
+            {3,1},{1,0},{2,2},{4,3},{2,4},{4,5},{3,7},{1,6},
+            {0,4},{2,5},{0,6},{2,7},{4,6},{3,4},{5,3},{3,2},
+            {4,0},{6,1},{7,3},{5,2},{3,3},{5,4},{4,2},{2,3},
+            {4,4},{6,5},{7,7},{5,6},{3,5},{1,4},{0,2},{2,1}
+        };
+        const float sx=static_cast<float>(std::max<uint16_t>(1u,columns));
+        const float sy=static_cast<float>(std::max<uint16_t>(1u,rows));
+        const auto tourPosition = [&](float clock, float& px, float& py) {
+            const float q = wrap01(clock) * 64.0f;
+            const int index = static_cast<int>(std::floor(q)) & 63;
+            const int next = (index + 1) & 63;
+            const float t = q - std::floor(q);
+            const float dx = static_cast<float>(tour[next][0] - tour[index][0]);
+            const float dy = static_cast<float>(tour[next][1] - tour[index][1]);
+            // Each move is drawn as a real two-leg L, not a diagonal shortcut.
+            // Alternate which leg leads to avoid a repeated visual bias.
+            const bool xFirst = (std::fabs(dx) == 1.0f) == ((index & 1) == 0);
+            float stepX = 0.0f, stepY = 0.0f;
+            if (t < 0.5f) {
+                const float leg = smoothMotion(t * 2.0f);
+                if (xFirst) stepX = (std::fabs(dx) == 1.0f ? dx : 0.0f) * leg;
+                else stepY = (std::fabs(dy) == 1.0f ? dy : 0.0f) * leg;
+            } else {
+                const float leg = smoothMotion((t - 0.5f) * 2.0f);
+                if (xFirst) {
+                    stepX = (std::fabs(dx) == 1.0f ? dx : 0.0f);
+                    stepY = (std::fabs(dy) == 2.0f ? dy : 0.0f) * leg;
+                } else {
+                    stepY = (std::fabs(dy) == 1.0f ? dy : 0.0f);
+                    stepX = (std::fabs(dx) == 2.0f ? dx : 0.0f) * leg;
+                }
+            }
+            px = (static_cast<float>(tour[index][0]) + stepX + 0.5f) / 8.0f;
+            py = (static_cast<float>(tour[index][1]) + stepY + 0.5f) / 8.0f;
+        };
+        float hx=0.0f,hy=0.0f;
+        tourPosition(phase,hx,hy);
+        const float dx=(x-hx)*sx, dy=(y-hy)*sy;
+        float result=motionBand(std::sqrt(dx*dx+dy*dy),1.85f);
+        // Keep a distinct trail on the previous visited squares. Sampling
+        // whole tour steps makes progress obvious even on sparse LED grids.
+        for(int tail=1;tail<=7;++tail){
+            float tx=0.0f,ty=0.0f;
+            tourPosition(phase-static_cast<float>(tail)/64.0f,tx,ty);
+            const float ddx=(x-tx)*sx, ddy=(y-ty)*sy;
+            const float fade=1.0f-static_cast<float>(tail)*0.105f;
+            result=std::max(result,motionBand(std::sqrt(ddx*ddx+ddy*ddy),1.35f)*fade);
         }
         return result;
     }
