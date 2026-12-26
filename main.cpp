@@ -23,4 +23,10 @@ ON_MOD_LOAD() {
 
     Events::shutdownRwEvent += Logic::Shutdown;
     Events::initRwEvent += Logic::OnRenderWareInit;
+    logger->Info("[VLS-EVENT-DIAG] register shutdownRw list=%p count=%u",
+                 static_cast<void *>(&Events::shutdownRwEvent.before.v),
+                 static_cast<unsigned int>(Events::shutdownRwEvent.before.v.size()));
+    logger->Info("[VLS-EVENT-DIAG] register initRw list=%p count=%u",
+                 static_cast<void *>(&Events::initRwEvent.after.v),
+                 static_cast<unsigned int>(Events::initRwEvent.after.v.size()));
 }
