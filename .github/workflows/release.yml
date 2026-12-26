@@ -6,6 +6,7 @@ on:
     branches:
       - master
       - feature/vls-recovery-button
+      - diagnostic-offline-event-dispatch
     tags:
       - "v*"
   workflow_dispatch:
