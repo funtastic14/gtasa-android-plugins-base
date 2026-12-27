@@ -2616,6 +2616,9 @@ static void OnVehicleRender(CVehicle* vehicle) {
             profile->nativeLights.highBeamEnabled) {
             VLS::VehicleLightEngine::AddHighBeam(vehicle, *profile);
         }
+        if (profile != nullptr && profile->enabled) {
+            VLS::VehicleLightEngine::AddPanelLightWorld(vehicle, *profile);
+        }
     }
 
     if (g_profileManager.Find(modelId) == nullptr &&
