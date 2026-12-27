@@ -91,7 +91,12 @@ void VehicleLightEngine::AddPanelLightWorld(
         if (!placement.enabled)
             continue;
 
-        const uint32_t zoneBit = 1u << static_cast<uint32_t>(placement.zone);
+        // Profiles can be edited externally; reject invalid enum values before
+        // shifting so malformed JSON cannot trigger undefined behavior.
+        const uint32_t zoneIndex = static_cast<uint32_t>(placement.zone);
+        if (zoneIndex > static_cast<uint32_t>(LedZone::Roof))
+            continue;
+        const uint32_t zoneBit = 1u << zoneIndex;
         if ((config.zoneMask & zoneBit) == 0)
             continue;
 
