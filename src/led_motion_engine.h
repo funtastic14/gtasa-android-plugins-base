@@ -2784,66 +2784,77 @@ inline float EvaluateMotionIntensity(
         return result;
     }
     case LedMotionPattern::PixelStaircaseMarch: {
-        // PIXEL TIDAL CURRENT: three broad counter-flowing lanes. Their
-        // curved crests travel continuously through the shared canvas and
-        // exchange strength without hard phase boundaries.
-        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
-        float result = 0.0f;
-        for (int lane = 0; lane < 3; ++lane) {
-            const float laneId = static_cast<float>(lane);
-            const float direction = (lane == 1) ? -1.0f : 1.0f;
-            const float center = 0.18f + laneId * 0.32f +
-                0.045f * std::sin(x * PI2 * 1.35f + wavePhase * direction + laneId * 1.7f);
-            const float laneWidth = std::max(0.055f, 1.65f / rowsF);
-            const float band = motionBand(y - center, laneWidth);
-            const float crestPhase = x * PI2 * 2.25f - wavePhase * direction + laneId * PI2 / 3.0f;
-            const float crest = 0.5f + 0.5f * std::cos(crestPhase);
-            const float packets = 0.24f + 0.76f * crest * crest * crest;
-            const float shoulder = 0.18f * motionBand(y - (center + 0.075f * std::sin(crestPhase)), laneWidth * 1.65f);
-            result = std::max(result, band * packets + shoulder);
+        // PARALLAX WINDOW: three large rectangular window frames travel across
+        // one shared canvas at different depths and speeds. The frame contours
+        // and soft interior panes move together; no per-panel texture is used.
+        const float depthPhase[3] = {
+            wavePhase,
+            wavePhase * 0.72f + PI2 * 0.31f,
+            wavePhase * 1.31f + PI2 * 0.63f
+        };
+        const float frameWidth = std::max(0.035f,
+            1.35f / static_cast<float>(std::max<uint16_t>(1u, std::min(columns, rows))));
+        float result = 0.025f;
+        for (int layer = 0; layer < 3; ++layer) {
+            const float depth = static_cast<float>(layer);
+            const float cx = 0.50f + (0.22f + depth * 0.035f) *
+                std::sin(depthPhase[layer]);
+            const float cy = 0.50f + (0.13f + depth * 0.025f) *
+                std::cos(depthPhase[layer] * 0.83f);
+            const float halfW = 0.22f + depth * 0.055f;
+            const float halfH = 0.20f + depth * 0.045f;
+            const float localX = std::fabs(x - cx);
+            const float localY = std::fabs(y - cy);
+            const float horizontal = motionBand(localX - halfW, frameWidth);
+            const float vertical = motionBand(localY - halfH, frameWidth);
+            const float frame = std::max(
+                horizontal * clamp01(1.0f - (localY - halfH) * 8.0f),
+                vertical * clamp01(1.0f - (localX - halfW) * 8.0f));
+            const float pane = (localX < halfW && localY < halfH)
+                ? 0.16f + 0.16f * (0.5f + 0.5f *
+                    std::sin(depthPhase[layer] + x * PI2 * 2.0f))
+                : 0.0f;
+            const float layerStrength = 0.88f - depth * 0.16f;
+            result = std::max(result, frame * layerStrength);
+            result = std::max(result, pane * layerStrength);
         }
-        (void)cols;
-        return localClamp(result);
+        return clamp01(result);
     }
     case LedMotionPattern::OrbitBeaconRelay: {
-        // MOLECULAR BOND EXCHANGE: seven fixed atoms retain their positions
-        // while bonds trade between a ring and alternating cross-links.
-        // Both bond families fade through one another on a closed sinusoidal
-        // cycle; no topology change occurs in a single frame.
-        const float sx = static_cast<float>(std::max<uint16_t>(1u, columns));
-        const float sy = static_cast<float>(std::max<uint16_t>(1u, rows));
-        const float atomX[7] = {0.50f,0.50f,0.76f,0.88f,0.50f,0.12f,0.24f};
-        const float atomY[7] = {0.50f,0.16f,0.34f,0.66f,0.84f,0.66f,0.34f};
-        const auto lineDistance = [&](int ia, int ib) {
-            const float ax=atomX[ia], ay=atomY[ia], bx=atomX[ib], by=atomY[ib];
-            const float vx=(bx-ax)*sx, vy=(by-ay)*sy;
-            const float wx=(x-ax)*sx, wy=(y-ay)*sy;
-            const float t=localClamp((wx*vx+wy*vy)/std::max(0.0001f,vx*vx+vy*vy));
-            const float dx=wx-t*vx, dy=wy-t*vy;
-            return std::sqrt(dx*dx+dy*dy);
-        };
-        const float exchange = 0.5f + 0.5f * std::cos(wavePhase);
-        const float ringWeight = 0.18f + 0.82f * exchange;
-        const float spokeWeight = 1.0f - 0.82f * exchange;
-        const float bondWidth = 0.62f;
-        float result = 0.0f;
-        for (int i=1;i<7;++i) {
-            const int next = (i==6)?1:i+1;
-            result = std::max(result, motionBand(lineDistance(i,next),bondWidth)*ringWeight);
+        // PARALLAX WINDOW CASCADE: a set of broad rectangular panes glide
+        // diagonally through the shared matrix. Each depth layer has a
+        // different offset, scale and pace, with moving cross-pane highlights.
+        const float cols = static_cast<float>(std::max<uint16_t>(1u, columns));
+        const float rowsF = static_cast<float>(std::max<uint16_t>(1u, rows));
+        const float cellWidth = std::max(0.028f, 1.25f /
+            static_cast<float>(std::max<uint16_t>(1u, std::max(columns, rows))));
+        float result = 0.018f;
+        for (int layer = 0; layer < 4; ++layer) {
+            const float k = static_cast<float>(layer);
+            const float localPhase = wavePhase * (0.58f + k * 0.19f) + k * PI2 * 0.23f;
+            const float cx = wrap01(0.12f + k * 0.22f +
+                0.28f * (0.5f + 0.5f * std::sin(localPhase)));
+            const float cy = wrap01(0.08f + k * 0.19f +
+                0.25f * (0.5f + 0.5f * std::cos(localPhase * 0.79f)));
+            const float halfW = 0.13f + k * 0.045f;
+            const float halfH = 0.12f + k * 0.035f;
+            const float dx = std::fabs(x - cx);
+            const float dy = std::fabs(y - cy);
+            const float edgeX = motionBand(dx - halfW, cellWidth);
+            const float edgeY = motionBand(dy - halfH, cellWidth);
+            const float frame = std::max(
+                edgeX * clamp01(1.0f - (dy - halfH) * rowsF * 0.65f),
+                edgeY * clamp01(1.0f - (dx - halfW) * cols * 0.65f));
+            const float inside = (dx < halfW && dy < halfH) ? 1.0f : 0.0f;
+            const float movingSlat = 0.5f + 0.5f *
+                std::cos((x * cols * 0.35f - y * rowsF * 0.22f) * PI2 -
+                    localPhase * 1.4f);
+            const float pane = inside * (0.12f + 0.28f * movingSlat);
+            const float strength = 0.94f - k * 0.15f;
+            result = std::max(result, frame * strength);
+            result = std::max(result, pane * strength);
         }
-        const int linksA[3] = {1,3,5};
-        const int linksB[3] = {2,4,6};
-        for (int i=0;i<3;++i) {
-            result = std::max(result, motionBand(lineDistance(0,linksA[i]),bondWidth)*spokeWeight);
-            result = std::max(result, motionBand(lineDistance(0,linksB[i]),bondWidth)*(1.0f-spokeWeight*0.35f));
-        }
-        for (int i=0;i<7;++i) {
-            const float dx=(x-atomX[i])*sx, dy=(y-atomY[i])*sy;
-            const float atom=motionBand(std::sqrt(dx*dx+dy*dy),1.05f);
-            result=std::max(result,atom*(i==0?1.0f:0.82f));
-        }
-        return result;
+        return clamp01(result);
     }
     case LedMotionPattern::TwinGatePassage: {
         // KNIGHT'S TOUR MARCH: a single bright cell follows a closed 64-square
