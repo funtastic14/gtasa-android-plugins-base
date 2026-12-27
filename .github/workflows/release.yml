@@ -10,6 +10,7 @@ on:
       - feature/vls-six-motion-rework
       - restore-motion-patterns-rework
       - offline-crash-test-1348-molecular-rate
+      - replace-pixel-tidal-molecular-parallax
     tags:
       - "v*"
   workflow_dispatch:
