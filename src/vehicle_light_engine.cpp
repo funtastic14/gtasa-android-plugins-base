@@ -78,7 +78,8 @@ void VehicleLightEngine::AddPanelLightWorld(
 ) {
     const LightWorldConfig& config = profile.lightWorld;
     if (vehicle == nullptr || !profile.enabled || !config.enabled ||
-        config.intensity <= 0.01f || config.maxEmitters == 0)
+        !std::isfinite(config.intensity) || config.intensity <= 0.01f ||
+        config.maxEmitters == 0 || config.zoneMask == 0)
         return;
 
     CMatrix* matrix = vehicle->GetMatrix();
@@ -87,6 +88,10 @@ void VehicleLightEngine::AddPanelLightWorld(
 
     uint32_t emitted = 0;
     const uint32_t emitterLimit = std::min<uint32_t>(3, config.maxEmitters);
+    const float lightRadius = std::max(4.0f, std::min(40.0f,
+        std::isfinite(config.radius) ? config.radius : 12.0f));
+    const float worldIntensity = std::max(0.0f, std::min(1.0f,
+        config.intensity));
     for (const LedPlacement& placement : profile.placements) {
         if (!placement.enabled)
             continue;
@@ -122,8 +127,10 @@ void VehicleLightEngine::AddPanelLightWorld(
         const CVector position =
             matrix->pos + matrix->right * t.x +
             matrix->at * t.y + matrix->up * t.z;
+        if (!std::isfinite(selected->brightness))
+            continue;
         const float power = std::max(0.0f, std::min(1.0f,
-            config.intensity * selected->brightness));
+            worldIntensity * selected->brightness));
         if (power <= 0.01f)
             continue;
 
@@ -131,7 +138,7 @@ void VehicleLightEngine::AddPanelLightWorld(
             PLTYPE_POINT,
             position,
             CVector(0.0f, 0.0f, 0.0f),
-            config.radius,
+            lightRadius,
             (static_cast<float>(selected->red) / 255.0f) * power,
             (static_cast<float>(selected->green) / 255.0f) * power,
             (static_cast<float>(selected->blue) / 255.0f) * power,
