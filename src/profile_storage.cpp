@@ -26,6 +26,11 @@ static std::string g_nativeRgbDirectory;
 static std::string g_nativeRgbTexturesDirectory;
 static bool g_initialized = false;
 
+// Diagnostic output is disabled in normal gameplay builds. Keep the
+// diagnostics API available for future explicit opt-in builds, but do not
+// create the folder or write diagnostic files by default.
+static constexpr bool ENABLE_DIAGNOSTIC_FILE_OUTPUT = false;
+
 static const size_t MAX_PROFILE_SIZE = 1024 * 1024;
 static const size_t MAX_DIAGNOSTIC_SIZE = 256 * 1024;
 static const size_t MAX_FONT_SIZE = 4096;
@@ -160,13 +165,15 @@ bool Init() {
         }
     }
 
-    g_diagnosticsDirectory = rootDirectory + "/diagnostics";
-
-    if (!aml->IsDirectory(g_diagnosticsDirectory.c_str())) {
-        if (!aml->CreateDirRecursive(g_diagnosticsDirectory.c_str())) {
+    if (ENABLE_DIAGNOSTIC_FILE_OUTPUT) {
+        g_diagnosticsDirectory = rootDirectory + "/diagnostics";
+        if (!aml->IsDirectory(g_diagnosticsDirectory.c_str()) &&
+            !aml->CreateDirRecursive(g_diagnosticsDirectory.c_str())) {
             g_diagnosticsDirectory.clear();
             return false;
         }
+    } else {
+        g_diagnosticsDirectory.clear();
     }
 
     g_fontsDirectory = rootDirectory + "/fonts";
@@ -599,7 +606,8 @@ bool SaveDiagnosticText(
     const std::string& fileName,
     const std::string& text
 ) {
-    if (!g_initialized ||
+    if (!ENABLE_DIAGNOSTIC_FILE_OUTPUT ||
+        !g_initialized ||
         aml == nullptr ||
         text.empty() ||
         text.size() > MAX_DIAGNOSTIC_SIZE) {
