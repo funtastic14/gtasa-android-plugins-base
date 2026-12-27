@@ -124,20 +124,33 @@ void VehicleLightEngine::AddPanelLightWorld(
             continue;
 
         const LedTransform& t = placement.transform;
-        // Reject corrupted profile coordinates before passing them to the game
-        // light pool; NaN/Inf positions can poison downstream render state.
+        // Reject corrupted profile coordinates and dimensions before passing
+        // them to the game light pool; NaN/Inf can poison downstream rendering.
         if (!std::isfinite(t.x) || !std::isfinite(t.y) ||
-            !std::isfinite(t.z) || !std::isfinite(selected->brightness) ||
+            !std::isfinite(t.z) || !std::isfinite(t.width) ||
+            !std::isfinite(t.height) || !std::isfinite(t.stretchX) ||
+            !std::isfinite(t.stretchY) ||
+            !std::isfinite(selected->brightness) ||
             std::fabs(t.x) > 1000.0f || std::fabs(t.y) > 1000.0f ||
-            std::fabs(t.z) > 1000.0f)
+            std::fabs(t.z) > 1000.0f || t.width <= 0.0f ||
+            t.height <= 0.0f || t.stretchX <= 0.0f || t.stretchY <= 0.0f)
             continue;
         // Match the exact vehicle-local transform used by the LED panel
-        // renderer: local X=right, Y=forward (matrix.up), Z=vertical (matrix.at).
+        // renderer. The source stays at the panel center; panel dimensions
+        // below expand its coverage without adding per-pixel/per-DFF lights.
         CVector localPosition(t.x, t.y, t.z);
         const CVector position = matrix->TransformPoint(localPosition);
         if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
             !std::isfinite(position.z))
             continue;
+
+        const float panelWidth = std::min(80.0f, t.width * t.stretchX);
+        const float panelHeight = std::min(80.0f, t.height * t.stretchY);
+        const float panelHalfDiagonal =
+            0.5f * std::sqrt(panelWidth * panelWidth +
+                             panelHeight * panelHeight);
+        const float panelCoverageRadius = std::min(40.0f,
+            std::max(lightRadius, panelHalfDiagonal + 2.0f));
         const float power = std::max(0.0f, std::min(1.0f,
             worldIntensity * selected->brightness));
         if (power <= 0.01f)
@@ -150,7 +163,7 @@ void VehicleLightEngine::AddPanelLightWorld(
             PLTYPE_POINTLIGHT,
             position,
             CVector(0.0f, 0.0f, 0.0f),
-            lightRadius,
+            panelCoverageRadius,
             (static_cast<float>(selected->red) / 255.0f) * power,
             (static_cast<float>(selected->green) / 255.0f) * power,
             (static_cast<float>(selected->blue) / 255.0f) * power,
