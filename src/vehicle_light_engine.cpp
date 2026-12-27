@@ -140,20 +140,47 @@ void VehicleLightEngine::AddPanelLightWorld(
         if (power <= 0.01f)
             continue;
 
-        CPointLights::AddLight(
-            PLTYPE_POINT,
-            position,
-            CVector(0.0f, 0.0f, 0.0f),
-            lightRadius,
-            (static_cast<float>(selected->red) / 255.0f) * power,
-            (static_cast<float>(selected->green) / 255.0f) * power,
-            (static_cast<float>(selected->blue) / 255.0f) * power,
-            FOGEFF_ON,
-            false,
-            vehicle
-        );
+        // A placement represents a panel, not a single LED node. Spread a
+        // small, fixed number of sources across its width to approximate a
+        // broad panel glow while keeping the GTA point-light pool bounded.
+        const float panelWidth = std::isfinite(t.width)
+            ? std::max(0.0f, std::min(8.0f, t.width))
+            : 0.0f;
+        const uint32_t remaining = emitterLimit - emitted;
+        const uint32_t panelEmitters = std::max<uint32_t>(
+            1, std::min<uint32_t>(remaining, emitterLimit));
+        const float sourcePower = power / static_cast<float>(panelEmitters);
+        for (uint32_t source = 0; source < panelEmitters; ++source) {
+            float lateralOffset = 0.0f;
+            if (panelEmitters > 1 && panelWidth > 0.01f) {
+                const float normalized = static_cast<float>(source) /
+                    static_cast<float>(panelEmitters - 1);
+                lateralOffset = (normalized - 0.5f) * panelWidth;
+            }
+            const CVector sourcePosition =
+                position + matrix->right * lateralOffset;
+            if (!std::isfinite(sourcePosition.x) ||
+                !std::isfinite(sourcePosition.y) ||
+                !std::isfinite(sourcePosition.z))
+                continue;
 
-        if (++emitted >= emitterLimit || CPointLights::NumLights >= 26)
+            CPointLights::AddLight(
+                PLTYPE_POINT,
+                sourcePosition,
+                CVector(0.0f, 0.0f, 0.0f),
+                lightRadius,
+                (static_cast<float>(selected->red) / 255.0f) * sourcePower,
+                (static_cast<float>(selected->green) / 255.0f) * sourcePower,
+                (static_cast<float>(selected->blue) / 255.0f) * sourcePower,
+                FOGEFF_ON,
+                false,
+                vehicle
+            );
+
+            if (++emitted >= emitterLimit || CPointLights::NumLights >= 26)
+                break;
+        }
+        if (emitted >= emitterLimit || CPointLights::NumLights >= 26)
             break;
     }
 }
