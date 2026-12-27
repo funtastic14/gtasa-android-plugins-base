@@ -76,28 +76,38 @@ void VehicleLightEngine::AddPanelLightWorld(
     CVehicle* vehicle,
     const VehicleProfile& profile
 ) {
-    if (vehicle == nullptr || !profile.enabled)
+    const LightWorldConfig& config = profile.lightWorld;
+    if (vehicle == nullptr || !profile.enabled || !config.enabled ||
+        config.intensity <= 0.01f || config.maxEmitters == 0)
         return;
 
     CMatrix* matrix = vehicle->GetMatrix();
-    if (matrix == nullptr)
-        return;
-
-    // GTA SA has a small shared point-light pool. Never consume the pool
-    // completely, and cap this feature to three panel emitters per vehicle.
-    if (CPointLights::NumLights >= 23)
+    if (matrix == nullptr || CPointLights::NumLights >= 23)
         return;
 
     uint32_t emitted = 0;
+    const uint32_t emitterLimit = std::min<uint32_t>(3, config.maxEmitters);
     for (const LedPlacement& placement : profile.placements) {
         if (!placement.enabled)
             continue;
 
+        const uint32_t zoneBit = 1u << static_cast<uint32_t>(placement.zone);
+        if ((config.zoneMask & zoneBit) == 0)
+            continue;
+
         const LedEffectConfig* selected = nullptr;
-        for (const LedEffectConfig& effect : placement.effects) {
-            if (effect.enabled && effect.lightSpreadEnabled) {
-                selected = &effect;
-                break;
+        if (placement.activeEffectIndex < placement.effects.size()) {
+            const LedEffectConfig& active =
+                placement.effects[placement.activeEffectIndex];
+            if (active.enabled)
+                selected = &active;
+        }
+        if (selected == nullptr) {
+            for (const LedEffectConfig& effect : placement.effects) {
+                if (effect.enabled) {
+                    selected = &effect;
+                    break;
+                }
             }
         }
         if (selected == nullptr)
@@ -107,12 +117,8 @@ void VehicleLightEngine::AddPanelLightWorld(
         const CVector position =
             matrix->pos + matrix->right * t.x +
             matrix->at * t.y + matrix->up * t.z;
-
-        const float panelScale = std::max(
-            0.25f, std::min(3.0f, std::max(t.width, t.height)));
-        const float range = std::max(4.0f, std::min(24.0f, 6.0f + panelScale * 4.0f));
-        const float power = std::max(
-            0.0f, std::min(1.0f, selected->lightSpreadIntensity * selected->brightness));
+        const float power = std::max(0.0f, std::min(1.0f,
+            config.intensity * selected->brightness));
         if (power <= 0.01f)
             continue;
 
@@ -120,7 +126,7 @@ void VehicleLightEngine::AddPanelLightWorld(
             PLTYPE_POINT,
             position,
             CVector(0.0f, 0.0f, 0.0f),
-            range,
+            config.radius,
             (static_cast<float>(selected->red) / 255.0f) * power,
             (static_cast<float>(selected->green) / 255.0f) * power,
             (static_cast<float>(selected->blue) / 255.0f) * power,
@@ -129,7 +135,7 @@ void VehicleLightEngine::AddPanelLightWorld(
             vehicle
         );
 
-        if (++emitted >= 3 || CPointLights::NumLights >= 26)
+        if (++emitted >= emitterLimit || CPointLights::NumLights >= 26)
             break;
     }
 }
