@@ -712,7 +712,51 @@ static void RenderEditor() {
         }
         ImGui::TextWrapped("Native RGB is rendered as the vehicle lighting base layer; placement layers are composited above it.");
     }
-    if (nativeLightsChanged)
+    bool lightWorldChanged = false;
+    if (ImGui::CollapsingHeader("Light World", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::TextWrapped(
+            "Panel-based world illumination. Uses existing LED placement positions; "
+            "no DFF geometry scan or NPC scan. OFF by default."
+        );
+        lightWorldChanged |= ImGui::Checkbox(
+            "Enable Light World", &profile->lightWorld.enabled
+        );
+        if (profile->lightWorld.enabled) {
+            lightWorldChanged |= ImGui::SliderFloat(
+                "Light World Radius", &profile->lightWorld.radius, 4.0f, 40.0f
+            );
+            lightWorldChanged |= ImGui::SliderFloat(
+                "Light World Intensity", &profile->lightWorld.intensity, 0.0f, 1.0f
+            );
+            int maxEmitters = profile->lightWorld.maxEmitters;
+            if (ImGui::SliderInt("Panel Emitters", &maxEmitters, 1, 3)) {
+                profile->lightWorld.maxEmitters =
+                    static_cast<uint8_t>(maxEmitters);
+                lightWorldChanged = true;
+            }
+            ImGui::Text("Zones");
+            static const char* lightWorldZoneNames[] = {
+                "Windshield", "Exterior Body", "Headlight", "Taillight",
+                "Interior", "Front Up Windshield", "Roof"
+            };
+            for (uint32_t zone = 0; zone < IM_ARRAYSIZE(lightWorldZoneNames); ++zone) {
+                const uint32_t bit = 1u << zone;
+                bool enabled = (profile->lightWorld.zoneMask & bit) != 0;
+                if (ImGui::Checkbox(lightWorldZoneNames[zone], &enabled)) {
+                    if (enabled)
+                        profile->lightWorld.zoneMask |= bit;
+                    else
+                        profile->lightWorld.zoneMask &= ~bit;
+                    lightWorldChanged = true;
+                }
+            }
+            ImGui::TextWrapped(
+                "Only selected zones can contribute panel emitters. "
+                "The runtime keeps a strict shared point-light cap."
+            );
+        }
+    }
+    if (nativeLightsChanged || lightWorldChanged)
         g_profileManager.MarkDirty(modelId);
 
     // -----------------------------------------------------
