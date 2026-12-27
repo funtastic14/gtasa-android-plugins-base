@@ -131,9 +131,10 @@ void VehicleLightEngine::AddPanelLightWorld(
             std::fabs(t.x) > 1000.0f || std::fabs(t.y) > 1000.0f ||
             std::fabs(t.z) > 1000.0f)
             continue;
-        const CVector position =
-            matrix->pos + matrix->right * t.x +
-            matrix->at * t.y + matrix->up * t.z;
+        // Match the exact vehicle-local transform used by the LED panel
+        // renderer: local X=right, Y=forward (matrix.up), Z=vertical (matrix.at).
+        CVector localPosition(t.x, t.y, t.z);
+        const CVector position = matrix->TransformPoint(localPosition);
         if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
             !std::isfinite(position.z))
             continue;
@@ -146,7 +147,7 @@ void VehicleLightEngine::AddPanelLightWorld(
         // the bounded vehicle budget across placements covers multiple
         // selected zones instead of spending all sources on the first panel.
         CPointLights::AddLight(
-            PLTYPE_POINT,
+            PLTYPE_POINTLIGHT,
             position,
             CVector(0.0f, 0.0f, 0.0f),
             lightRadius,
