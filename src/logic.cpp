@@ -729,7 +729,7 @@ static void RenderEditor() {
                 "Light World Intensity", &profile->lightWorld.intensity, 0.0f, 1.0f
             );
             int maxEmitters = profile->lightWorld.maxEmitters;
-            if (ImGui::SliderInt("Panel Emitters", &maxEmitters, 1, 3)) {
+            if (ImGui::SliderInt("Max Vehicle Emitters", &maxEmitters, 1, 3)) {
                 profile->lightWorld.maxEmitters =
                     static_cast<uint8_t>(maxEmitters);
                 lightWorldChanged = true;
@@ -751,7 +751,7 @@ static void RenderEditor() {
                 }
             }
             ImGui::TextWrapped(
-                "Only selected zones can contribute panel emitters. "
+                "Only selected zones can contribute light sources. The limit is per vehicle, not per DFF. "
                 "The runtime keeps a strict shared point-light cap."
             );
         }
