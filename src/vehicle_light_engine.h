@@ -8,8 +8,8 @@ namespace VLS {
 class VehicleLightEngine {
 public:
     static void AddHighBeam(CVehicle* vehicle, const VehicleProfile& profile);
-    // Adds a tightly bounded world-light source for each eligible LED panel.
-    // Uses existing per-effect spread controls; legacy profiles stay disabled.
+    // Adds tightly bounded panel world-light sources from dedicated profile config.
+    // Disabled by default; no per-DFF or NPC scanning.
     static void AddPanelLightWorld(CVehicle* vehicle, const VehicleProfile& profile);
 };
 }
