@@ -184,7 +184,7 @@ void VehicleLightEngine::AddPanelLightWorld(
         std::min<uint32_t>(3, config.maxEmitters), eligibleCount);
     uint32_t selectedCount = 0;
     uint32_t eligibleIndex = 0;
-    uint32_t nextTargetIndex = eligibleCount / emitterLimit - 1;
+    uint32_t nextTargetIndex = eligibleCount / (2u * emitterLimit);
 
     for (const LedPlacement& placement : profile.placements) {
         if (!IsLightWorldPlacementEligible(placement, config))
@@ -236,8 +236,8 @@ void VehicleLightEngine::AddPanelLightWorld(
         // the selected effect is currently dark so a zero-brightness panel
         // cannot prevent later eligible panels from receiving a source.
         nextTargetIndex = static_cast<uint32_t>(
-            (static_cast<uint64_t>(selectedCount + 1) * eligibleCount) /
-            emitterLimit - 1
+            (static_cast<uint64_t>(selectedCount * 2u + 1u) * eligibleCount) /
+            (2u * emitterLimit)
         );
     }
 }
