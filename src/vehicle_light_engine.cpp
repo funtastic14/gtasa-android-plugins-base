@@ -72,6 +72,83 @@ void VehicleLightEngine::AddHighBeam(
 }
 
 
+namespace {
+
+static const LedEffectConfig* FindLightWorldEffect(const LedPlacement& placement) {
+    if (placement.activeEffectIndex < placement.effects.size()) {
+        const LedEffectConfig& active = placement.effects[placement.activeEffectIndex];
+        if (active.enabled && std::isfinite(active.brightness))
+            return &active;
+    }
+    for (const LedEffectConfig& effect : placement.effects) {
+        if (effect.enabled && std::isfinite(effect.brightness))
+            return &effect;
+    }
+    return nullptr;
+}
+
+static bool IsLightWorldPlacementEligible(
+    const LedPlacement& placement,
+    const LightWorldConfig& config
+) {
+    if (!placement.enabled)
+        return false;
+
+    const uint32_t zoneIndex = static_cast<uint32_t>(placement.zone);
+    if (zoneIndex > static_cast<uint32_t>(LedZone::Roof) ||
+        (config.zoneMask & (1u << zoneIndex)) == 0 ||
+        FindLightWorldEffect(placement) == nullptr)
+        return false;
+
+    const LedTransform& t = placement.transform;
+    return std::isfinite(t.x) && std::isfinite(t.y) &&
+        std::isfinite(t.z) && std::isfinite(t.width) &&
+        std::isfinite(t.height) && std::isfinite(t.stretchX) &&
+        std::isfinite(t.stretchY) && std::isfinite(t.rotationX) &&
+        std::isfinite(t.rotationY) && std::isfinite(t.rotationZ) &&
+        std::isfinite(t.facingPitch) && std::isfinite(t.facingYaw) &&
+        std::fabs(t.x) <= 1000.0f && std::fabs(t.y) <= 1000.0f &&
+        std::fabs(t.z) <= 1000.0f && t.width > 0.0f &&
+        t.height > 0.0f && t.stretchX > 0.0f && t.stretchY > 0.0f;
+}
+
+// Match TransformPlacementLocalPoint() at the panel center, including its
+// curvature offset and rotation, before applying the vehicle matrix.
+static CVector TransformLightWorldPanelCenter(
+    const LedTransform& t,
+    CMatrix* matrix
+) {
+    float x = 0.0f;
+    float y = std::isfinite(t.curvature) ? t.curvature : 0.0f;
+    float z = 0.0f;
+    constexpr float degreesToRadians = 0.01745329251994329577f;
+    const float rx = (t.rotationX + t.facingPitch) * degreesToRadians;
+    const float ry = (t.rotationY + t.facingYaw) * degreesToRadians;
+    const float rz = t.rotationZ * degreesToRadians;
+
+    float cosine = std::cos(rx);
+    float sine = std::sin(rx);
+    float rotated = y * cosine - z * sine;
+    z = y * sine + z * cosine;
+    y = rotated;
+
+    cosine = std::cos(ry);
+    sine = std::sin(ry);
+    rotated = x * cosine + z * sine;
+    z = -x * sine + z * cosine;
+    x = rotated;
+
+    cosine = std::cos(rz);
+    sine = std::sin(rz);
+    rotated = x * cosine - y * sine;
+    y = x * sine + y * cosine;
+    x = rotated;
+
+    return matrix->TransformPoint(CVector(t.x + x, t.y + y, t.z + z));
+}
+
+} // namespace
+
 void VehicleLightEngine::AddPanelLightWorld(
     CVehicle* vehicle,
     const VehicleProfile& profile
@@ -86,60 +163,42 @@ void VehicleLightEngine::AddPanelLightWorld(
     if (matrix == nullptr || CPointLights::NumLights >= 23)
         return;
 
-    uint32_t emitted = 0;
-    const uint32_t emitterLimit = std::min<uint32_t>(3, config.maxEmitters);
     const float lightRadius = std::max(4.0f, std::min(40.0f,
         std::isfinite(config.radius) ? config.radius : 12.0f));
     const float worldIntensity = std::max(0.0f, std::min(1.0f,
         config.intensity));
+
+    // First count eligible placements. The fixed vehicle light budget is then
+    // spread across the complete eligible list instead of always favoring the
+    // first placements in profile order. This is allocation-free and bounded
+    // by the profile's existing placement list.
+    uint32_t eligibleCount = 0;
     for (const LedPlacement& placement : profile.placements) {
-        if (!placement.enabled)
+        if (IsLightWorldPlacementEligible(placement, config))
+            ++eligibleCount;
+    }
+    if (eligibleCount == 0)
+        return;
+
+    const uint32_t emitterLimit = std::min<uint32_t>(
+        std::min<uint32_t>(3, config.maxEmitters), eligibleCount);
+    uint32_t emitted = 0;
+    uint32_t eligibleIndex = 0;
+    uint32_t nextTargetIndex = 0;
+
+    for (const LedPlacement& placement : profile.placements) {
+        if (!IsLightWorldPlacementEligible(placement, config))
             continue;
 
-        // Profiles can be edited externally; reject invalid enum values before
-        // shifting so malformed JSON cannot trigger undefined behavior.
-        const uint32_t zoneIndex = static_cast<uint32_t>(placement.zone);
-        if (zoneIndex > static_cast<uint32_t>(LedZone::Roof))
-            continue;
-        const uint32_t zoneBit = 1u << zoneIndex;
-        if ((config.zoneMask & zoneBit) == 0)
+        if (eligibleIndex++ != nextTargetIndex)
             continue;
 
-        const LedEffectConfig* selected = nullptr;
-        if (placement.activeEffectIndex < placement.effects.size()) {
-            const LedEffectConfig& active =
-                placement.effects[placement.activeEffectIndex];
-            if (active.enabled)
-                selected = &active;
-        }
-        if (selected == nullptr) {
-            for (const LedEffectConfig& effect : placement.effects) {
-                if (effect.enabled) {
-                    selected = &effect;
-                    break;
-                }
-            }
-        }
+        const LedEffectConfig* selected = FindLightWorldEffect(placement);
         if (selected == nullptr)
             continue;
 
         const LedTransform& t = placement.transform;
-        // Reject corrupted profile coordinates and dimensions before passing
-        // them to the game light pool; NaN/Inf can poison downstream rendering.
-        if (!std::isfinite(t.x) || !std::isfinite(t.y) ||
-            !std::isfinite(t.z) || !std::isfinite(t.width) ||
-            !std::isfinite(t.height) || !std::isfinite(t.stretchX) ||
-            !std::isfinite(t.stretchY) ||
-            !std::isfinite(selected->brightness) ||
-            std::fabs(t.x) > 1000.0f || std::fabs(t.y) > 1000.0f ||
-            std::fabs(t.z) > 1000.0f || t.width <= 0.0f ||
-            t.height <= 0.0f || t.stretchX <= 0.0f || t.stretchY <= 0.0f)
-            continue;
-        // Match the exact vehicle-local transform used by the LED panel
-        // renderer. The source stays at the panel center; panel dimensions
-        // below expand its coverage without adding per-pixel/per-DFF lights.
-        CVector localPosition(t.x, t.y, t.z);
-        const CVector position = matrix->TransformPoint(localPosition);
+        const CVector position = TransformLightWorldPanelCenter(t, matrix);
         if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
             !std::isfinite(position.z))
             continue;
@@ -153,27 +212,31 @@ void VehicleLightEngine::AddPanelLightWorld(
             std::max(lightRadius, panelHalfDiagonal + 2.0f));
         const float power = std::max(0.0f, std::min(1.0f,
             worldIntensity * selected->brightness));
-        if (power <= 0.01f)
-            continue;
+        if (power > 0.01f) {
+            CPointLights::AddLight(
+                PLTYPE_POINTLIGHT,
+                position,
+                CVector(0.0f, 0.0f, 0.0f),
+                panelCoverageRadius,
+                (static_cast<float>(selected->red) / 255.0f) * power,
+                (static_cast<float>(selected->green) / 255.0f) * power,
+                (static_cast<float>(selected->blue) / 255.0f) * power,
+                FOGEFF_ON,
+                false,
+                vehicle
+            );
+            ++emitted;
+        }
 
-        // Treat each eligible placement as one panel source. Distributing
-        // the bounded vehicle budget across placements covers multiple
-        // selected zones instead of spending all sources on the first panel.
-        CPointLights::AddLight(
-            PLTYPE_POINTLIGHT,
-            position,
-            CVector(0.0f, 0.0f, 0.0f),
-            panelCoverageRadius,
-            (static_cast<float>(selected->red) / 255.0f) * power,
-            (static_cast<float>(selected->green) / 255.0f) * power,
-            (static_cast<float>(selected->blue) / 255.0f) * power,
-            FOGEFF_ON,
-            false,
-            vehicle
-        );
-
-        if (++emitted >= emitterLimit || CPointLights::NumLights >= 26)
+        if (emitted >= emitterLimit || CPointLights::NumLights >= 26)
             break;
+
+        // Integer partitioning selects evenly spaced eligible placements:
+        // e.g. 10 panels / 3 emitters -> indices 2, 5, 9.
+        nextTargetIndex = static_cast<uint32_t>(
+            (static_cast<uint64_t>(emitted + 1) * eligibleCount) /
+            emitterLimit - 1
+        );
     }
 }
 
