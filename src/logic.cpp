@@ -956,7 +956,7 @@ static void RenderEditor() {
     if (effect.type != VLS::LedEffectType::StroboEyes &&
         effect.type != VLS::LedEffectType::RunningText) {
     ImGui::Separator();
-    ImGui::Text("Motion Pattern Controller - This LED Only");
+    ImGui::Text("Motion Controller");
     int modeIndex = static_cast<int>(placement.animationMode);
     if (ImGui::Combo("Motion Mode", &modeIndex, g_animationModeNames, 5)) {
         if (modeIndex < 0) modeIndex = 0;
@@ -972,15 +972,15 @@ static void RenderEditor() {
         changed = true;
     }
     if (placement.animationMode == static_cast<uint8_t>(VLS::AnimationMode::Manual))
-        ImGui::TextWrapped("Manual: keeps the selected Motion Pattern and selected LED effect.");
+        ImGui::Text("Manual: fixed pattern.");
     else if (placement.animationMode == static_cast<uint8_t>(VLS::AnimationMode::Automatic))
-        ImGui::TextWrapped("Automatic: cycles a curated Motion Pattern sequence. The selected LED effect never changes.");
+        ImGui::Text("Automatic: curated pattern cycle.");
     else if (placement.animationMode == static_cast<uint8_t>(VLS::AnimationMode::Random))
-        ImGui::TextWrapped("Random: chooses a new Motion Pattern at each interval. The selected LED effect never changes.");
+        ImGui::Text("Random: select a pattern each interval.");
     else if (placement.animationMode == static_cast<uint8_t>(VLS::AnimationMode::Sequential))
-        ImGui::TextWrapped("Sequential: steps through every Motion Pattern in order. The selected LED effect never changes.");
+        ImGui::Text("Sequential: play patterns in order.");
     else {
-        ImGui::TextWrapped("Custom Motion Sequence will be added in a later stage. The selected LED effect remains fixed.");
+        ImGui::Text("Custom sequence: planned.");
     }
     } else if (effect.type == VLS::LedEffectType::StroboEyes) {
         ImGui::TextWrapped("Strobo Eyes supports six required transparent PNG layers plus one optional highlight layer, with three selectable geometric masks.");
