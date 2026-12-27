@@ -127,7 +127,9 @@ void VehicleLightEngine::AddPanelLightWorld(
         // Reject corrupted profile coordinates before passing them to the game
         // light pool; NaN/Inf positions can poison downstream render state.
         if (!std::isfinite(t.x) || !std::isfinite(t.y) ||
-            !std::isfinite(t.z) || !std::isfinite(selected->brightness))
+            !std::isfinite(t.z) || !std::isfinite(selected->brightness) ||
+            std::fabs(t.x) > 1000.0f || std::fabs(t.y) > 1000.0f ||
+            std::fabs(t.z) > 1000.0f)
             continue;
         const CVector position =
             matrix->pos + matrix->right * t.x +
