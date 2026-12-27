@@ -183,6 +183,7 @@ void VehicleLightEngine::AddPanelLightWorld(
     const uint32_t emitterLimit = std::min<uint32_t>(
         std::min<uint32_t>(3, config.maxEmitters), eligibleCount);
     uint32_t emitted = 0;
+    uint32_t selectedCount = 0;
     uint32_t eligibleIndex = 0;
     uint32_t nextTargetIndex = 0;
 
@@ -193,6 +194,7 @@ void VehicleLightEngine::AddPanelLightWorld(
         if (eligibleIndex++ != nextTargetIndex)
             continue;
 
+        ++selectedCount;
         const LedEffectConfig* selected = FindLightWorldEffect(placement);
         if (selected == nullptr)
             continue;
@@ -228,14 +230,16 @@ void VehicleLightEngine::AddPanelLightWorld(
             ++emitted;
         }
 
-        if (emitted >= emitterLimit || CPointLights::NumLights >= 26)
+        if (selectedCount >= emitterLimit || CPointLights::NumLights >= 26)
             break;
 
         // Integer partitioning selects evenly spaced eligible placements:
-        // e.g. 10 panels / 3 emitters -> indices 2, 5, 9.
+        // e.g. 10 panels / 3 emitters -> indices 2, 5, 9. Advance even when
+        // the selected effect is currently dark so a zero-brightness panel
+        // cannot prevent later eligible panels from receiving a source.
         nextTargetIndex = static_cast<uint32_t>(
-            (static_cast<uint64_t>(emitted + 1) * eligibleCount) /
-            emitterLimit - 1
+            (static_cast<uint64_t>(selectedCount) * eligibleCount) /
+            emitterLimit
         );
     }
 }
