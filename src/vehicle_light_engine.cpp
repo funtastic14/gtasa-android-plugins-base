@@ -124,10 +124,16 @@ void VehicleLightEngine::AddPanelLightWorld(
             continue;
 
         const LedTransform& t = placement.transform;
+        // Reject corrupted profile coordinates before passing them to the game
+        // light pool; NaN/Inf positions can poison downstream render state.
+        if (!std::isfinite(t.x) || !std::isfinite(t.y) ||
+            !std::isfinite(t.z) || !std::isfinite(selected->brightness))
+            continue;
         const CVector position =
             matrix->pos + matrix->right * t.x +
             matrix->at * t.y + matrix->up * t.z;
-        if (!std::isfinite(selected->brightness))
+        if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+            !std::isfinite(position.z))
             continue;
         const float power = std::max(0.0f, std::min(1.0f,
             worldIntensity * selected->brightness));
