@@ -194,15 +194,30 @@ void VehicleLightEngine::AddPanelLightWorld(
             continue;
 
         ++selectedCount;
+        const bool lastSelected = selectedCount >= emitterLimit;
+        if (!lastSelected) {
+            // Pick the center of the next equal-sized bucket in the eligible
+            // placement list. Advance before validation so a malformed panel
+            // cannot stall selection of the remaining emitters.
+            nextTargetIndex = static_cast<uint32_t>(
+                (static_cast<uint64_t>(selectedCount * 2u + 1u) * eligibleCount) /
+                (2u * emitterLimit)
+            );
+        }
+
         const LedEffectConfig* selected = FindLightWorldEffect(placement);
-        if (selected == nullptr)
+        if (selected == nullptr) {
+            if (lastSelected) break;
             continue;
+        }
 
         const LedTransform& t = placement.transform;
         const CVector position = TransformLightWorldPanelCenter(t, matrix);
         if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
-            !std::isfinite(position.z))
+            !std::isfinite(position.z)) {
+            if (lastSelected) break;
             continue;
+        }
 
         const float panelWidth = std::min(80.0f, t.width * t.stretchX);
         const float panelHeight = std::min(80.0f, t.height * t.stretchY);
@@ -228,17 +243,8 @@ void VehicleLightEngine::AddPanelLightWorld(
             );
         }
 
-        if (selectedCount >= emitterLimit || CPointLights::NumLights >= 26)
+        if (lastSelected || CPointLights::NumLights >= 26)
             break;
-
-        // Integer partitioning selects evenly spaced eligible placements:
-        // e.g. 10 panels / 3 emitters -> indices 2, 5, 9. Advance even when
-        // the selected effect is currently dark so a zero-brightness panel
-        // cannot prevent later eligible panels from receiving a source.
-        nextTargetIndex = static_cast<uint32_t>(
-            (static_cast<uint64_t>(selectedCount * 2u + 1u) * eligibleCount) /
-            (2u * emitterLimit)
-        );
     }
 }
 
