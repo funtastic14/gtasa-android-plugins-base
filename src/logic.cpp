@@ -627,8 +627,12 @@ static void RenderEditor() {
     nativeLightsChanged |= ImGui::Checkbox("High Beam", &profile->nativeLights.highBeamEnabled);
     if (profile->nativeLights.highBeamEnabled) {
         nativeLightsChanged |= ImGui::SliderFloat("High Beam Range", &profile->nativeLights.highBeamRange, 10.0f, 500.0f);
+        nativeLightsChanged |= ImGui::SliderFloat("High Beam Width", &profile->nativeLights.highBeamWidthDegrees, 5.0f, 45.0f);
         nativeLightsChanged |= ImGui::SliderFloat("High Beam Intensity", &profile->nativeLights.highBeamIntensity, 0.1f, 4.0f);
-        ImGui::TextWrapped("Adds forward illumination while keeping the game's original low beam behavior.");
+        ImGui::TextWrapped(
+            "Controls the forward spot-light range, spread width and intensity. "
+            "This is a world-light approximation, not a projected volumetric beam."
+        );
     }
     nativeLightsChanged |= ImGui::Checkbox("RGB Headlights", &profile->nativeLights.rgbHeadlightsEnabled);
     nativeLightsChanged |= ImGui::Checkbox("RGB Taillights", &profile->nativeLights.rgbTaillightsEnabled);
