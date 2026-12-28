@@ -631,8 +631,7 @@ static void RenderEditor() {
         nativeLightsChanged |= ImGui::SliderFloat("High Beam Intensity", &profile->nativeLights.highBeamIntensity, 0.1f, 4.0f);
         ImGui::TextWrapped(
             "Controls the forward spot-light range, spread width and intensity. "
-            "Adds a soft road projection; its length is capped at 120 units for performance. "
-            "This is not a volumetric beam."
+            "This is a bounded world-light approximation; a textured ground projection is not included yet."
         );
     }
     nativeLightsChanged |= ImGui::Checkbox("RGB Headlights", &profile->nativeLights.rgbHeadlightsEnabled);
@@ -2644,12 +2643,6 @@ static void RenderEditor() {
 // Vehicle rendering
 // ---------------------------------------------------------
 
-static void OnRwShutdown() {
-    // The headlight texture belongs to RenderWare/game TXD storage.
-    // Drop the borrowed pointer before the engine tears that storage down.
-    VLS::VehicleLightEngine::ResetHighBeamGroundProjectionTexture();
-}
-
 static void OnRoadsRenderBefore() {
     if (!g_enabled)
         return;
@@ -2697,16 +2690,6 @@ static void OnVehicleRender(CVehicle* vehicle) {
     if (g_frameVehicleSet.insert(vehicle).second)
         g_frameVehicles.push_back(vehicle);
 
-    // Only the active player vehicle receives VLS High Beam ground projection.
-    if (vehicle == g_vehicleManager.GetCurrentVehicle()) {
-        const VLS::VehicleProfile* profile =
-            g_profileManager.Find(modelId);
-        if (profile != nullptr && profile->enabled &&
-            profile->nativeLights.highBeamEnabled) {
-            VLS::VehicleLightEngine::AddHighBeamGroundProjection(
-                vehicle, *profile);
-        }
-    }
 }
 
 static void OnRenderEffects() {
@@ -3181,7 +3164,6 @@ void Init() {
     }
 
     Events::gameProcessEvent += OnGameProcess;
-    Events::shutdownRwEvent += OnRwShutdown;
     Events::roadsRenderBeforeEvent += OnRoadsRenderBefore;
     Events::vehicleRenderEvent += OnVehicleRender;
     Events::renderEffectsEvent += OnRenderEffects;
@@ -3202,7 +3184,6 @@ void Shutdown() {
     );
 
     ResetAnimationRuntime();
-    VLS::VehicleLightEngine::ResetHighBeamGroundProjectionTexture();
     VLS::NativeRgbTextureManager::Shutdown();
     ResetVehicleGeometryScan();
 
