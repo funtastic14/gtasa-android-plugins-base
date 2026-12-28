@@ -2648,7 +2648,7 @@ static void OnRoadsRenderBefore() {
         return;
 
     // CPointLights::InitForFrame runs before CGame::Process. This hook runs
-    // after game processing but before CRRenderer::RenderRoads, so registered
+    // after game processing but before CRenderer::RenderRoads, so registered
     // lights can affect the road and the rest of this frame's world geometry.
     CVehicle* vehicle = g_vehicleManager.GetCurrentVehicle();
     if (vehicle == nullptr || !IsVehiclePointerValid(vehicle))
