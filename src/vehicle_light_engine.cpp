@@ -2,9 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <cstdint>
 
 #include <plugin-sdk/game_sa/base/Matrix.h>
 #include <plugin-sdk/game_sa/engine/PointLights.h>
+#include <plugin-sdk/game_sa/engine/Shadows.h>
+#include <plugin-sdk/renderware/RwTexture.h>
 #include <plugin-sdk/game_sa/other/Coronas.h>
 #include <plugin-sdk/game_sa/entity/Vehicle.h>
 
@@ -18,6 +22,62 @@ namespace {
 constexpr uint32_t kGamePointLightCapacity = 32;
 constexpr uint32_t kHighBeamPointLightBudget = 6;
 constexpr uint32_t kLightWorldPointLightBudget = 3;
+
+// The game owns these textures. VLS borrows the pointer and clears its cache
+// before RenderWare shutdown; it never destroys or modifies the texture.
+struct TextureLookup {
+    const char* name;
+    RwTexture* found;
+};
+
+static RwTexture* FindTextureInDictionary(RwTexture* texture, void* data) {
+    TextureLookup* lookup = static_cast<TextureLookup*>(data);
+    if (lookup == nullptr || texture == nullptr)
+        return texture;
+    if (std::strcmp(texture->name, lookup->name) == 0) {
+        lookup->found = texture;
+        return nullptr;
+    }
+    return texture;
+}
+
+static RwTexDictionary* FindTextureDictionary(
+    RwTexDictionary* dictionary,
+    void* data
+) {
+    TextureLookup* lookup = static_cast<TextureLookup*>(data);
+    if (lookup == nullptr || dictionary == nullptr)
+        return dictionary;
+    RwTexDictionaryForAllTextures(
+        dictionary, FindTextureInDictionary, lookup);
+    return lookup->found != nullptr ? nullptr : dictionary;
+}
+
+static RwTexture* g_highBeamTexture = nullptr;
+static bool g_highBeamTextureLookupAttempted = false;
+
+static RwTexture* ResolveHighBeamTexture() {
+    if (g_highBeamTexture != nullptr)
+        return g_highBeamTexture;
+    if (g_highBeamTextureLookupAttempted)
+        return nullptr;
+
+    g_highBeamTextureLookupAttempted = true;
+    TextureLookup lookup = {"headlight", nullptr};
+    RwTexDictionaryForAllTexDictionaries(
+        FindTextureDictionary, &lookup);
+
+    // Some mobile asset sets retain only the single-lamp variant.
+    if (lookup.found == nullptr) {
+        lookup.name = "headlight1";
+        RwTexDictionaryForAllTexDictionaries(
+            FindTextureDictionary, &lookup);
+    }
+
+    if (lookup.found != nullptr && lookup.found->raster != nullptr)
+        g_highBeamTexture = lookup.found;
+    return g_highBeamTexture;
+}
 
 } // namespace
 
@@ -85,6 +145,102 @@ void VehicleLightEngine::AddHighBeam(
             );
         }
     }
+}
+
+
+// Register one bounded ground projection using the game's own headlight
+// texture and static-shadow pipeline. The 120-unit cap limits polygon work;
+// the point-light path still uses the full configured High Beam range.
+void VehicleLightEngine::AddHighBeamGroundProjection(
+    CVehicle* vehicle,
+    const VehicleProfile& profile
+) {
+    if (vehicle == nullptr || !profile.enabled ||
+        !profile.nativeLights.highBeamEnabled)
+        return;
+
+    RwTexture* texture = ResolveHighBeamTexture();
+    if (texture == nullptr)
+        return;
+
+    CMatrix* matrix = vehicle->GetMatrix();
+    if (matrix == nullptr)
+        return;
+
+    const float configuredRange = std::isfinite(
+        profile.nativeLights.highBeamRange)
+        ? profile.nativeLights.highBeamRange : 10.0f;
+    const float range = std::max(10.0f,
+        std::min(500.0f, configuredRange));
+    const float projectionLength = std::min(range, 120.0f);
+
+    const float intensity = std::isfinite(
+        profile.nativeLights.highBeamIntensity)
+        ? std::max(0.1f, std::min(4.0f,
+            profile.nativeLights.highBeamIntensity)) : 0.1f;
+    const uint8_t beamColor = static_cast<uint8_t>(
+        std::max(0.0f, std::min(255.0f, intensity * 45.0f)));
+
+    float forwardX = matrix->at.x;
+    float forwardY = matrix->at.y;
+    const float forwardLength = std::sqrt(
+        forwardX * forwardX + forwardY * forwardY);
+    if (!std::isfinite(forwardLength) || forwardLength < 0.001f)
+        return;
+    forwardX /= forwardLength;
+    forwardY /= forwardLength;
+
+    float rightX = matrix->right.x;
+    float rightY = matrix->right.y;
+    const float rightLength = std::sqrt(
+        rightX * rightX + rightY * rightY);
+    if (!std::isfinite(rightLength) || rightLength < 0.001f)
+        return;
+    rightX /= rightLength;
+    rightY /= rightLength;
+
+    const float widthDegrees = std::isfinite(
+        profile.nativeLights.highBeamWidthDegrees)
+        ? std::max(5.0f, std::min(45.0f,
+            profile.nativeLights.highBeamWidthDegrees)) : 15.0f;
+    const float halfAngle = widthDegrees * 0.00872664625997f;
+    const float halfWidth = std::max(1.0f, std::min(18.0f,
+        projectionLength * std::tan(halfAngle)));
+
+    // StoreCarLightShadow expects a center and two half-axis vectors.
+    // Lift the projection slightly so the game's shadow caster can find
+    // nearby road/building surfaces without placing it inside the ground.
+    const float halfLength = projectionLength * 0.5f;
+    CVector shadowPosition = matrix->pos +
+        CVector(forwardX, forwardY, 0.0f) * (halfLength + 1.5f) +
+        matrix->up * 1.5f;
+    const float frontX = forwardX * halfLength;
+    const float frontY = forwardY * halfLength;
+    const float sideX = rightX * halfWidth;
+    const float sideY = rightY * halfWidth;
+
+    // This VLS-specific offset is separate from the game's native +22 ID.
+    // StoreCarLightShadow internally combines the vehicle address and ID.
+    constexpr int32_t kVlsHighBeamShadowId = 0x564C53;
+    CShadows::StoreCarLightShadow(
+        vehicle,
+        kVlsHighBeamShadowId,
+        texture,
+        &shadowPosition,
+        frontX,
+        frontY,
+        sideX,
+        sideY,
+        beamColor,
+        beamColor,
+        beamColor,
+        projectionLength
+    );
+}
+
+void VehicleLightEngine::ResetHighBeamGroundProjectionTexture() {
+    g_highBeamTexture = nullptr;
+    g_highBeamTextureLookupAttempted = false;
 }
 
 
