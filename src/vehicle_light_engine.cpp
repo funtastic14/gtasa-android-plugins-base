@@ -5,6 +5,7 @@
 
 #include <plugin-sdk/game_sa/base/Matrix.h>
 #include <plugin-sdk/game_sa/engine/PointLights.h>
+#include <plugin-sdk/game_sa/other/Coronas.h>
 #include <plugin-sdk/game_sa/entity/Vehicle.h>
 
 namespace VLS {
@@ -130,6 +131,15 @@ static bool IsLightWorldPlacementEligible(
         t.height > 0.0f && t.stretchX > 0.0f && t.stretchY > 0.0f;
 }
 
+static uintptr_t MakeLightWorldCoronaId(
+    const CVehicle* vehicle,
+    uint32_t placementIndex
+) {
+    // Stable per vehicle and placement, with a VLS-specific high-bit tag.
+    const uintptr_t vehicleKey = reinterpret_cast<uintptr_t>(vehicle);
+    return (vehicleKey ^ static_cast<uintptr_t>(0x564C5300u + placementIndex)) | 1u;
+}
+
 // Match TransformPlacementLocalPoint() at the panel center, including its
 // curvature offset and rotation. Move the emitter a small distance along the
 // transformed panel normal so the source is not buried in the vehicle surface.
@@ -221,9 +231,11 @@ void VehicleLightEngine::AddPanelLightWorld(
         std::min<uint32_t>(kLightWorldPointLightBudget, config.maxEmitters), eligibleCount);
     uint32_t selectedCount = 0;
     uint32_t eligibleIndex = 0;
+    uint32_t placementIndex = 0;
     uint32_t nextTargetIndex = eligibleCount / (2u * emitterLimit);
 
     for (const LedPlacement& placement : profile.placements) {
+        const uint32_t currentPlacementIndex = placementIndex++;
         if (!IsLightWorldPlacementEligible(placement, config))
             continue;
 
@@ -279,6 +291,43 @@ void VehicleLightEngine::AddPanelLightWorld(
                 false,
                 vehicle
             );
+        }
+
+        // A small additive corona supplies the visible glow; the point light
+        // above remains responsible for affecting nearby world geometry.
+        // Keep the corona count bounded by the same per-vehicle emitter limit.
+        if (power > 0.01f) {
+            const uint8_t coronaIntensity = static_cast<uint8_t>(
+                std::max(0.0f, std::min(200.0f, power * 200.0f)) + 0.5f);
+            if (coronaIntensity > 0) {
+                const float coronaSize = std::max(0.18f, std::min(
+                    0.75f, panelHalfDiagonal * 0.12f));
+                const float coronaRange = std::max(30.0f, std::min(
+                    120.0f, panelCoverageRadius * 3.0f));
+                CCoronas::RegisterCorona(
+                    MakeLightWorldCoronaId(vehicle, currentPlacementIndex),
+                    nullptr,
+                    selected->red,
+                    selected->green,
+                    selected->blue,
+                    coronaIntensity,
+                    position,
+                    coronaSize,
+                    coronaRange,
+                    CORONATYPE_CIRCLE,
+                    FLARETYPE_NONE,
+                    0,
+                    0,
+                    0,
+                    0.0f,
+                    false,
+                    0.0f,
+                    false,
+                    100.0f,
+                    false,
+                    false
+                );
+            }
         }
 
         if (lastSelected || CPointLights::NumLights >=
