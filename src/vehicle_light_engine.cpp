@@ -192,11 +192,11 @@ static CVector TransformLightWorldPanelCenter(
     normalY = normalX * sine + normalY * cosine;
     normalX = rotated;
 
-    const CVector panelCenter = matrix->TransformPoint(
-        CVector(t.x + x, t.y + y, t.z + z));
-    const CVector panelNormalPoint = matrix->TransformPoint(
-        CVector(t.x + x + normalX, t.y + y + normalY,
-                t.z + z + normalZ));
+    CVector panelCenterLocal(t.x + x, t.y + y, t.z + z);
+    CVector panelNormalLocal(t.x + x + normalX, t.y + y + normalY,
+                             t.z + z + normalZ);
+    const CVector panelCenter = matrix->TransformPoint(panelCenterLocal);
+    const CVector panelNormalPoint = matrix->TransformPoint(panelNormalLocal);
     return panelCenter + (panelNormalPoint - panelCenter) * surfaceOffset;
 }
 
