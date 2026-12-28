@@ -58,14 +58,17 @@ void VehicleLightEngine::AddHighBeam(
     // center beam. Six lights are still a bounded, allocation-free update.
     const float rayOffsets[3] = {-halfSpread, 0.0f, halfSpread};
     const float rayEnergy = intensity * 0.65f;
-    // GTA SA keeps a small fixed point-light pool. Avoid overrunning it when
-    // several profile-enabled vehicles request high beams in the same frame.
-    if (CPointLights::NumLights >=
-        kGamePointLightCapacity - kHighBeamPointLightBudget)
+    // Light World is registered first and reserves up to three entries.
+    // High Beam may then use at most six more, leaving the rest to game systems.
+    const uint32_t highBeamLimit =
+        kGamePointLightCapacity - kLightWorldPointLightBudget;
+    if (CPointLights::NumLights >= highBeamLimit)
         return;
     for (int side = -1; side <= 1; side += 2) {
         const CVector position = base + right * (0.55f * side);
         for (int ray = 0; ray < 3; ++ray) {
+            if (CPointLights::NumLights >= highBeamLimit)
+                return;
             CVector direction = forward + right * rayOffsets[ray];
             direction.NormaliseAndMag();
             CPointLights::AddLight(
