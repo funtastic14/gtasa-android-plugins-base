@@ -631,7 +631,8 @@ static void RenderEditor() {
         nativeLightsChanged |= ImGui::SliderFloat("High Beam Intensity", &profile->nativeLights.highBeamIntensity, 0.1f, 4.0f);
         ImGui::TextWrapped(
             "Controls the forward spot-light range, spread width and intensity. "
-            "This is a world-light approximation, not a projected volumetric beam."
+            "Adds a soft road projection; its length is capped at 120 units for performance. "
+            "This is not a volumetric beam."
         );
     }
     nativeLightsChanged |= ImGui::Checkbox("RGB Headlights", &profile->nativeLights.rgbHeadlightsEnabled);
