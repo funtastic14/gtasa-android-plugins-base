@@ -8,7 +8,15 @@ on:
       - feature/vls-recovery-button
       - diagnostic-offline-event-dispatch
       - light-world-panel-zone-foundation
-    tags:
+  pull_request:
+    branches:
+      - ui/compact-motion-controller-descriptions
+    paths:
+      - '**'
+    # Build-only validation for the Light World feature branch; releases remain tag-only.
+    types: [opened, synchronize, reopened]
+    
+tags:
       - "v*"
   workflow_dispatch:
 
