@@ -135,7 +135,7 @@ static uintptr_t MakeLightWorldCoronaId(
     const CVehicle* vehicle,
     uint32_t placementIndex
 ) {
-    // Stable per vehicle and placement, with a VLS-specific high-bit tag.
+    // Stable per vehicle and placement, using a VLS-specific ID namespace.
     const uintptr_t vehicleKey = reinterpret_cast<uintptr_t>(vehicle);
     return (vehicleKey ^ static_cast<uintptr_t>(0x564C5300u + placementIndex)) | 1u;
 }
@@ -207,7 +207,7 @@ void VehicleLightEngine::AddPanelLightWorld(
         return;
 
     CMatrix* matrix = vehicle->GetMatrix();
-    if (matrix == nullptr || CPointLights::NumLights >= kLightWorldSafetyFloor)
+    if (matrix == nullptr)
         return;
 
     const float lightRadius = std::max(4.0f, std::min(40.0f,
@@ -278,7 +278,8 @@ void VehicleLightEngine::AddPanelLightWorld(
         const float power = std::max(0.0f, std::min(1.0f,
             worldIntensity * selected->brightness));
         if (power > 0.01f &&
-            CPointLights::NumLights < kGamePointLightCapacity) {
+            CPointLights::NumLights <
+                kGamePointLightCapacity - kHighBeamPointLightBudget) {
             CPointLights::AddLight(
                 PLTYPE_POINTLIGHT,
                 position,
@@ -330,8 +331,7 @@ void VehicleLightEngine::AddPanelLightWorld(
             }
         }
 
-        if (lastSelected || CPointLights::NumLights >=
-            kGamePointLightCapacity - kHighBeamPointLightBudget)
+        if (lastSelected)
             break;
     }
 }
