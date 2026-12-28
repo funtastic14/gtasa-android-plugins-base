@@ -132,8 +132,13 @@ static uintptr_t MakeLightWorldCoronaId(
     uint32_t placementIndex
 ) {
     // Stable per vehicle and placement, using a VLS-specific ID namespace.
+    // Keep placement indices in four-byte steps: forcing the low bit with
+    // '| 1' after XOR would make adjacent even/odd indices collide.
     const uintptr_t vehicleKey = reinterpret_cast<uintptr_t>(vehicle);
-    return (vehicleKey ^ static_cast<uintptr_t>(0x564C5300u + placementIndex)) | 1u;
+    const uintptr_t placementKey =
+        static_cast<uintptr_t>(0x564C5301u) +
+        static_cast<uintptr_t>(placementIndex) * static_cast<uintptr_t>(4u);
+    return vehicleKey ^ placementKey;
 }
 
 // Match TransformPlacementLocalPoint() at the panel center, including its
