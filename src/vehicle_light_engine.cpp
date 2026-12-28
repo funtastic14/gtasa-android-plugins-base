@@ -18,10 +18,6 @@ namespace {
 constexpr uint32_t kGamePointLightCapacity = 32;
 constexpr uint32_t kHighBeamPointLightBudget = 6;
 constexpr uint32_t kLightWorldPointLightBudget = 3;
-constexpr uint32_t kLightWorldSafetyFloor =
-    kGamePointLightCapacity -
-    kHighBeamPointLightBudget -
-    kLightWorldPointLightBudget;
 
 } // namespace
 
