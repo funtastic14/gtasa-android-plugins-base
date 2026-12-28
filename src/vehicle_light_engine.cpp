@@ -12,9 +12,9 @@ namespace VLS {
 
 namespace {
 
-// GTA SA's CPointLights pool is a fixed 32-entry array. High Beam may add
-// six rays before Light World is processed; keep a separate three-slot
-// allowance for Light World and leave the remaining entries to game systems.
+// GTA SA's CPointLights pool is a fixed 32-entry array. Light World runs
+// first and may use up to three entries; High Beam then uses up to six more.
+// The remaining entries stay available to the game's other lighting systems.
 constexpr uint32_t kGamePointLightCapacity = 32;
 constexpr uint32_t kHighBeamPointLightBudget = 6;
 constexpr uint32_t kLightWorldPointLightBudget = 3;
