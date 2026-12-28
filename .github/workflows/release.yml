@@ -10,10 +10,6 @@ on:
       - light-world-panel-zone-foundation
     tags:
       - "v*"
-  pull_request:
-    branches:
-      - ui/compact-motion-controller-descriptions
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
