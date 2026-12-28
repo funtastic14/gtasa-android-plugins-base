@@ -9,6 +9,21 @@
 
 namespace VLS {
 
+namespace {
+
+// GTA SA's CPointLights pool is a fixed 32-entry array. High Beam may add
+// six rays before Light World is processed; keep a separate three-slot
+// allowance for Light World and leave the remaining entries to game systems.
+constexpr uint32_t kGamePointLightCapacity = 32;
+constexpr uint32_t kHighBeamPointLightBudget = 6;
+constexpr uint32_t kLightWorldPointLightBudget = 3;
+constexpr uint32_t kLightWorldSafetyFloor =
+    kGamePointLightCapacity -
+    kHighBeamPointLightBudget -
+    kLightWorldPointLightBudget;
+
+} // namespace
+
 void VehicleLightEngine::AddHighBeam(
     CVehicle* vehicle,
     const VehicleProfile& profile
@@ -48,7 +63,8 @@ void VehicleLightEngine::AddHighBeam(
     const float rayEnergy = intensity * 0.65f;
     // GTA SA keeps a small fixed point-light pool. Avoid overrunning it when
     // several profile-enabled vehicles request high beams in the same frame.
-    if (CPointLights::NumLights >= 26)
+    if (CPointLights::NumLights >=
+        kGamePointLightCapacity - kHighBeamPointLightBudget)
         return;
     for (int side = -1; side <= 1; side += 2) {
         const CVector position = base + right * (0.55f * side);
@@ -160,7 +176,7 @@ void VehicleLightEngine::AddPanelLightWorld(
         return;
 
     CMatrix* matrix = vehicle->GetMatrix();
-    if (matrix == nullptr || CPointLights::NumLights >= 23)
+    if (matrix == nullptr || CPointLights::NumLights >= kLightWorldSafetyFloor)
         return;
 
     const float lightRadius = std::max(4.0f, std::min(40.0f,
@@ -181,7 +197,7 @@ void VehicleLightEngine::AddPanelLightWorld(
         return;
 
     const uint32_t emitterLimit = std::min<uint32_t>(
-        std::min<uint32_t>(3, config.maxEmitters), eligibleCount);
+        std::min<uint32_t>(kLightWorldPointLightBudget, config.maxEmitters), eligibleCount);
     uint32_t selectedCount = 0;
     uint32_t eligibleIndex = 0;
     uint32_t nextTargetIndex = eligibleCount / (2u * emitterLimit);
@@ -228,7 +244,8 @@ void VehicleLightEngine::AddPanelLightWorld(
             std::max(lightRadius, panelHalfDiagonal + 2.0f));
         const float power = std::max(0.0f, std::min(1.0f,
             worldIntensity * selected->brightness));
-        if (power > 0.01f) {
+        if (power > 0.01f &&
+            CPointLights::NumLights < kGamePointLightCapacity) {
             CPointLights::AddLight(
                 PLTYPE_POINTLIGHT,
                 position,
@@ -243,7 +260,8 @@ void VehicleLightEngine::AddPanelLightWorld(
             );
         }
 
-        if (lastSelected || CPointLights::NumLights >= 26)
+        if (lastSelected || CPointLights::NumLights >=
+            kGamePointLightCapacity - kHighBeamPointLightBudget)
             break;
     }
 }
