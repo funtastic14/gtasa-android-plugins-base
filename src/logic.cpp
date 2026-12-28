@@ -2656,12 +2656,14 @@ static void OnVehicleRender(CVehicle* vehicle) {
     // that must participate in the current frame's world lighting.
     if (vehicle == g_vehicleManager.GetCurrentVehicle()) {
         const VLS::VehicleProfile* profile = g_profileManager.Find(modelId);
+        if (profile != nullptr && profile->enabled) {
+            // Light World reserves its bounded three-slot allowance first;
+            // High Beam then uses up to six slots without overrunning the pool.
+            VLS::VehicleLightEngine::AddPanelLightWorld(vehicle, *profile);
+        }
         if (profile != nullptr && profile->enabled &&
             profile->nativeLights.highBeamEnabled) {
             VLS::VehicleLightEngine::AddHighBeam(vehicle, *profile);
-        }
-        if (profile != nullptr && profile->enabled) {
-            VLS::VehicleLightEngine::AddPanelLightWorld(vehicle, *profile);
         }
     }
 
