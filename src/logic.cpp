@@ -2643,6 +2643,32 @@ static void RenderEditor() {
 // Vehicle rendering
 // ---------------------------------------------------------
 
+static void OnRoadsRenderBefore() {
+    if (!g_enabled)
+        return;
+
+    // CPointLights::InitForFrame runs before CGame::Process. This hook runs
+    // after game processing but before CRRenderer::RenderRoads, so registered
+    // lights can affect the road and the rest of this frame's world geometry.
+    CVehicle* vehicle = g_vehicleManager.GetCurrentVehicle();
+    if (vehicle == nullptr || !IsVehiclePointerValid(vehicle))
+        return;
+
+    const int modelId = vehicle->m_nModelIndex;
+    if (modelId < 0)
+        return;
+
+    const VLS::VehicleProfile* profile = g_profileManager.Find(modelId);
+    if (profile == nullptr || !profile->enabled)
+        return;
+
+    // Light World reserves its bounded three-slot allowance first; High Beam
+    // then uses up to six slots without exceeding the shared point-light pool.
+    VLS::VehicleLightEngine::AddPanelLightWorld(vehicle, *profile);
+    if (profile->nativeLights.highBeamEnabled)
+        VLS::VehicleLightEngine::AddHighBeam(vehicle, *profile);
+}
+
 static void OnVehicleRender(CVehicle* vehicle) {
     if (!g_enabled || vehicle == nullptr)
         return;
@@ -2654,22 +2680,6 @@ static void OnVehicleRender(CVehicle* vehicle) {
 
     if (modelId < 0)
         return;
-
-    // Register the player's high-beam point lights before the vehicle render
-    // pass. RenderEffects runs after the main scene and is too late for lights
-    // that must participate in the current frame's world lighting.
-    if (vehicle == g_vehicleManager.GetCurrentVehicle()) {
-        const VLS::VehicleProfile* profile = g_profileManager.Find(modelId);
-        if (profile != nullptr && profile->enabled) {
-            // Light World reserves its bounded three-slot allowance first;
-            // High Beam then uses up to six slots without overrunning the pool.
-            VLS::VehicleLightEngine::AddPanelLightWorld(vehicle, *profile);
-        }
-        if (profile != nullptr && profile->enabled &&
-            profile->nativeLights.highBeamEnabled) {
-            VLS::VehicleLightEngine::AddHighBeam(vehicle, *profile);
-        }
-    }
 
     if (g_profileManager.Find(modelId) == nullptr &&
         g_profileLoadAttempted.find(modelId) ==
@@ -3153,6 +3163,7 @@ void Init() {
     }
 
     Events::gameProcessEvent += OnGameProcess;
+    Events::roadsRenderBeforeEvent += OnRoadsRenderBefore;
     Events::vehicleRenderEvent += OnVehicleRender;
     Events::renderEffectsEvent += OnRenderEffects;
 
