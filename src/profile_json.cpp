@@ -2199,7 +2199,7 @@ bool Serialize(
     AppendUInt(json, profile.lightWorld.maxEmitters);
     json += "}";
 
-    json += ",\"placements\":[
+    json += ",\"placements\":[";
 
     for (size_t i = 0; i < profile.placements.size(); ++i) {
         if (i > 0)
