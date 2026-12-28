@@ -129,7 +129,8 @@ static bool IsLightWorldPlacementEligible(
 }
 
 // Match TransformPlacementLocalPoint() at the panel center, including its
-// curvature offset and rotation, before applying the vehicle matrix.
+// curvature offset and rotation. Move the emitter a small distance along the
+// transformed panel normal so the source is not buried in the vehicle surface.
 static CVector TransformLightWorldPanelCenter(
     const LedTransform& t,
     CMatrix* matrix
@@ -137,7 +138,11 @@ static CVector TransformLightWorldPanelCenter(
     float x = 0.0f;
     float y = std::isfinite(t.curvature) ? t.curvature : 0.0f;
     float z = 0.0f;
+    float normalX = 0.0f;
+    float normalY = 0.0f;
+    float normalZ = 1.0f;
     constexpr float degreesToRadians = 0.01745329251994329577f;
+    constexpr float surfaceOffset = 0.15f;
     const float rx = (t.rotationX + t.facingPitch) * degreesToRadians;
     const float ry = (t.rotationY + t.facingYaw) * degreesToRadians;
     const float rz = t.rotationZ * degreesToRadians;
@@ -147,20 +152,34 @@ static CVector TransformLightWorldPanelCenter(
     float rotated = y * cosine - z * sine;
     z = y * sine + z * cosine;
     y = rotated;
+    rotated = normalY * cosine - normalZ * sine;
+    normalZ = normalY * sine + normalZ * cosine;
+    normalY = rotated;
 
     cosine = std::cos(ry);
     sine = std::sin(ry);
     rotated = x * cosine + z * sine;
     z = -x * sine + z * cosine;
     x = rotated;
+    rotated = normalX * cosine + normalZ * sine;
+    normalZ = -normalX * sine + normalZ * cosine;
+    normalX = rotated;
 
     cosine = std::cos(rz);
     sine = std::sin(rz);
     rotated = x * cosine - y * sine;
     y = x * sine + y * cosine;
     x = rotated;
+    rotated = normalX * cosine - normalY * sine;
+    normalY = normalX * sine + normalY * cosine;
+    normalX = rotated;
 
-    return matrix->TransformPoint(CVector(t.x + x, t.y + y, t.z + z));
+    const CVector panelCenter = matrix->TransformPoint(
+        CVector(t.x + x, t.y + y, t.z + z));
+    const CVector panelNormalPoint = matrix->TransformPoint(
+        CVector(t.x + x + normalX, t.y + y + normalY,
+                t.z + z + normalZ));
+    return panelCenter + (panelNormalPoint - panelCenter) * surfaceOffset;
 }
 
 } // namespace
