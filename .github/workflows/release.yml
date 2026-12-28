@@ -1,5 +1,6 @@
 
 # Branch-scoped validation build for the Light World panel lighting foundation.
+# CI trigger refresh for the Light World test branch.
 name: Build and Release
 
 on:
