@@ -1,4 +1,6 @@
 
+# Branch-scoped validation build for the Light World panel lighting foundation.
+# CI trigger refresh for the Light World test branch.
 name: Build and Release
 
 on:
@@ -7,6 +9,7 @@ on:
       - master
       - feature/vls-recovery-button
       - diagnostic-offline-event-dispatch
+      - light-world-panel-zone-foundation
     tags:
       - "v*"
   workflow_dispatch:

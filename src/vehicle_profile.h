@@ -642,11 +642,22 @@ struct NativeVehicleLightConfig {
     LedLayerBlendMode blendMode = LedLayerBlendMode::Alpha;
 };
 
+struct LightWorldConfig {
+    // Independent panel-based lighting; OFF preserves legacy profile behavior.
+    bool enabled = false;
+    float radius = 12.0f;
+    float intensity = 0.35f;
+    // Bits map to LedZone values 0..6. All zones selected by default.
+    uint32_t zoneMask = 0x7Fu;
+    uint8_t maxEmitters = 3;
+};
+
 struct VehicleProfile {
     int modelId = -1;
 
     bool enabled = true;
     NativeVehicleLightConfig nativeLights;
+    LightWorldConfig lightWorld;
 
     std::vector<LedPlacement> placements;
 

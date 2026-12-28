@@ -87,6 +87,7 @@ struct Events {
     EVENT_SYM(pedPreRenderEvent, void, (CPed * ped), _ZN4CPed18PreRenderAfterTestEv, 0);
     EVENT_SYM(cloudsRenderEvent, void, (), _ZN7CClouds6RenderEv);
     EVENT_SYM(roadsRenderEvent, void, (), _ZN9CRenderer11RenderRoadsEv);
+    EVENT_SYM_BEFORE(roadsRenderBeforeEvent, void, (), _ZN9CRenderer11RenderRoadsEv);
     EVENT_SYM(barRoadsRenderEvent, void, (), _ZN9CRenderer24RenderEverythingBarRoadsEv);
     EVENT_SYM(waterRenderEvent, void, (), _ZN11CWaterLevel11RenderWaterEv);
     EVENT_SYM(timerUpdateEvent, void, (), _ZN6CTimer6UpdateEv);

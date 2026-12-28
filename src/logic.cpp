@@ -627,8 +627,12 @@ static void RenderEditor() {
     nativeLightsChanged |= ImGui::Checkbox("High Beam", &profile->nativeLights.highBeamEnabled);
     if (profile->nativeLights.highBeamEnabled) {
         nativeLightsChanged |= ImGui::SliderFloat("High Beam Range", &profile->nativeLights.highBeamRange, 10.0f, 500.0f);
+        nativeLightsChanged |= ImGui::SliderFloat("High Beam Width", &profile->nativeLights.highBeamWidthDegrees, 5.0f, 45.0f);
         nativeLightsChanged |= ImGui::SliderFloat("High Beam Intensity", &profile->nativeLights.highBeamIntensity, 0.1f, 4.0f);
-        ImGui::TextWrapped("Adds forward illumination while keeping the game's original low beam behavior.");
+        ImGui::TextWrapped(
+            "Controls the forward spot-light range, spread width and intensity. "
+            "This is a bounded world-light approximation; a textured ground projection is not included yet."
+        );
     }
     nativeLightsChanged |= ImGui::Checkbox("RGB Headlights", &profile->nativeLights.rgbHeadlightsEnabled);
     nativeLightsChanged |= ImGui::Checkbox("RGB Taillights", &profile->nativeLights.rgbTaillightsEnabled);
@@ -712,7 +716,51 @@ static void RenderEditor() {
         }
         ImGui::TextWrapped("Native RGB is rendered as the vehicle lighting base layer; placement layers are composited above it.");
     }
-    if (nativeLightsChanged)
+    bool lightWorldChanged = false;
+    if (ImGui::CollapsingHeader("Light World", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::TextWrapped(
+            "Panel-based world illumination. Uses existing LED placement positions; "
+            "no DFF geometry scan or NPC scan. OFF by default."
+        );
+        lightWorldChanged |= ImGui::Checkbox(
+            "Enable Light World", &profile->lightWorld.enabled
+        );
+        if (profile->lightWorld.enabled) {
+            lightWorldChanged |= ImGui::SliderFloat(
+                "Light World Radius", &profile->lightWorld.radius, 4.0f, 40.0f
+            );
+            lightWorldChanged |= ImGui::SliderFloat(
+                "Light World Intensity", &profile->lightWorld.intensity, 0.0f, 1.0f
+            );
+            int maxEmitters = profile->lightWorld.maxEmitters;
+            if (ImGui::SliderInt("Max Vehicle Emitters", &maxEmitters, 1, 3)) {
+                profile->lightWorld.maxEmitters =
+                    static_cast<uint8_t>(maxEmitters);
+                lightWorldChanged = true;
+            }
+            ImGui::Text("Zones");
+            static const char* lightWorldZoneNames[] = {
+                "Windshield", "Exterior Body", "Headlight", "Taillight",
+                "Interior", "Front Up Windshield", "Roof"
+            };
+            for (uint32_t zone = 0; zone < IM_ARRAYSIZE(lightWorldZoneNames); ++zone) {
+                const uint32_t bit = 1u << zone;
+                bool enabled = (profile->lightWorld.zoneMask & bit) != 0;
+                if (ImGui::Checkbox(lightWorldZoneNames[zone], &enabled)) {
+                    if (enabled)
+                        profile->lightWorld.zoneMask |= bit;
+                    else
+                        profile->lightWorld.zoneMask &= ~bit;
+                    lightWorldChanged = true;
+                }
+            }
+            ImGui::TextWrapped(
+                "Only selected zones can contribute light sources. The limit is per vehicle, not per DFF. "
+                "The runtime keeps a strict shared point-light cap."
+            );
+        }
+    }
+    if (nativeLightsChanged || lightWorldChanged)
         g_profileManager.MarkDirty(modelId);
 
     // -----------------------------------------------------
@@ -2595,6 +2643,32 @@ static void RenderEditor() {
 // Vehicle rendering
 // ---------------------------------------------------------
 
+static void OnRoadsRenderBefore() {
+    if (!g_enabled)
+        return;
+
+    // CPointLights::InitForFrame runs before CGame::Process. This hook runs
+    // after game processing but before CRenderer::RenderRoads, so registered
+    // lights can affect the road and the rest of this frame's world geometry.
+    CVehicle* vehicle = g_vehicleManager.GetCurrentVehicle();
+    if (vehicle == nullptr || !IsVehiclePointerValid(vehicle))
+        return;
+
+    const int modelId = vehicle->m_nModelIndex;
+    if (modelId < 0)
+        return;
+
+    const VLS::VehicleProfile* profile = g_profileManager.Find(modelId);
+    if (profile == nullptr || !profile->enabled)
+        return;
+
+    // Light World reserves its bounded three-slot allowance first; High Beam
+    // then uses up to six slots without exceeding the shared point-light pool.
+    VLS::VehicleLightEngine::AddPanelLightWorld(vehicle, *profile);
+    if (profile->nativeLights.highBeamEnabled)
+        VLS::VehicleLightEngine::AddHighBeam(vehicle, *profile);
+}
+
 static void OnVehicleRender(CVehicle* vehicle) {
     if (!g_enabled || vehicle == nullptr)
         return;
@@ -2607,17 +2681,6 @@ static void OnVehicleRender(CVehicle* vehicle) {
     if (modelId < 0)
         return;
 
-    // Register the player's high-beam point lights before the vehicle render
-    // pass. RenderEffects runs after the main scene and is too late for lights
-    // that must participate in the current frame's world lighting.
-    if (vehicle == g_vehicleManager.GetCurrentVehicle()) {
-        const VLS::VehicleProfile* profile = g_profileManager.Find(modelId);
-        if (profile != nullptr && profile->enabled &&
-            profile->nativeLights.highBeamEnabled) {
-            VLS::VehicleLightEngine::AddHighBeam(vehicle, *profile);
-        }
-    }
-
     if (g_profileManager.Find(modelId) == nullptr &&
         g_profileLoadAttempted.find(modelId) ==
             g_profileLoadAttempted.end()) {
@@ -2626,6 +2689,7 @@ static void OnVehicleRender(CVehicle* vehicle) {
 
     if (g_frameVehicleSet.insert(vehicle).second)
         g_frameVehicles.push_back(vehicle);
+
 }
 
 static void OnRenderEffects() {
@@ -3100,6 +3164,7 @@ void Init() {
     }
 
     Events::gameProcessEvent += OnGameProcess;
+    Events::roadsRenderBeforeEvent += OnRoadsRenderBefore;
     Events::vehicleRenderEvent += OnVehicleRender;
     Events::renderEffectsEvent += OnRenderEffects;
 

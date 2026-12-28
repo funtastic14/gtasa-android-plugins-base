@@ -2187,7 +2187,19 @@ bool Serialize(
     AppendInt(json, static_cast<int>(profile.nativeLights.blendMode));
     json += "}";
 
-    json += ",\"placements\":[";
+    json += ",\"lightWorld\":{\"enabled\":";
+    json += profile.lightWorld.enabled ? "true" : "false";
+    json += ",\"radius\":";
+    if (!AppendFloat(json, profile.lightWorld.radius)) return false;
+    json += ",\"intensity\":";
+    if (!AppendFloat(json, profile.lightWorld.intensity)) return false;
+    json += ",\"zoneMask\":";
+    AppendUInt(json, profile.lightWorld.zoneMask);
+    json += ",\"maxEmitters\":";
+    AppendUInt(json, profile.lightWorld.maxEmitters);
+    json += "}";
+
+    json += ",\"placements\":[
 
     for (size_t i = 0; i < profile.placements.size(); ++i) {
         if (i > 0)
@@ -2359,6 +2371,26 @@ bool Deserialize(
             !std::isfinite(result.nativeLights.tailSurfaceOffset) || result.nativeLights.tailSurfaceOffset < 0.0f || result.nativeLights.tailSurfaceOffset > 0.15f) {
             return false;
         }
+    }
+
+    const JsonValue* lightWorld = Find(root, "lightWorld");
+    if (lightWorld != nullptr) {
+        int maxEmitters = result.lightWorld.maxEmitters;
+        if (lightWorld->type != JsonValue::Object ||
+            !ReadBool(*lightWorld, "enabled", result.lightWorld.enabled) ||
+            !ReadOptionalFloat(*lightWorld, "radius", result.lightWorld.radius) ||
+            !ReadOptionalFloat(*lightWorld, "intensity", result.lightWorld.intensity) ||
+            !ReadUInt32(*lightWorld, "zoneMask", result.lightWorld.zoneMask) ||
+            !ReadInt(*lightWorld, "maxEmitters", maxEmitters) ||
+            maxEmitters < 1 || maxEmitters > 3 ||
+            !std::isfinite(result.lightWorld.radius) ||
+            result.lightWorld.radius < 4.0f || result.lightWorld.radius > 40.0f ||
+            !std::isfinite(result.lightWorld.intensity) ||
+            result.lightWorld.intensity < 0.0f || result.lightWorld.intensity > 1.0f ||
+            (result.lightWorld.zoneMask & ~0x7Fu) != 0) {
+            return false;
+        }
+        result.lightWorld.maxEmitters = static_cast<uint8_t>(maxEmitters);
     }
 
     const JsonValue* placements = Find(root, "placements");
