@@ -1,4 +1,5 @@
 
+# Branch-scoped validation build for the Light World panel lighting foundation.
 name: Build and Release
 
 on:
