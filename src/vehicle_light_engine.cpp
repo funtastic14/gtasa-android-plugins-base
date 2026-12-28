@@ -93,11 +93,13 @@ namespace {
 static const LedEffectConfig* FindLightWorldEffect(const LedPlacement& placement) {
     if (placement.activeEffectIndex < placement.effects.size()) {
         const LedEffectConfig& active = placement.effects[placement.activeEffectIndex];
-        if (active.enabled && std::isfinite(active.brightness))
+        if (active.enabled && std::isfinite(active.brightness) &&
+            active.brightness > 0.01f)
             return &active;
     }
     for (const LedEffectConfig& effect : placement.effects) {
-        if (effect.enabled && std::isfinite(effect.brightness))
+        if (effect.enabled && std::isfinite(effect.brightness) &&
+            effect.brightness > 0.01f)
             return &effect;
     }
     return nullptr;
